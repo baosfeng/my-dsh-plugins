@@ -112,7 +112,7 @@
     ]
   },
   "installed": {
-    "version": "0.2.2-rc.1",
+    "version": "0.2.2-rc.3",
     "source": "已安装宿主：node_modules/@deepseek-ai/*/lib 的 .d.ts 声明与 .js 派发",
     "events": [
       "agent-preset/selected",
@@ -151,21 +151,23 @@
       "loader/entry-init",
       "loader/partial-dispose",
       "loader/patch-context",
-      "locale/change",
+      "mcp-manager/status",
       "plugin-market/changed",
       "schedule/changed",
       "schedule/resolve-agent",
       "session-telemetry/record",
       "session/flush",
-      "slots/changed",
       "subagent/provider-added",
       "system-prompt/change",
-      "theme/change",
       "tools/change",
       "user-questions/request",
       "webserver/index-inject",
+      "working-directory/access",
       "workspace/session-activity",
-      "workspace/session-stop"
+      "workspace/session-archived",
+      "workspace/session-stop",
+      "workspace/session-unarchiving",
+      "worktree/cleanup"
     ]
   },
   "fallbackEvidence": {

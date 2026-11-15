@@ -16,13 +16,14 @@
  */
 import type { PromptItem } from './prompt-types.js'
 import { byPromptOrder, DEFAULT_MAX_PROMPT_ITEMS, DEFAULT_MAX_PROMPT_LENGTH } from './prompt-types.js'
+import { PROMPTS_SECTION_ORDER } from './section-orders.js'
 
 /** section 名：**固定字面量**——它是重复注册的幂等键，也参与「同 order 按
  *  name code-unit 排序」，绝不能由用户输入或条目 id 派生。 */
 export const PROMPT_SECTION_NAME = 'dsh-my-memory:prompts'
 
-/** section 顺序：-85（记忆 -95 与中文指令 -90 之后、persona 0 之前）。 */
-export const PROMPT_SECTION_ORDER = -85
+/** section 顺序：宿主固定段之后（缓存前缀纪律见 section-orders.ts）。 */
+export const PROMPT_SECTION_ORDER = PROMPTS_SECTION_ORDER
 
 /** 注入配置（安全阀；非法值回落默认）。
  *  键名与记忆注入的 maxItems / maxDescLength 同构（配置项 maxPromptItems /
@@ -60,7 +61,11 @@ function pickPrompts(items: PromptItem[], maxItems: number): PromptItem[] {
     .slice(0, maxItems)
 }
 
-/** 渲染注入文本：总标题 + 每条 '### {title}' + 正文（空行分隔）。 */
+/** 渲染注入文本：一个短标题作段边界，其余只有条目本身
+ *  （可选的 '### {title}' + 正文，空行分隔）。
+ *
+ *  不写「以下是你需要始终遵守…」这类前言，也不写插件机制（注入策略 / 插件名）：
+ *  标题即说明——省下的预算留给条目，用户改一条提示词时段内字节也变化最小。 */
 export function renderPromptsSection(
   items: PromptItem[],
   { maxItems, maxLength }: { maxItems: number; maxLength: number },
@@ -72,12 +77,7 @@ export function renderPromptsSection(
     const title = typeof item.title === 'string' ? item.title.trim() : ''
     return title === '' ? body : '### ' + title + '\n' + body
   })
-  return [
-    '## 全局提示词（用户在 dsh-my-memory 中设置）',
-    '以下是用户显式启用、必须始终遵守的指令（全量按序注入，不评分不截断）：',
-    '',
-    blocks.join('\n\n'),
-  ].join('\n')
+  return '## 全局提示词\n\n' + blocks.join('\n\n')
 }
 
 /** 单次求值的节流告警器：上限问题每进程只报一次，避免组装热路径刷屏。 */

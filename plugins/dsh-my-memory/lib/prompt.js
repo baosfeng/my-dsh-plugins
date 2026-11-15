@@ -1,8 +1,8 @@
 /**
  * dsh-my-memory — system-prompt injection (TypeScript 源码)。
  *
- * Registers one section (`dsh-my-memory`, order -95 — before the deployment
- * persona at 0 and before dsh-think-zh's -90) whose text is a provider
+ * Registers one section (`dsh-my-memory`, 排位见 section-orders.ts —— 易变内容
+ * 一律排在宿主的固定段之后，避免破坏 system prompt 的缓存前缀) whose text is a provider
  * evaluated at every prompt assembly: it reads the GLOBAL memory cache and
  * renders the strongest `maxItems` entries picked by the issue #78 smart
  * scoring (relevance to the current session + recency + confidence — NOT a
@@ -16,6 +16,7 @@
  */
 import { DEFAULT_MAX_DESC_LENGTH, summarizeDesc, summarizeForInjection } from './memory-text.js';
 import { DEFAULT_PINNED_MAX, decayConfidence, pickForInjection } from './memory-scoring.js';
+import { MEMORY_SECTION_ORDER } from './section-orders.js';
 /** Default cap on how many global memories are injected. */
 const DEFAULT_MAX_ITEMS = 5;
 /**
@@ -84,7 +85,7 @@ export function createMemorySection(globalStore, config) {
     const { maxItems, maxDescLength, decayMs, pinnedMax } = limitsOf(config);
     return {
         name: 'dsh-my-memory',
-        order: -95,
+        order: MEMORY_SECTION_ORDER,
         // 记忆正文是用户数据，绝不能被宿主的 {{变量}} 解析器当成模板：
         // 一条含 {{...}} 的记忆曾让整个 prompt 组装抛错、所有回合失败。
         interpolate: false,

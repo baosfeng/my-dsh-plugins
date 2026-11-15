@@ -7,16 +7,19 @@ import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { createMemorySection, renderMemorySection, truncateDesc } from '../lib/prompt.js'
 import { DEFAULT_MAX_DESC_LENGTH } from '../lib/memory-text.js'
+import { MEMORY_SECTION_ORDER } from '../lib/section-orders.js'
 
 /** A fake global store with a fixed item list. */
 function fakeStore(items) {
   return { list: () => items }
 }
 
-test('section registration: stable name, early order, provider text', () => {
+test('section registration: stable name, order after the host stable prefix, provider text', () => {
   const section = createMemorySection(fakeStore([]), {})
   assert.equal(section.name, 'dsh-my-memory', 'section name stable')
-  assert.equal(section.order, -95, 'order -95 (before the persona at 0 and dsh-think-zh at -90)')
+  assert.equal(section.order, MEMORY_SECTION_ORDER)
+  // 缓存前缀纪律（section-orders.ts）：宿主固定段止于 10200，易变的记忆段必须在其后。
+  assert.ok(section.order > 10200, `memory section sits after the host stable prefix: ${section.order}`)
   assert.equal(typeof section.text, 'function', 'text is a provider evaluated per assembly')
   assert.equal(section.text({}), '', 'empty memory renders an empty section (dropped by renderPrompt)')
 })

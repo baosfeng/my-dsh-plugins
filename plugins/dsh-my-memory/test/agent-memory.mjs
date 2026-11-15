@@ -186,7 +186,8 @@ test('section 常驻「规则 + 条目级目录」，但不含条目正文', asy
     text: () => 'user.md · 交付改动要给改前改后数字\nprojects/x/pitfalls.md · 类名先查样式表',
   })
   assert.equal(section.name, 'dsh-my-memory:agent-memory')
-  assert.equal(section.order, -80)
+  // 缓存前缀纪律（section-orders.ts）：宿主固定段止于 10200，易变的目录段必须在其后。
+  assert.ok(section.order > 10200, `catalog section sits after the host stable prefix: ${section.order}`)
   const text = section.text()
   assert.ok(text.startsWith(AGENT_MEMORY_SECTION_TEXT), '规则段在前（恒定，可缓存）')
   // 规则在

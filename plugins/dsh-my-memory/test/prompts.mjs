@@ -1,7 +1,8 @@
 /**
  * dsh-my-memory — 全局提示词注入测试（issue #465）。
  *
- * 钉死：单 section + 固定字面量名 + order -85；启用过滤（禁用即不注入、
+ * 钉死：单 section + 固定字面量名 + 排位在宿主固定段之后（缓存前缀纪律）；
+ * 启用过滤（禁用即不注入、
  * 全禁用返回空串）；全量按序（不评分不截断，与记忆评分选择器无关）；
  * provider 读内存态 → **改动后不重新注册即生效**；provider 内零磁盘 IO。
  */
@@ -17,6 +18,7 @@ import {
   sortPrompts,
   truncatePromptText,
 } from '../lib/prompts.js'
+import { AGENT_MEMORY_SECTION_ORDER, MEMORY_SECTION_ORDER, PROMPTS_SECTION_ORDER } from '../lib/section-orders.js'
 
 /** 假 store：list() 返回固定数组（与真实 store 同契约）。 */
 function fakeStore(items) {
@@ -28,15 +30,23 @@ function prompt(id, order, text, enabled = true, createdAt = 1) {
   return { id, title: id, text, enabled, order, createdAt, updatedAt: createdAt }
 }
 
-test('exactly one section with a fixed literal name and order -85', () => {
+test('exactly one section with a fixed literal name, placed after the host stable prefix', () => {
   const section = createPromptsSection(fakeStore([]), {})
   assert.equal(section.name, 'dsh-my-memory:prompts', 'literal name (idempotency key, same-order sort key)')
   assert.equal(PROMPT_SECTION_NAME, 'dsh-my-memory:prompts')
-  assert.equal(section.order, -85)
-  assert.equal(PROMPT_SECTION_ORDER, -85)
+  assert.equal(section.order, PROMPT_SECTION_ORDER)
+  assert.equal(PROMPTS_SECTION_ORDER, PROMPT_SECTION_ORDER)
   assert.equal(typeof section.text, 'function', 'text is a provider evaluated per assembly')
-  assert.ok(-95 < section.order && section.order < 0, 'after memory (-95), before the persona (0)')
+  // 缓存前缀：宿主固定段止于 10200（DEPLOYMENT_PERSONA_SUFFIX）；用户可编辑的
+  // 提示词段必须排在其后，否则改一条就让稳定前缀连同全部历史消息失效。
+  assert.ok(section.order > 10200, `prompts section sits after the host stable prefix: ${section.order}`)
   assert.equal(section.text({}), '', 'no prompts → empty section (dropped by the renderer, zero cost)')
+})
+
+test('the three injected sections keep the cache-prefix layout (volatile content last)', () => {
+  // 都在宿主固定段（止于 10200）之后；大段在前、小段在后，一次编辑波及的字节最少。
+  assert.ok(AGENT_MEMORY_SECTION_ORDER > 10200 && PROMPTS_SECTION_ORDER > AGENT_MEMORY_SECTION_ORDER)
+  assert.ok(MEMORY_SECTION_ORDER > PROMPTS_SECTION_ORDER, '每轮重新评分的记忆段排在最容易抖动的位置')
 })
 
 test('section disables host interpolation: {{...}} in a prompt stays literal (regression)', () => {
@@ -48,10 +58,12 @@ test('section disables host interpolation: {{...}} in a prompt stays literal (re
 test('enabled=true prompts are injected in full, in order', () => {
   const section = createPromptsSection(fakeStore([prompt('b', 20, '第二条规则'), prompt('a', 10, '第一条规则')]), {})
   const text = section.text({})
-  assert.ok(text.includes('## 全局提示词'), 'section header present')
+  assert.ok(text.includes('## 全局提示词'), 'a short section title marks the boundary')
   assert.ok(text.includes('第一条规则') && text.includes('第二条规则'), 'both prompts injected')
   assert.ok(text.indexOf('第一条规则') < text.indexOf('第二条规则'), 'order asc (10 before 20)')
-  assert.ok(text.includes('dsh-my-memory'), 'plugin attribution present')
+  // 模型上下文只放指令本身：插件名 / 注入机制（不评分不截断、全量按序注入）不进去。
+  assert.ok(!text.includes('dsh-my-memory'), 'no plugin attribution leaks into the model context')
+  assert.ok(!text.includes('不评分') && !text.includes('按序注入'), 'no injection-mechanism prose')
 })
 
 test('enabled=false is never injected (disable == no injection)', () => {

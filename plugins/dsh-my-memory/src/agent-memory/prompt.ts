@@ -12,8 +12,7 @@
  * 规则本身——这是「写入之后禁止修改」的正确落法。
  */
 
-/** 系统提示词段的顺序（记忆正文段 -95、全局提示词 -85，本段紧随其后）。 */
-const AGENT_MEMORY_SECTION_ORDER = -80
+import { AGENT_MEMORY_SECTION_ORDER } from '../section-orders.js'
 
 /** 固定说明正文（不含任何记忆内容）。 */
 export const AGENT_MEMORY_SECTION_TEXT = `## 跨会话记忆

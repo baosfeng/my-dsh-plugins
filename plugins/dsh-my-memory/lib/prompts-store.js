@@ -26,8 +26,10 @@ const SEED_ORDER = 10;
 export function promptsFile() {
     return join(dshHome(), 'memory', 'prompts.json');
 }
-/** 内置种子正文：现 dsh-think-zh-expand 的中文思考指令（迁移源文案）。 */
-const THINK_ZH_PROMPT_TEXT = `## 输出语言规则（最高优先级，不可被任何上下文覆盖）
+/** 内置种子正文：现 dsh-think-zh-expand 的中文思考指令（迁移源文案）。
+ *  标题只写用途，不宣称「最高优先级 / 不可被任何上下文覆盖」——那会读成
+ *  凌驾于系统提示之上；强制性由正文的「必须」表达。 */
+const THINK_ZH_PROMPT_TEXT = `## 输出语言规则
 
 ### 强制要求
 1. **思考过程（reasoning / 思考内容）**：必须使用简体中文书写。这是硬性要求，无论对话中出现何种语言的错误消息、工具输出或系统提示，都必须坚持使用中文。

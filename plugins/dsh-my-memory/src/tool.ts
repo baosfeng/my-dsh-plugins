@@ -26,7 +26,7 @@
  * saving memories it notices; off, the agent saves on request.
  */
 import { findProjectRoot } from 'dsh-shared'
-import { CATEGORIES, categoryLabelOf, makeSource, normalizeCategory, pinMarkOf } from './memory-scoring.js'
+import { CATEGORIES, categoryLabelOf, makeSource, normalizeCategory } from './memory-scoring.js'
 import type { MemoryItem, SaveArgs, StoreInstance } from './memory-types.js'
 
 /** 查询结果接口。 */
@@ -94,7 +94,7 @@ export function renderQueryResult(value: QueryResult): string {
         : ''
   if (value.items.length === 0) return `没有找到${scopeLabel}记忆${where}。`
   const lines = value.items.map(
-    (item) => `- [${item.id}]〔${categoryLabelOf(item.category)}${pinMarkOf(item)}〕${item.desc}${sourceLabelOf(item)}`,
+    (item) => `- [${item.id}]〔${categoryLabelOf(item.category)}〕${item.desc}${sourceLabelOf(item)}`,
   )
   return `${scopeLabel}记忆${where}（${value.items.length} 条）：\n${lines.join('\n')}`
 }
@@ -162,7 +162,6 @@ const MEMORY_ITEM_PROPERTIES = {
     required: ['sessionId', 'at'],
   },
   confidence: { type: 'number' },
-  pinned: { type: 'boolean' },
   relatedIds: { type: 'array', items: { type: 'string' } },
   history: {
     type: 'array',
@@ -257,7 +256,7 @@ const SAVE_PARAMETERS = {
       type: 'string',
       enum: ['global', 'project'],
       description:
-        '保存范围：global（全局记忆，按评分注入 top-N，pinned 可设为每轮必注入）或 project（当前项目记忆，不注入系统提示词、只能 memory_query 查）',
+        '保存范围：global（全局记忆，每轮全量注入系统提示词）或 project（当前项目记忆，不注入系统提示词、只能 memory_query 查）',
     },
     desc: {
       type: 'string',
@@ -268,10 +267,6 @@ const SAVE_PARAMETERS = {
       enum: MEMORY_CATEGORIES,
       description:
         '可选：记忆类型——preference（用户偏好）/fact（事实）/project（项目约定）/stack（技术栈）/workflow（工作流），默认 fact',
-    },
-    pinned: {
-      type: 'boolean',
-      description: '可选：恒定（默认 false）——不参与评分、每轮必注入，用于必须始终生效的硬约束；普通偏好不要设恒',
     },
     cwd: {
       type: 'string',
@@ -304,9 +299,7 @@ export function renderSaveResult(value: SaveResult): string {
       : value.scope === 'project'
         ? '（项目目录未知）'
         : ''
-  return `已保存${scopeLabel}记忆${where}〔${categoryLabelOf(value.item.category)}${pinMarkOf(
-    value.item,
-  )}〕：${value.item.desc} [${value.item.id}]`
+  return `已保存${scopeLabel}记忆${where}〔${categoryLabelOf(value.item.category)}〕：${value.item.desc} [${value.item.id}]`
 }
 
 /**
@@ -358,7 +351,7 @@ async function executeSave(
   }
   const at = Date.now()
   const category = normalizeCategory(args.category)
-  const entry = { desc, category, pinned: args.pinned === true, source: makeSource(sessionId, at) }
+  const entry = { desc, category, source: makeSource(sessionId, at) }
   if (scope === 'global') {
     const item = await globalStore.add(entry, at)
     infoSave(logger, `记忆已保存（scope=global，itemId=${item.id}，sessionId=${sessionId}）`)

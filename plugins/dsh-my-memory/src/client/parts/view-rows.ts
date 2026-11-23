@@ -131,8 +131,6 @@ interface MemoryItem {
   history?: Array<{ action: string; at: number }>
   status?: string
   source?: { sessionId?: string }
-  /** 恒定（issue #518）：每轮恒注入、不参与评分的硬约束。 */
-  pinned?: boolean
 }
 
 function buildRows(
@@ -161,16 +159,6 @@ function buildRows(
       onCancelEdit,
       onSaveEdit: () => onConfirm({ kind: 'update', scope, id: item.id, desc: editing.desc, category: item.category }),
       onDelete: () => onConfirm({ kind: 'delete', scope, id: item.id, desc: item.desc, category: item.category }),
-      // 恒定切换也走确认弹层：每轮注入是硬约束，翻转必须由用户明确点头。
-      onTogglePin: () =>
-        onConfirm({
-          kind: 'pin',
-          scope,
-          id: item.id,
-          desc: item.desc,
-          category: item.category,
-          pinned: item.pinned !== true,
-        }),
       onToggle: () => onToggle(key),
       entryLimit,
     })
@@ -270,7 +258,6 @@ function MemoryRow({
   onCancelEdit,
   onSaveEdit,
   onDelete,
-  onTogglePin,
   onToggle,
   entryLimit,
 }: {
@@ -283,7 +270,6 @@ function MemoryRow({
   onCancelEdit: () => void
   onSaveEdit: () => void
   onDelete: () => void
-  onTogglePin: () => void
   onToggle: () => void
   entryLimit: number
 }): ReactNode {
@@ -304,8 +290,6 @@ function MemoryRow({
       }),
       createElement(MemoryRowActions, {
         id: item.id,
-        pinned: item.pinned === true,
-        onTogglePin,
         onEdit,
         onDelete,
       }),

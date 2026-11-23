@@ -5,9 +5,9 @@
  * order **没有运行时修改接口**（换 order 只能 dispose 后全量重注册）——
  * 排序只能在 provider 内按条目 order 字段自排。
  *
- * 与记忆注入（prompt.ts）的关键差异（**注入隔离**）：
- *  - 记忆：评分（相关性 + 时效性 + 置信度）+ 降权 + 取 top-N + 逐条摘要截断；
- *  - 提示词：**全量、按序、不评分、不截断**——指令是「永不因评分丢失」的。
+ * 与记忆注入（prompt.ts）的差异（**注入隔离**）：
+ *  - 记忆：全量注入，但逐条摘要（`maxDescLength` 内取首句结论，完整正文留在 store）；
+ *  - 提示词：**全量、按序、不评分、不截断**——正文逐字注入，指令不该被摘要改写。
  *
  * 生效契约：provider 每次组装读**内存态** store（写操作先改内存再调度落盘），
  * 故新增/编辑/启停/排序在**下一轮组装即生效**，无需重注册、无需重启。
@@ -26,8 +26,7 @@ export const PROMPT_SECTION_NAME = 'dsh-my-memory:prompts'
 export const PROMPT_SECTION_ORDER = PROMPTS_SECTION_ORDER
 
 /** 注入配置（安全阀；非法值回落默认）。
- *  键名与记忆注入的 maxItems / maxDescLength 同构（配置项 maxPromptItems /
- *  maxPromptLength 由 index.ts 组装时映射到这里），避免两套命名漂移。 */
+ *  配置项 maxPromptItems / maxPromptLength 由 index.ts 组装时映射到这里。 */
 export interface PromptsSectionConfig {
   /** 注入条数上限（对应配置 maxPromptItems，默认 20）。 */
   maxItems?: number

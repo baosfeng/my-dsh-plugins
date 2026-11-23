@@ -1,7 +1,10 @@
 /**
  * dsh-my-memory — system-prompt injection tests: the section registration
- * (name/order), the provider text evaluated per assembly, and the
- * maxItems / maxDescLength caps.
+ * (name/order), the provider text evaluated per assembly, **全量注入**, and
+ * the maxDescLength cap.
+ *
+ * 全量注入的语义：每一条全局记忆都进系统提示词，不评分、不按条数截断——
+ * 曾经的 top-N 与「恒定」通道都已删除，这里断言它们不会偷偷回来。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -48,20 +51,32 @@ test('injected text carries the global memories the agent must carry', () => {
   assert.ok(text.includes('dsh-my-memory'), 'plugin attribution present')
 })
 
-test('maxItems caps how many memories are injected (newest first)', () => {
-  // store.list() 契约：newest-first（updatedAt 降序），fakeStore 模拟该顺序
-  const items = [6, 5, 4, 3, 2, 1].map((n) => ({
-    id: `m${n}`,
-    desc: `记忆${n}`,
-    createdAt: n,
-    updatedAt: n,
+test('every global memory is injected: no count cap, no scoring (全量注入)', () => {
+  // 20 条新条目 + 1 条一年没更新的老条目：一条都不能少。
+  const stale = { id: 'stale', desc: '禁止创建 goal 任务', createdAt: 1, updatedAt: 1 }
+  const fresh = Array.from({ length: 20 }, (_, index) => ({
+    id: 'm' + index,
+    desc: '记忆' + index,
+    createdAt: 1_800_000_000_000 - index,
+    updatedAt: 1_800_000_000_000 - index,
   }))
-  const section = createMemorySection(fakeStore(items), { maxItems: 3 })
+  const section = createMemorySection(fakeStore([stale, ...fresh]), {})
   const text = section.text({})
-  assert.ok(text.includes('记忆6'), 'newest memory included')
-  assert.ok(text.includes('记忆4'), 'third-newest included')
-  assert.ok(!text.includes('记忆3'), 'older memories capped out')
-  assert.ok(!text.includes('记忆1'), 'oldest memory capped out')
+  assert.ok(text.includes('禁止创建 goal 任务'), 'the oldest memory still gets injected (no recency scoring)')
+  for (const item of fresh) {
+    assert.ok(text.includes(item.desc), `${item.id} injected — the list is never truncated`)
+  }
+  const lines = text.split('\n').slice(1)
+  assert.equal(lines.length, 21, 'one line per memory, nothing dropped')
+})
+
+test('an outdated hard constraint is never squeezed out (the failure this design removes)', () => {
+  // 曾经的真实失效：两条 44/51 天未更新的硬约束因时效衰减落选。
+  const old = { id: 'old', desc: '必须使用知识图谱代替 grep', createdAt: 1, updatedAt: 1 }
+  const recent = { id: 'new', desc: '回复保持简洁', createdAt: 2, updatedAt: 2 }
+  const text = renderMemorySection([old, recent], { maxDescLength: 200 })
+  assert.ok(text.includes('必须使用知识图谱代替 grep'), 'hard constraint from long ago still injected')
+  assert.ok(text.includes('回复保持简洁'), 'recent memory injected too')
 })
 
 test('maxDescLength truncates one memory desc', () => {
@@ -76,13 +91,19 @@ test('maxDescLength truncates one memory desc', () => {
 
 test('invalid config values fall back to the defaults', () => {
   const section = createMemorySection(fakeStore([{ id: 'a', desc: 'y'.repeat(500), createdAt: 1, updatedAt: 2 }]), {
-    maxItems: 0,
     maxDescLength: -1,
   })
   const text = section.text({})
   // 上限取常量而不是硬编码数字：改默认值时测试必须跟着动，而不是静默漂移。
   assert.ok(text.includes('y'.repeat(DEFAULT_MAX_DESC_LENGTH)), 'default cap applied')
   assert.ok(!text.includes('y'.repeat(DEFAULT_MAX_DESC_LENGTH + 1)), 'beyond the default cap is cut')
+})
+
+test('junk items are skipped without breaking the section', () => {
+  const section = createMemorySection(fakeStore([null, 'junk', { id: 'a', desc: '' }, { id: 'b', desc: '有效' }]), {})
+  const text = section.text({})
+  assert.ok(text.includes('有效'), 'well-formed item injected')
+  assert.equal(text.split('\n').length, 2, 'one header + one entry')
 })
 
 test('truncateDesc keeps short descs untouched', () => {
@@ -109,78 +130,14 @@ test('injection prefers the summary (first sentence) for long multi-sentence des
   assert.ok(!text.includes('第三条'), 'later sentences not injected')
 })
 
-test('renderMemorySection renders the picked items directly', () => {
-  const text = renderMemorySection(
-    { pinned: [], scored: [{ id: 'a', desc: '第一条', createdAt: 1, updatedAt: 2 }] },
-    { maxItems: 5, maxDescLength: 200 },
-  )
+test('renderMemorySection renders every item it is given, in list order', () => {
+  const items = [
+    { id: 'a', desc: '第一条', createdAt: 1, updatedAt: 2 },
+    { id: 'b', desc: '第二条', createdAt: 1, updatedAt: 3 },
+  ]
+  const text = renderMemorySection(items, { maxDescLength: 200 })
   assert.ok(text.includes('第一条'))
-  assert.equal(
-    renderMemorySection({ pinned: [], scored: [] }, { maxItems: 5, maxDescLength: 200 }),
-    '',
-    'empty list → empty text',
-  )
-})
-
-// ── issue #518：恒定（pinned）条目走独立通道 ─────────────────────────
-
-test('pinned entries are injected in their own section, ahead of scored ones (issue #518)', () => {
-  const section = createMemorySection(
-    fakeStore([
-      { id: 'pin', desc: '禁止创建 goal 任务', pinned: true, createdAt: 1, updatedAt: 2 },
-      { id: 'a', desc: '回复使用中文', createdAt: 1, updatedAt: 3 },
-    ]),
-    {},
-  )
-  const text = section.text({})
-  assert.ok(text.includes('### 恒定（每轮必生效）'), 'pinned section heading present')
-  assert.ok(text.includes('### 相关记忆'), 'scored section heading present')
-  assert.ok(
-    text.indexOf('禁止创建 goal 任务') < text.indexOf('回复使用中文'),
-    'pinned entries are listed before scored ones',
-  )
-})
-
-test('pinned entries do not consume the maxItems budget (issue #518)', () => {
-  // maxItems=1 → 评分通道只能进 1 条；恒定条目额外计入，不被挤掉
-  const items = [
-    { id: 'p1', desc: '恒定约束一', pinned: true, createdAt: 1, updatedAt: 10 },
-    { id: 'p2', desc: '恒定约束二', pinned: true, createdAt: 1, updatedAt: 9 },
-    ...Array.from({ length: 4 }, (_, index) => ({
-      id: 's' + index,
-      desc: '普通记忆' + index,
-      createdAt: 1,
-      updatedAt: 8 - index,
-    })),
-  ]
-  const text = createMemorySection(fakeStore(items), { maxItems: 1 }).text({})
-  assert.ok(text.includes('恒定约束一'), 'pinned one injected')
-  assert.ok(text.includes('恒定约束二'), 'pinned two injected')
-  const scoredLines = text.split('### 相关记忆')[1].trim().split('\n')
-  assert.equal(scoredLines.length, 1, 'scored channel still capped by maxItems=1')
-})
-
-test('without pinned entries the section keeps its historical shape (no pinned heading)', () => {
-  const text = createMemorySection(fakeStore([{ id: 'a', desc: '回复使用中文', createdAt: 1, updatedAt: 2 }]), {}).text(
-    {},
-  )
-  assert.ok(!text.includes('### 恒定'), 'no pinned heading when nothing is pinned')
-  assert.ok(!text.includes('### 相关记忆'), 'no scored heading when nothing is pinned')
-})
-
-test('pinnedMaxItems caps the pinned channel and warns about the overflow (issue #518)', () => {
-  const warnings = []
-  const items = [
-    { id: 'p1', desc: '恒定一', pinned: true, createdAt: 1, updatedAt: 10 },
-    { id: 'p2', desc: '恒定二', pinned: true, createdAt: 1, updatedAt: 9 },
-    { id: 'p3', desc: '恒定三', pinned: true, createdAt: 1, updatedAt: 8 },
-  ]
-  const text = createMemorySection(fakeStore(items), {
-    pinnedMaxItems: 2,
-    logger: { warn: (message) => warnings.push(message) },
-  }).text({})
-  assert.ok(text.includes('恒定一') && text.includes('恒定二'), 'newest two pinned entries injected')
-  assert.ok(!text.includes('恒定三'), 'oldest pinned entry dropped by pinnedMaxItems=2')
-  assert.equal(warnings.length, 1, 'overflow is warned once, never silent')
-  assert.ok(warnings[0].includes('恒定记忆超出注入名额'), 'warning explains what was dropped')
+  assert.ok(text.includes('第二条'))
+  assert.ok(text.indexOf('第一条') < text.indexOf('第二条'), 'store order preserved (newest first)')
+  assert.equal(renderMemorySection([], { maxDescLength: 200 }), '', 'empty list → empty text')
 })

@@ -9,8 +9,8 @@
  *    启动时 load() 恢复缓存；
  *  - 结构化索引（issue #78）：条目带 category / source / confidence / updatedAt /
  *    relatedIds / history / status 元数据，旧数据读取时自动回退默认值（不丢不崩）；
- *    同主题渐进合并（置信度提升 / 内容更新 / 矛盾标记）、长期未用降权、智能注入
- *    （相关性 + 时效性 + 置信度评分，替代简单 top-N）——见 lib/memory-scoring.js；
+ *    同主题渐进合并（置信度提升 / 内容更新 / 矛盾标记）——见 lib/memory-scoring.js；
+ *    注入侧每轮**全量注入**全局记忆（不评分、不截条数），见 prompt.ts；
  *  - 工具：`memory_query`（只读）、`memory_save`（写——经 `tools/pre-execute` 确认门
  *    触发 DSH 原生审批，用户确认后才写入，绝不静默变更）；
  *  - 写操作 API：`POST /my-memory/api/memory`（add/update/delete）强制
@@ -48,14 +48,8 @@ export const inject = ['systemPrompt', 'tools', 'webServer', 'sessions']
 export interface MemoryConfig {
   /** 最大条目长度（默认 50）。 */
   maxEntryLength?: number
-  /** 最大注入条目数（默认 5）。 */
-  maxItems?: number
   /** 单条描述最大长度（默认 200）。 */
   maxDescLength?: number
-  /** 降权阈值（毫秒，默认 90 天）。 */
-  decayMs?: number
-  /** 恒定（pinned）条目的独立注入名额（默认 3；issue #518）。 */
-  pinnedMaxItems?: number
   /** 主动提议开关（默认关闭）。 */
   proactivePropose?: boolean
   /** 保存确认策略（'auto' | 'always' | 'never'，默认 'auto'；issue #208）。 */
@@ -124,16 +118,7 @@ export function apply(ctx: DshContext, config: MemoryConfig): void {
 
   // ── 系统提示词注入（每次组装求值，记忆变更即时生效）────────────────
   ctx.effect(
-    () =>
-      ctx.systemPrompt?.section(
-        createMemorySection(globalStore, {
-          maxItems: config?.maxItems,
-          maxDescLength: config?.maxDescLength,
-          decayMs: config?.decayMs,
-          pinnedMaxItems: config?.pinnedMaxItems,
-          logger: ctx.logger,
-        }),
-      ),
+    () => ctx.systemPrompt?.section(createMemorySection(globalStore, { maxDescLength: config?.maxDescLength })),
     'dsh-my-memory: system prompt section',
   )
 
@@ -238,7 +223,7 @@ function registerMemoryApi(
  *
  * **零常驻注入**——说明段只含规则，不含任何记忆正文；正文只在 agent 主动
  * memory_read 时才进入上下文，不命中则一分 token 都不花。与全局记忆的
- * 「固定 top-5 注入」是相反策略，也正是本体系存在的理由。
+ * 「全局记忆全量注入」是相反策略，也正是本体系存在的理由。
  */
 function registerAgentMemory(
   ctx: DshContext,

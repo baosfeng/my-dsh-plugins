@@ -9,8 +9,8 @@
  *    启动时 load() 恢复缓存；
  *  - 结构化索引（issue #78）：条目带 category / source / confidence / updatedAt /
  *    relatedIds / history / status 元数据，旧数据读取时自动回退默认值（不丢不崩）；
- *    同主题渐进合并（置信度提升 / 内容更新 / 矛盾标记）、长期未用降权、智能注入
- *    （相关性 + 时效性 + 置信度评分，替代简单 top-N）——见 lib/memory-scoring.js；
+ *    同主题渐进合并（置信度提升 / 内容更新 / 矛盾标记）——见 lib/memory-scoring.js；
+ *    注入侧每轮**全量注入**全局记忆（不评分、不截条数），见 prompt.ts；
  *  - 工具：`memory_query`（只读）、`memory_save`（写——经 `tools/pre-execute` 确认门
  *    触发 DSH 原生审批，用户确认后才写入，绝不静默变更）；
  *  - 写操作 API：`POST /my-memory/api/memory`（add/update/delete）强制
@@ -79,13 +79,7 @@ export function apply(ctx, config) {
         };
     }, 'dsh-my-memory: store lifecycle');
     // ── 系统提示词注入（每次组装求值，记忆变更即时生效）────────────────
-    ctx.effect(() => ctx.systemPrompt?.section(createMemorySection(globalStore, {
-        maxItems: config?.maxItems,
-        maxDescLength: config?.maxDescLength,
-        decayMs: config?.decayMs,
-        pinnedMaxItems: config?.pinnedMaxItems,
-        logger: ctx.logger,
-    })), 'dsh-my-memory: system prompt section');
+    ctx.effect(() => ctx.systemPrompt?.section(createMemorySection(globalStore, { maxDescLength: config?.maxDescLength })), 'dsh-my-memory: system prompt section');
     registerPromptsSection(ctx, promptsStore, config);
     // ── agent 记忆（issue #502）：第四套独立体系，零常驻注入 ──────────────
     // runtime（index + store）全进程只建一份：工具与面板路由共用，避免两份
@@ -158,7 +152,7 @@ function registerMemoryApi(ctx, deps) {
  *
  * **零常驻注入**——说明段只含规则，不含任何记忆正文；正文只在 agent 主动
  * memory_read 时才进入上下文，不命中则一分 token 都不花。与全局记忆的
- * 「固定 top-5 注入」是相反策略，也正是本体系存在的理由。
+ * 「全局记忆全量注入」是相反策略，也正是本体系存在的理由。
  */
 function registerAgentMemory(ctx, config, runtime, catalog) {
     // 关闭整块能力时**连说明段也不注册**：否则 agent 会被告知有一套它根本

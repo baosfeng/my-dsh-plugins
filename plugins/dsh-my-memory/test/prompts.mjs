@@ -105,14 +105,14 @@ test('provider reads the live in-memory store — no re-registration needed (iss
   assert.equal(section.text({}), '', 'removing every prompt returns to the empty section')
 })
 
-test('the injection does NOT use the memory scoring/top-N path (structural isolation)', () => {
-  // 20 条全部启用 → 必须全部注入（记忆通道会按 score 截断到 maxItems 条）
+test('the injection keeps its own path, independent of the memory section (structural isolation)', () => {
+  // 20 条全部启用 → 必须全部注入
   const many = Array.from({ length: 20 }, (_, i) => prompt(`p${i}`, i, `规则${i}`))
   const text = createPromptsSection(fakeStore(many), {}).text({})
   for (let i = 0; i < 20; i += 1) {
     assert.ok(text.includes(`规则${i}`), `prompt ${i} injected uncapped`)
   }
-  // 长文本必须完整注入（记忆通道会 summarize/truncate 到 maxDescLength）
+  // 长文本必须完整注入（记忆通道只注入 maxDescLength 内的结论摘要）
   const long = `开头。${'细节。'.repeat(60)}结尾。`
   const longText = createPromptsSection(fakeStore([prompt('long', 0, long)]), {}).text({})
   assert.ok(longText.includes('结尾。'), 'the whole prompt body is injected (no summarising)')

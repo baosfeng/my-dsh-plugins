@@ -569,9 +569,9 @@ test('API write logs an info line with action/scope (issue #155)', async () => {
   assert.ok(writeLog.includes('scope=global'), 'write log carries the scope')
 })
 
-// ── issue #518：API 侧的恒定写入 ─────────────────────────────────────
+// ── 恒定通道已删除：update 必须带 desc，pinned 不再是字段 ─────────────
 
-test('API add accepts pinned, and update can flip it without touching desc (#518)', async () => {
+test('API update requires desc and never stores a pinned field', async () => {
   const { getRoute } = await boot()
   const add = makeResponse()
   await getRoute().handler(
@@ -579,30 +579,39 @@ test('API add accepts pinned, and update can flip it without touching desc (#518
       action: 'add',
       scope: 'global',
       desc: '禁止创建 goal 任务',
-      pinned: true,
       confirmed: true,
     }),
     add,
   )
-  assert.equal(add._status, 200, 'pinned add accepted')
+  assert.equal(add._status, 200, 'add accepted')
   const list = makeResponse()
   await getRoute().handler(makeRequest('GET', '/my-memory/api/memory?scope=global'), list)
   const added = JSON.parse(list._body).value.items
   assert.equal(added.length, 1)
-  assert.equal(added[0].pinned, true, 'pinned persisted through the API')
-  const flip = makeResponse()
+  assert.equal('pinned' in added[0], false, 'no pinned metadata stored')
+  const noDesc = makeResponse()
   await getRoute().handler(
     makeRequest('POST', '/my-memory/api/memory', {
       action: 'update',
       scope: 'global',
       id: added[0].id,
-      pinned: false,
+      pinned: true,
       confirmed: true,
     }),
-    flip,
+    noDesc,
   )
-  assert.equal(flip._status, 200, 'pin-only update accepted (desc omitted)')
-  const updated = JSON.parse(flip._body).value.items[0]
-  assert.equal(updated.pinned, false, 'pin flipped off')
-  assert.equal(updated.desc, '禁止创建 goal 任务', 'desc untouched by a pin-only update')
+  assert.equal(noDesc._status, 400, 'update without desc is rejected')
+  const edit = makeResponse()
+  await getRoute().handler(
+    makeRequest('POST', '/my-memory/api/memory', {
+      action: 'update',
+      scope: 'global',
+      id: added[0].id,
+      desc: '禁止创建 goal 子任务',
+      confirmed: true,
+    }),
+    edit,
+  )
+  assert.equal(edit._status, 200, 'desc update accepted')
+  assert.equal(JSON.parse(edit._body).value.items[0].desc, '禁止创建 goal 子任务', 'desc updated')
 })

@@ -1,9 +1,12 @@
 /**
- * dsh-my-memory — progressive memory scoring / indexing (issue #78, TypeScript 源码)。
+ * dsh-my-memory — progressive memory indexing (issue #78, TypeScript 源码)。
  *
- * 渐进式索引记忆的纯函数核心：结构化索引元数据、同主题渐进合并（置信度
- * 提升/内容更新/矛盾标记）、长期未用降权、以及按「相关性 + 时效性 +
- * 置信度」评分的智能注入选择（替代简单 top-N）。
+ * 结构化索引元数据的纯函数核心：同主题渐进合并（置信度提升 / 内容更新 /
+ * 矛盾标记），以及旧数据归一化。
+ *
+ * 注入侧不放这里：全局记忆**每轮全量注入**（见 prompt.ts），不做评分、
+ * 不截条数——曾经的相关性 + 时效性 top-N 与「恒定」独立通道都已删除，
+ * 因为「必须每轮生效」的偏好不该由分数决定去留。
  *
  * 设计约束：
  *  - 本模块是纯函数（无 I/O、无状态），全部逻辑可直接单测；
@@ -17,9 +20,6 @@ import type * as MemoryTypes from './memory-types.js'
 
 export type MemoryItem = MemoryTypes.MemoryItem
 export type Category = MemoryTypes.Category
-export type InjectionScore = MemoryTypes.InjectionScore
-export type InjectionOptions = MemoryTypes.InjectionOptions
-export type InjectionContext = MemoryTypes.InjectionContext
 
 /** 记忆分类（issue #78 结构化索引）。 */
 export const CATEGORIES = ['preference', 'fact', 'project', 'stack', 'workflow'] as const
@@ -29,19 +29,6 @@ export const DEFAULT_CATEGORY: Category = 'fact'
 
 /** 升权上限（超过不再累加，避免单条目无限膨胀）。 */
 export const MAX_CONFIDENCE = 5
-
-/** 降权后置信度下限（≥1，条目不会因降权消失）。 */
-export const MIN_CONFIDENCE = 1
-
-/** 默认降权阈值：90 天（issue #78「长期未用」语义）。 */
-export const DEFAULT_DECAY_MS = 90 * 24 * 60 * 60 * 1000
-
-/** 默认时效半衰期：7 天（issue #78「时效性」语义）。 */
-export const DEFAULT_HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000
-
-/** 恒定（pinned）条目的默认注入上限（issue #518）：独立于 maxItems 的
- *  名额，超出的 pinned 条目按 updatedAt 倒序截断（见 pickForInjection）。 */
-export const DEFAULT_PINNED_MAX = 3
 
 /** 同主题大意描述（供主题归一化比较）。 */
 function normalizeText(text: unknown): string {
@@ -72,13 +59,6 @@ const CATEGORY_LABELS: Record<Category, string> = {
 /** 取分类的中文标签（非法/缺失回退默认分类的标签；issue #192 工具输出用）。 */
 export function categoryLabelOf(value: unknown): string {
   return CATEGORY_LABELS[normalizeCategory(value)]
-}
-
-/** 恒定标记（issue #518）：恒定条目在分类标签后追加「·恒定」，让 agent 从
- *  工具结果就能分辨「必须每轮生效」与「按评分选入」。用 ·（U+00B7）与既有
- *  〔分类〕 的窄间隔风格一致；非恒定条目返回空串（渲染处直接拼接）。 */
-export function pinMarkOf(item: Partial<MemoryItem> | null | undefined): string {
-  return item?.pinned === true ? '·恒定' : ''
 }
 
 /** 取条目的分类（缺省回退默认）。 */
@@ -138,7 +118,6 @@ export function withDefaults(item: Partial<MemoryItem> | null | undefined, now: 
     updatedAt: finiteOr(item?.updatedAt, now),
     category: categoryOf(item),
     confidence: confidenceOf(item),
-    pinned: item?.pinned === true,
     status: statusOf(item),
     source: sourceOf(item?.source),
     relatedIds: stringListOf(item?.relatedIds),
@@ -236,147 +215,7 @@ export function mergeCandidate(
   return { items: next, outcome: sameText ? 'reinforced' : 'conflicted' }
 }
 
-/**
- * 长期未用降权（issue #78）：条目 updatedAt 距今超过 thresholdMs（默认
- * 90 天 → halfLife）时 confidence 递减，但不低于 MIN_CONFIDENCE。
- * 返回 { items }——降权后仍活跃的条目列表（不淘汰条目，降权保障注入
- * 排序自然靠后；淘汰属用户显式删除）。
- */
-export function decayConfidence(
-  items: MemoryItem[],
-  now: number = Date.now(),
-  thresholdMs: number = DEFAULT_DECAY_MS,
-): { items: MemoryItem[] } {
-  const list = Array.isArray(items) ? items : []
-  return {
-    items: list.map((item) => {
-      const normalized = withDefaults(item, now)
-      const age = now - (Number.isFinite(normalized.updatedAt) ? normalized.updatedAt : now)
-      if (age <= thresholdMs) return normalized
-      const decayed = Math.max(MIN_CONFIDENCE, (normalized.confidence ?? 1) - 1)
-      if (decayed === normalized.confidence) return normalized
-      return { ...normalized, confidence: decayed }
-    }),
-  }
-}
-
-/** 评分权重（默认 relevance 0.5 / recency 0.3 / confidence 0.2）。 */
-function weightOf(weights: Record<string, unknown> | undefined, key: string, fallback: number): number {
-  return Number.isFinite(weights?.[key]) ? (weights![key] as number) : fallback
-}
-
-/** 评分选项归一化（非法值回退默认）。 */
-function scoreOptionsOf(options: InjectionOptions | undefined): {
-  now: number
-  halfLifeMs: number
-  maxConfidence: number
-  weights: { relevance: number; recency: number; confidence: number }
-} {
-  return {
-    now: finiteOr(options?.now, Date.now()),
-    halfLifeMs: finiteOr(options?.halfLifeMs, DEFAULT_HALF_LIFE_MS),
-    maxConfidence: finiteOr(options?.maxConfidence, 1),
-    weights: {
-      relevance: weightOf(options?.weights as Record<string, unknown>, 'relevance', 0.5),
-      recency: weightOf(options?.weights as Record<string, unknown>, 'recency', 0.3),
-      confidence: weightOf(options?.weights as Record<string, unknown>, 'confidence', 0.2),
-    },
-  }
-}
-
-/**
- * 单条注入评分（issue #78 智能注入）：score = 相关性 + 时效性 + 置信度。
- *  - relevance：context 关键词在 desc 中命中的占比（[0,1]）；
- *  - recency：时间衰减因子 exp(-age / halfLifeMs)（[0,1]，越新越接近 1）；
- *  - confidenceFactor：confidence 相对 maxConfidence 归一化（[0,1]）。
- * 权重默认 relevance 0.5 / recency 0.3 / confidence 0.2（可注入覆盖）。
- */
-export function scoreForInjection(
-  item: Partial<MemoryItem>,
-  context: InjectionContext,
-  opts?: InjectionOptions,
-): InjectionScore {
-  const options = scoreOptionsOf(opts)
-  const keywords = Array.isArray(context?.keywords) ? context.keywords : []
-  const normalized = withDefaults(item, options.now)
-  const relevance = relevanceOf(descOf(normalized), keywords)
-  const age = Math.max(0, options.now - normalized.updatedAt)
-  const recency = Math.exp(-age / options.halfLifeMs)
-  // confidence 归一化到 [0,1]（上限用列表最大置信度，缺省 1 时直接用 confidence）。
-  const confidenceFactor = options.maxConfidence > 0 ? Math.min(1, normalized.confidence / options.maxConfidence) : 1
-  return {
-    id: normalized.id,
-    item: normalized,
-    score:
-      options.weights.relevance * relevance +
-      options.weights.recency * recency +
-      options.weights.confidence * confidenceFactor,
-  }
-}
-
-/** 相关性：context 关键词中命中 desc 的比例（无关键词 → 0；命中全无 → 0）。 */
-export function relevanceOf(desc: unknown, keywords: string[]): number {
-  const text = String(desc ?? '').toLowerCase()
-  if (keywords.length === 0) return 0
-  const hits = keywords.filter(
-    (keyword) => typeof keyword === 'string' && keyword !== '' && text.includes(keyword.toLowerCase()),
-  )
-  return hits.length / keywords.length
-}
-
-/**
- * 智能注入选择（issue #78 替代简单 top-N；issue #518 起**分流恒定条目**）：
- *
- * - **pinned（恒定）**：不参与评分，按 updatedAt 倒序取前 `pinnedMax` 条恒注入
- *   ——「必须每轮生效」的硬约束不会因时效衰减被挤出（实测过的真实失效：
- *   两条 fact 硬约束因 44/51 天未更新而落选）；
- * - **其余条目**：照旧按 scoreForInjection 取最高分的 maxItems 条。
- *
- * 两条通道**互斥**（一条只会出现一次），容量互不挤占。`pinnedDropped` 是
- * 因超出 pinnedMax 而没进注入的恒定条目数（调用方据此 warn，绝不静默丢）。
- * 返回新数组，不修改原列表；decay 已应用时效果最佳。
- */
-export function pickForInjection(
-  items: Array<Partial<MemoryItem>>,
-  context: InjectionContext,
-  opts?: InjectionOptions & { maxItems?: number; pinnedMax?: number },
-): { picked: MemoryItem[]; pinned: MemoryItem[]; pinnedDropped: number } {
-  const options = opts ?? {}
-  const maxItems = Number.isInteger(options.maxItems) && options.maxItems! > 0 ? options.maxItems! : 5
-  const pinnedMax =
-    Number.isInteger(options.pinnedMax) && options.pinnedMax! >= 0 ? options.pinnedMax! : DEFAULT_PINNED_MAX
-  const list = Array.isArray(items) ? items : []
-  // 只考虑格式良好的条目（id + desc 齐全）——junk 输入（null/字符串）直接跳过
-  const wellFormed = list.filter((item) => item !== null && typeof item === 'object' && descOf(item) !== '')
-  const pinnedAll = wellFormed
-    .filter((item) => item.pinned === true)
-    .map((item) => withDefaults(item, options.now))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-  const pinned = pinnedAll.slice(0, pinnedMax)
-  // 置信度归一化只在评分通道内做：恒定条目不参与评分，不该影响分母。
-  const scoredPool = wellFormed.filter((item) => item.pinned !== true)
-  const maxConfidence = Math.max(
-    1,
-    ...scoredPool.map((item) => (Number.isFinite(item?.confidence) ? item.confidence! : 1)),
-  )
-  const scored = scoredPool
-    .map((item) => scoreForInjection(item, context, { ...options, maxConfidence }))
-    .sort((a, b) => b.score - a.score)
-  return {
-    picked: scored.slice(0, maxItems).map((entry) => entry.item),
-    pinned,
-    pinnedDropped: Math.max(0, pinnedAll.length - pinned.length),
-  }
-}
-
 /** 分类的展示标签（zh；供工具/测试使用）。 */
 export function categoryLabel(category: string): string {
-  const labels: Record<string, string> = {
-    preference: '偏好',
-    fact: '事实',
-    project: '项目',
-    stack: '技术栈',
-    workflow: '工作流',
-  }
-  return labels[category] ?? '事实'
+  return CATEGORY_LABELS[normalizeCategory(category)]
 }

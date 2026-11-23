@@ -4,16 +4,15 @@
  * 「agent 记忆」是**第四套独立体系**：agent 自主维护的跨会话记忆，与全局
  * 记忆 / 项目记忆 / 全局提示词完全隔离（独立目录、独立工具、独立元数据）。
  *
- * 设计契约（issue #502 验收标准）：
- *  - **零常驻注入**：不注册 systemPrompt.section，正文只在 agent 主动
- *    `agent_memory_read` 时进入上下文，不命中则零成本；
+ * 设计契约（issue #502；#518 后改为正文全量注入）：
+ *  - **正文全量注入**：全局层 + 当前项目的每条原文进系统提示词，其他项目不进；
+ *    预算由 inject.ts 的 MAX_INJECT_BYTES 兜底（超了明示剩余条数，绝不静默丢）；
  *  - **文件是存储、不是接口**：正文是纯 markdown，元数据（创建/最后读取/
  *    读取次数）单独存 index.json，**agent 永不可见、不可写**——时间戳与
  *    热度可被篡改就等于遗忘机制失效，故必须封装；
  *  - **正文不带日期**：时间戳全在 index.json，正文一个多余字符都没有。
  */
 import { readdir, stat } from 'node:fs/promises';
-import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { dshHome } from '../store.js';
 /**
@@ -23,9 +22,9 @@ import { dshHome } from '../store.js';
  * 实测 norvels/pitfalls.md 3941 B、android-monitor/decisions.md 3897 B，余量
  * 都小于一条中位长度（133 B）的记忆，于是「再也存不进去」，只能被迫删旧条目。
  *
- * 上限放宽不增加常驻开销：目录按项目分组、项目层只展开头部（最近活跃 12 条 /
- * 其余 4 条），文件变大只影响「展开前 12 条之后的条目要靠 search/read 取」，
- * 不会让系统提示词变长。正文本身仍然零常驻。
+ * 上限放宽不增加常驻开销：注入按 MAX_INJECT_BYTES（20 KB）兜底，全局层整体优先、
+ * 项目层尾部截断并明示剩余条数——文件变大只影响「超出预算的那几条不进上下文」，
+ * 不会让注入无界增长。
  */
 export const MAX_FILE_BYTES = 16384;
 /** 单文件条目上限（120 条）：与 16 KB 配套——中位长度约 133 B/条，120 条约 16 KB。 */
@@ -154,45 +153,6 @@ export async function listExistingFiles() {
         }
     }
     return out.sort((a, b) => a.localeCompare(b));
-}
-/** 同步版（系统提示词首轮组装用：宿主组装是同步的，等不了 Promise）。 */
-export function listExistingFilesSync() {
-    const out = [];
-    for (const name of ROOT_FILES) {
-        try {
-            if (statSync(absoluteFileOf(name)).isFile())
-                out.push(name);
-        }
-        catch {
-            // 不存在
-        }
-    }
-    let dirs = [];
-    try {
-        dirs = readdirSync(join(agentMemoryDir(), 'projects'), { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() && isProjectDir(entry.name))
-            .map((entry) => entry.name);
-    }
-    catch {
-        dirs = [];
-    }
-    for (const id of dirs) {
-        for (const file of PROJECT_FILES) {
-            const name = `projects/${id}/${file}`;
-            try {
-                if (statSync(absoluteFileOf(name)).isFile())
-                    out.push(name);
-            }
-            catch {
-                // 同上
-            }
-        }
-    }
-    return sortNames(out);
-}
-/** 排序（两版扫描共用，避免行为漂移）。 */
-function sortNames(names) {
-    return names.sort((a, b) => a.localeCompare(b));
 }
 /**
  * 正文的条目行（`- xxx` 的行，去掉列表符号）——列表、目录与去重共用同一份解析。

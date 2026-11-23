@@ -1,35 +1,18 @@
 /**
  * dsh-my-memory — agent 记忆的**作用域与护栏**（从 tools.ts 拆出：400 行门禁）。
  *
- * 两件事都属于「写到哪里」：
- *  - `projects/current/…` 别名解析成当前项目的真实前缀（项目 id 是宿主按
- *    项目根算的 hash，agent 无从得知也不该背）；
+ * 只做「写到哪里」的判定：
+ *  - 会话 cwd 的读取（拼项目作用域用）；
  *  - 全局层写入护栏：含项目专属标识的条目不许进 user.md / feedback.md。
  *
- * 从 tools.ts 拆出的理由只有行数：两者都不依赖工具注册，也不碰 store。
+ * 项目别名解析已随工具面收敛一起移除：agent 现在只写 `target`（decisions /
+ * pitfalls / user / feedback），项目前缀由系统按会话 cwd 解析，不再暴露路径。
  */
 import { basename } from 'node:path';
 /** 会话 cwd（用于拼项目作用域路径）。 */
 export function cwdOf(exec) {
     const agent = exec?.agent;
     return agent?.session?.header?.cwd ?? '';
-}
-/** 项目作用域的别名前缀：agent 不必知道项目 id（宿主按项目根 hash 生成）。 */
-const CURRENT_PROJECT = 'projects/current/';
-/**
- * 把 `projects/current/…` 解析为当前项目的真实前缀，其余名字原样返回。
- *
- * 项目 id 是宿主按项目根算出来的 hash，agent 无从得知也不该背——它只写
- * 「当前项目」，解析交给系统。list 返回的仍是真实路径，两者指向同一文件。
- */
-export async function resolveAlias(rawName, exec, resolveProjectPrefix) {
-    if (typeof rawName !== 'string')
-        return rawName;
-    const cleaned = rawName.trim().replace(/\\/g, '/').replace(/^\.\//, '');
-    if (!cleaned.startsWith(CURRENT_PROJECT))
-        return rawName;
-    const prefix = await resolveProjectPrefix(cwdOf(exec));
-    return prefix + cleaned.slice(CURRENT_PROJECT.length);
 }
 /** 全局层文件（agent 可写，但要过「通用性」护栏）。 */
 const GLOBAL_FILES = new Set(['user.md', 'feedback.md', 'MEMORY.md']);

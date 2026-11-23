@@ -1,0 +1,138 @@
+/**
+ * dsh-my-memory — agent 记忆的**当前会话视图**（全量注入的数据源）。
+ *
+ * 为什么同步：宿主组装系统提示词时 section.text() 是同步契约，异步读首轮必空
+ * （注入直接丢一轮）。这里同步读 4 个小文件（各 ≤16 KB），并用「路径 + 文件
+ * 名 + mtime + 大小」指纹配 1 秒节流，把成本压到窗口内一次 stat。
+ *
+ * 只读两组：全局层（user.md / feedback.md）与**当前项目**（decisions.md /
+ * pitfalls.md）。其他项目在这里就不进结果——跨项目污染在数据源处根除。
+ */
+import { readFileSync, statSync } from 'node:fs';
+import { indexFile } from './paths.js';
+import { dirname, join, normalize, resolve } from 'node:path';
+import { absoluteFileOf, entryLinesOf } from './paths.js';
+import { projectIdOf } from '../store.js';
+/** 全局层文件（跨项目通用，永远注入）。 */
+const GLOBAL_FILES = Object.freeze(['user.md', 'feedback.md']);
+/** 当前项目层的文件。 */
+const PROJECT_FILES = Object.freeze(['decisions.md', 'pitfalls.md']);
+/** 指纹校验的最小间隔（毫秒）：系统提示词每轮求值都调 text()。 */
+const DEFAULT_REVALIDATE_MS = 1000;
+/**
+ * 同步找项目根：最近的含 `.git` 目录的祖先，找不到就用 cwd 本身。
+ *
+ * 与 dsh-shared 的异步 findProjectRoot 同语义（dsh-shared 那份是 Promise，
+ * 同步组装里等不了）；两处判据一致，改动时一起看。
+ */
+function findProjectRootSync(cwd) {
+    let current = resolve(cwd);
+    for (;;) {
+        try {
+            if (statSync(join(current, '.git')).isDirectory())
+                return current;
+        }
+        catch {
+            // 没有 .git，继续往上
+        }
+        const parent = dirname(current);
+        if (parent === current)
+            return resolve(cwd);
+        current = parent;
+    }
+}
+/** 会话 cwd → 项目前缀（projects/<id>/）；空 cwd 返回空串。 */
+export function projectPrefixOf(cwd) {
+    if (cwd.trim() === '')
+        return '';
+    return 'projects/' + projectIdOf(findProjectRootSync(cwd)) + '/';
+}
+/** 同步读一组文件：条目行 + 指纹（名字 / mtime / 大小，缺失记 -）。 */
+function readGroup(prefix, files) {
+    const lines = [];
+    const stamps = [];
+    for (const file of files) {
+        const name = prefix + file;
+        try {
+            const absolute = absoluteFileOf(name);
+            const st = statSync(absolute);
+            stamps.push(name + ':' + String(st.mtimeMs) + ':' + String(st.size));
+            lines.push(...entryLinesOf(readFileSync(absolute, 'utf8')));
+        }
+        catch {
+            stamps.push(name + ':-');
+        }
+    }
+    return { stamp: stamps.join('|'), lines };
+}
+/**
+ * 同步读 index.json 的项目名映射（首轮组装时内存态 index 可能还没 load 完，
+ * 只靠它会让标题退回 hash 前缀）。
+ *
+ * 读失败 / 缺失一律空表：展示名不值得让注入失败。
+ */
+function syncProjectNames() {
+    try {
+        const raw = JSON.parse(readFileSync(indexFile(), 'utf8'));
+        const projects = raw.projects;
+        if (projects !== null && typeof projects === 'object')
+            return projects;
+    }
+    catch {
+        // 缺失或损坏：退回 id 前缀
+    }
+    return {};
+}
+/** 项目可读名（index 里记下的仓库名；缺失时用 id 前 6 位）。 */
+function projectLabelOf(prefix, names) {
+    const parts = prefix.split('/');
+    if (parts[0] !== 'projects' || parts.length < 2)
+        return '本项目';
+    const id = parts[1] ?? '';
+    const label = names[id] ?? '';
+    return label === '' ? '本项目 ' + id.slice(0, 6) : label + '（本项目）';
+}
+/** 构造注入视图。 */
+export function createInjectView(deps) {
+    const revalidateMs = deps.revalidateMs ?? DEFAULT_REVALIDATE_MS;
+    const now = deps.now ?? Date.now;
+    const prefixOf = deps.prefixOf ?? projectPrefixOf;
+    let checkedAt = Number.NEGATIVE_INFINITY;
+    let fingerprint = '';
+    let globalGroup = { label: '全局', lines: [] };
+    let projectGroup = { label: '本项目', lines: [] };
+    /** 重建两组；读或算失败时抛给调用方吞掉（保留上一次结果）。 */
+    const rebuild = (cwd) => {
+        const prefix = prefixOf(cwd);
+        const globalRead = readGroup('', GLOBAL_FILES);
+        const projectRead = prefix === '' ? { stamp: '', lines: [] } : readGroup(prefix, PROJECT_FILES);
+        fingerprint = prefix + '#' + globalRead.stamp + '#' + projectRead.stamp;
+        globalGroup = { label: '全局', lines: globalRead.lines };
+        projectGroup = {
+            label: prefix === '' ? '本项目' : projectLabelOf(prefix, { ...syncProjectNames(), ...deps.projectNames() }),
+            lines: projectRead.lines,
+        };
+    };
+    return {
+        groups: (cwd) => {
+            const at = now();
+            if (at - checkedAt < revalidateMs)
+                return { global: globalGroup, project: projectGroup };
+            checkedAt = at;
+            try {
+                rebuild(cwd);
+            }
+            catch {
+                // 读失败保留上一次的分组：宁可旧一轮，也不让组装挂掉
+            }
+            return { global: globalGroup, project: projectGroup };
+        },
+    };
+}
+/** 目录名（按分隔符取最后一段）——写入时记录项目可读名用。 */
+export function projectLabelFromCwd(cwd) {
+    const parts = normalize(cwd)
+        .split('/')
+        .filter((part) => part !== '');
+    return parts.length === 0 ? '' : (parts[parts.length - 1] ?? '');
+}

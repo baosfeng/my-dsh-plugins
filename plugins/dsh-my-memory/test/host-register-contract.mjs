@@ -1,7 +1,7 @@
 /**
  * dsh-my-memory — 宿主 tools.register 注册契约回归测试（issue #502 修复）。
  *
- * 背景：agent 记忆的四个工具最初没有声明 `output { schema, render }`。宿主
+ * 背景：agent 记忆的工具最初没有声明 `output { schema, render }`。宿主
  * `tools.register()` 对此直接抛
  *   TypeError: tool "agent_memory_list" must declare output { schema, render, presentationMeta? }
  * 于是工具在真实环境里**根本注册不上**，而当时的测试是直接调
@@ -66,16 +66,21 @@ function assertHostRegisterable(tool) {
 
 test('插件注册的每个工具都满足宿主 tools.register 的必需契约', () => {
   const tools = pluginTools()
-  assert.equal(tools.length, 8, '3 个旧工具 + 5 个 agent 记忆工具（query/save/delete + list/read/search/write/delete）')
+  assert.equal(tools.length, 4, '记忆 query/save/delete + agent_memory_save')
   for (const tool of tools) assertHostRegisterable(tool)
 })
 
 test('agent 记忆工具的真实成功值符合 output.schema，render 产出 text block', async () => {
   const tools = pluginTools().filter((tool) => tool.name.startsWith('agent_memory_'))
-  const write = tools.find((tool) => tool.name === 'agent_memory_write')
-  const value = await write.execute({ name: 'user.md', content: '- 回复使用中文' })
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ['agent_memory_save'],
+    '正文全量注入后只保留写入工具',
+  )
+  const save = tools[0]
+  const value = await save.execute({ text: '回复使用中文' })
   assert.equal(typeof value, 'string', 'output.schema.type === string 与真实值一致')
-  assert.deepEqual(write.output.render({}, value), [{ type: 'text', text: 'ok' }], 'render 把值原样包成 text block')
+  assert.deepEqual(save.output.render({}, value), [{ type: 'text', text: 'ok' }], 'render 把值原样包成 text block')
 })
 
 test('cleanup', () => {

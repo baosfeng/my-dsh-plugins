@@ -75,7 +75,7 @@ function stripLongParens(text) {
  * 注入用摘要（渐进式注入）：**只给结论，不给解释**。
  *
  * 与 summarizeDesc 的差别是先剥掉长括号（解释性举例 / 背景），再取首句并限长。
- * 完整正文永远留在存储里——需要细节时 memory_query / agent_memory_read 拿全文，
+ * 完整正文永远留在存储里——需要细节时用 memory_query 拿全文，
  * 注入只负责「让 agent 想起有这条」，不该被例子与理由占掉预算。
  */
 export function summarizeForInjection(desc, maxLength) {

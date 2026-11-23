@@ -180,84 +180,75 @@ test('concurrent writes are serialized (no interleaved corruption)', async () =>
   assert.match(read.content, /^- 第[一二三]条$/)
 })
 
-test('section 常驻「规则 + 条目级目录」，但不含条目正文', async () => {
-  const { createAgentMemorySection, AGENT_MEMORY_SECTION_TEXT } = await import('../lib/agent-memory/prompt.js')
+test('注入正文 = 全局层 + 当前项目逐条原文（其他项目不进上下文）', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
   const section = createAgentMemorySection({
-    text: () => 'user.md · 交付改动要给改前改后数字\nprojects/x/pitfalls.md · 类名先查样式表',
+    groups: () => ({
+      global: { label: '全局', lines: ['交付改动要给改前改后数字', '回复保持简洁'] },
+      project: { label: 'my-dsh-plugins（本项目）', lines: ['门禁并发会假红'] },
+    }),
+    cwdOf: () => '/work/my-dsh-plugins',
   })
   assert.equal(section.name, 'dsh-my-memory:agent-memory')
-  // 缓存前缀纪律（section-orders.ts）：宿主固定段止于 10200，易变的目录段必须在其后。
-  assert.ok(section.order > 10200, `catalog section sits after the host stable prefix: ${section.order}`)
+  assert.ok(section.order > 10200)
   const text = section.text()
-  assert.ok(text.startsWith(AGENT_MEMORY_SECTION_TEXT), '规则段在前（恒定，可缓存）')
-  // 规则在
-  assert.match(text, /宁缺毋滥/)
-  assert.match(text, /不要写日期/)
-  // 冲突处理协议在（系统不做冲突判断，判据全部交给 agent）
-  assert.match(text, /遇到矛盾时/)
-  assert.match(text, /能共存就别删/)
-  assert.match(text, /不留两条并存/)
-  // 层级判据在（默认项目层 + 进全局两问）
-  assert.match(text, /默认写项目层/)
-  assert.match(text, /通用能力/)
-  assert.match(text, /对别的项目也有帮助/)
-  // 目录在（一行一条，带文件前缀）
-  assert.match(text, /## 我的记忆目录/)
-  assert.match(text, /user\.md · 交付改动要给改前改后数字/)
-  assert.match(text, /projects\/x\/pitfalls\.md · 类名先查样式表/)
-  // 正文不在：目录只有摘要，没有「正文里别的内容」
-  assert.ok(!text.includes('- 提交前必须跑'), 'no memory body injected into the system prompt')
+  assert.match(text, /## 跨会话记忆/)
+  assert.match(text, /### 全局（2 条）/)
+  assert.match(text, /- 交付改动要给改前改后数字/)
+  assert.match(text, /- 回复保持简洁/)
+  assert.match(text, /### my-dsh-plugins（本项目）（1 条）/)
+  assert.match(text, /- 门禁并发会假红/)
 })
 
-test('section disables host interpolation: {{...}} in a catalog summary stays literal (regression)', async () => {
+test('别的项目的条目不出现在注入里', async () => {
   const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
-  const section = createAgentMemorySection({ text: () => 'user.md · 变量写法 {{title}}' })
-  assert.equal(section.interpolate, false, 'catalog text is agent data, never a prompt template')
+  const section = createAgentMemorySection({
+    groups: () => ({
+      global: { label: '全局', lines: [] },
+      project: { label: '本项目', lines: ['只属于本项目的一条'] },
+    }),
+    cwdOf: () => '/work/my-dsh-plugins',
+  })
+  const text = section.text()
+  assert.match(text, /- 只属于本项目的一条/)
+  assert.ok(!text.includes('toolbar'), '其他项目名不出现在注入文本里')
+})
+
+test('section disables host interpolation: {{...}} in a memory stays literal (regression)', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
+  const section = createAgentMemorySection({
+    groups: () => ({
+      global: { label: '全局', lines: ['变量写法 {{title}}'] },
+      project: { label: '本项目', lines: [] },
+    }),
+    cwdOf: () => '',
+  })
+  assert.equal(section.interpolate, false, 'memory text is user data, never a prompt template')
   assert.ok(section.text().includes('{{title}}'), 'double braces survive verbatim')
 })
 
-test('目录为空时给「还没有记忆」而不是一片空白', async () => {
+test('没有任何记忆时注入空串（宿主丢弃空 section，零成本）', async () => {
   const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
-  const text = createAgentMemorySection({ text: () => '' }).text()
-  assert.match(text, /还没有记忆/)
+  const section = createAgentMemorySection({
+    groups: () => ({ global: { label: '全局', lines: [] }, project: { label: '本项目', lines: [] } }),
+    cwdOf: () => '',
+  })
+  assert.equal(section.text(), '')
 })
 
-test('five tools are constructed with the documented faces', async () => {
-  const { createAgentMemoryTools } = await import('../lib/agent-memory/tools.js')
-  const { createIndexStore, createAgentMemoryStore } = await mods()
-  const index = createIndexStore({})
-  const store = createAgentMemoryStore({ index })
-  const tools = createAgentMemoryTools({ store, resolveProjectPrefix: async () => 'projects/abc/' })
-  assert.deepEqual(
-    tools.map((t) => t.name),
-    ['agent_memory_list', 'agent_memory_read', 'agent_memory_search', 'agent_memory_write', 'agent_memory_delete'],
-  )
-  for (const tool of tools) {
-    assert.equal(typeof tool.execute, 'function')
-    assert.equal(tool.parameters.type, 'object')
-  }
-})
-
-test('memory_write returns exactly "ok" on success (no body echo, no counts)', async () => {
-  const { createAgentMemoryTools } = await import('../lib/agent-memory/tools.js')
-  const { createIndexStore, createAgentMemoryStore } = await mods()
-  const index = createIndexStore({})
-  const store = createAgentMemoryStore({ index })
-  const tools = createAgentMemoryTools({ store, resolveProjectPrefix: async () => 'projects/abc/' })
-  const write = tools.find((t) => t.name === 'agent_memory_write')
-  const result = await write.execute({ name: 'user.md', content: '- 回复使用中文' })
-  assert.equal(result, 'ok', 'success value must be the bare word ok')
-})
-
-test('memory_write failure returns an actionable reason, not ok', async () => {
-  const { createAgentMemoryTools } = await import('../lib/agent-memory/tools.js')
-  const { createIndexStore, createAgentMemoryStore } = await mods()
-  const index = createIndexStore({})
-  const store = createAgentMemoryStore({ index })
-  const tools = createAgentMemoryTools({ store, resolveProjectPrefix: async () => 'projects/abc/' })
-  const write = tools.find((t) => t.name === 'agent_memory_write')
-  const result = await write.execute({ name: 'user.md', content: '- key sk-abcdefghijklmnopqrst' })
-  assert.match(String(result), /密钥或口令/)
+test('读取抛错时保留上一次的正文（绝不让组装挂掉）', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
+  let fail = false
+  const section = createAgentMemorySection({
+    groups: () => {
+      if (fail) throw new Error('boom')
+      return { global: { label: '全局', lines: ['稳定的一条'] }, project: { label: '本项目', lines: [] } }
+    },
+    cwdOf: () => '',
+  })
+  assert.match(section.text(), /- 稳定的一条/)
+  fail = true
+  assert.match(section.text(), /- 稳定的一条/, '异常沿用上一次结果')
 })
 
 test('memory_list of an unknown prefix is empty', async () => {

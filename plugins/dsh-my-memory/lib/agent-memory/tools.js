@@ -1,226 +1,130 @@
-/**
- * dsh-my-memory — agent 记忆的四个工具（issue #502）。
- *
- * 工具面收敛为 4 个，全部限定在 $DSH_HOME/agent-memory/ 内（白名单见
- * paths.ts）。签名刻意做得像文件操作，但**不带任何元数据**——
- * `agent_memory_read` 返回的字节就是正文本身，一个多余字符都没有。
- *
- * 返回值纪律（issue #502）：**成功只有一个词 `ok`**，不汇报条数、不解释、
- * 不回显内容。失败才给可操作的原因。这条是「保存时不污染上下文」的落点：
- * agent 不会因为「已保存 2 条记忆」这类回显浪费 token。
- *
- * 为什么不用宿主 fs/read 直接读：$DSH_HOME 不在沙箱可写根内
- * （packages/sandbox/sandbox/src/roots.ts:52 只给 workspace + /tmp），
- * 且 fs-observation-policy 强制先读后写。自建工具是唯一可行路径，
- * 顺带把「路径逃逸 / 尺寸 / 敏感信息」三道硬门禁关在插件侧。
- */
-import { basename } from 'node:path';
 import { compressContentForWrite } from './compress.js';
 import { createIndexStore } from './index-store.js';
 import { createAgentMemoryStore } from './store.js';
-import { DEFAULT_ARCHIVE_MS } from './paths.js';
-import { cwdOf, globalScopeReject, resolveAlias } from './scope-guard.js';
+import { DEFAULT_ARCHIVE_MS, entryLinesOf } from './paths.js';
+import { cwdOf } from './scope-guard.js';
+import { projectLabelFromCwd } from './inject-source.js';
 /**
- * 四个工具共用的输出契约。
+ * 输出契约（宿主 tools.register 强制要求 output { schema, render }）。
  *
- * 宿主 `tools.register()` **强制**要求 `output { schema, render }`：缺了直接抛
- * `TypeError: tool "…" must declare output { schema, render, presentationMeta? }`
- * （已装宿主 0.2.1-rc.3 实测），工具连注册都过不去——所以它既是契约也是门禁。
- * 本体系的成功值本来就是纯文本（成功一个 `ok`，失败一句可操作原因），故 schema
- * 就是 string，render 原样包一个 text block，模型看到的字节与之前完全一致。
+ * 成功只有一个词 `ok`：保存不产生任何需要 agent 知道的信息，回显只烧 token。
  */
 const TEXT_OUTPUT = Object.freeze({
     schema: { type: 'string' },
     render: (_args, value) => [{ type: 'text', text: String(value) }],
 });
-/** 把 store 的返回摊平成模型可读的文本。 */
-function renderRead(result) {
-    return result.ok ? result.content : result.error;
-}
-/**
- * 渲染 list 结果：**一条记忆一行**，不是「一个文件一行」。
- *
- * 文件级概要等于让 agent 读文件名猜内容——它只能二选一：不读（猜错）或
- * 整份读（付一份正文）。条目级才能「先扫一遍，只读命中的那一份」。
- */
-function renderList(items) {
-    if (items.length === 0)
-        return '（空）';
-    return items.flatMap((item) => item.lines.map((line) => `${item.name} · ${line}`)).join('\n');
-}
-/** 写入后记录项目名（只在项目层文件、且 cwd 可用时）。 */
-function rememberProjectOf(name, exec, remember) {
-    if (remember === undefined)
-        return;
-    const id = projectIdFromName(name);
-    const cwd = cwdOf(exec);
-    if (id === '' || cwd === '')
-        return;
-    remember(id, basename(cwd));
-}
-/** agent_memory_list：列出可读的记忆文件（冷记忆不列出）。 */
-function listTool({ store, resolveProjectPrefix }) {
-    return {
-        name: 'agent_memory_list',
-        description: '列出你的跨会话记忆文件（文件名 + 概要）。不确定有没有相关记忆时先调用它。',
-        parameters: {
-            type: 'object',
-            properties: {
-                scope: {
-                    type: 'string',
-                    enum: ['all', 'project'],
-                    description: 'all（默认，全部）或 project（仅当前项目）',
-                },
-            },
-            additionalProperties: false,
-        },
-        output: TEXT_OUTPUT,
-        async execute(params, exec) {
-            const scope = typeof params.scope === 'string' ? params.scope : 'all';
-            const prefix = scope === 'project' ? await resolveProjectPrefix(cwdOf(exec)) : '';
-            return renderList(await store.entries(prefix));
-        },
-    };
-}
-/** agent_memory_read：读一份正文（返回的字节就是正文本身，无元数据）。 */
-function readTool({ store, resolveProjectPrefix }) {
-    return {
-        name: 'agent_memory_read',
-        description: '读取一份跨会话记忆的正文。',
-        parameters: {
-            type: 'object',
-            properties: {
-                name: { type: 'string', description: '文件名，如 user.md / projects/<id>/pitfalls.md' },
-            },
-            required: ['name'],
-            additionalProperties: false,
-        },
-        output: TEXT_OUTPUT,
-        async execute(params, exec) {
-            const name = await resolveAlias(params.name, exec, resolveProjectPrefix);
-            return renderRead(await store.read(name));
-        },
-    };
-}
-/** 渲染搜索结果：一条一行 `文件:行号 · 原文`（行号便于复核）。 */
-function renderHits(hits) {
-    if (hits.length === 0)
-        return '（没有匹配的条目）';
-    return hits.map((hit) => `${hit.name}:${hit.line} · ${hit.text}`).join('\n');
-}
-/** agent_memory_search：按关键词在**条目级**搜索（只读）。
- *
- *  渐进式加载的中间层——目录只给 30 字摘要、read 一次要整份（≤16 KB）；
- *  记忆一多，「这条在不在、在哪份文件」靠猜不准，靠 read 太贵。搜索一次就
- *  拿到「文件 + 行号 + 原文」，再决定要不要 read 全文。
- */
-function searchTool({ store, resolveProjectPrefix }) {
-    return {
-        name: 'agent_memory_search',
-        description: '按关键词搜索跨会话记忆的条目（只读）。返回命中的文件、行号与条目原文，比整份 read 省；不确定细节时先搜再决定 read 哪份。',
-        parameters: {
-            type: 'object',
-            properties: {
-                query: { type: 'string', description: '关键词；多个词以空格分隔时全部命中才算（不区分大小写）' },
-                scope: {
-                    type: 'string',
-                    enum: ['all', 'project'],
-                    description: 'all（默认，全部文件）或 project（仅当前项目文件）',
-                },
-                limit: { type: 'number', description: '最多返回几条（默认 20，上限 50）' },
-            },
-            required: ['query'],
-            additionalProperties: false,
-        },
-        output: TEXT_OUTPUT,
-        async execute(params, exec) {
-            const query = typeof params.query === 'string' ? params.query.trim() : '';
-            if (query === '')
-                return 'query 不能为空';
-            const prefix = params.scope === 'project' ? await resolveProjectPrefix(cwdOf(exec)) : '';
-            const limit = Number.isInteger(params.limit) ? Math.min(50, params.limit) : 20;
-            return renderHits(await store.search(query, { prefix, limit }));
-        },
-    };
-}
-/** agent_memory_write：整份覆盖写入（成功只回 ok）。 */
-function writeTool({ store, resolveProjectPrefix, rememberProject, compress, compressMinChars, }) {
-    return {
-        name: 'agent_memory_write',
-        description: '写入一份跨会话记忆（整份覆盖）。写入前先用 agent_memory_read 读，已有同主题就合并或替换，绝不新增重复条目。',
-        parameters: {
-            type: 'object',
-            properties: {
-                name: { type: 'string', description: '文件名，如 user.md / projects/<id>/pitfalls.md' },
-                content: { type: 'string', description: '完整正文（markdown）' },
-            },
-            required: ['name', 'content'],
-            additionalProperties: false,
-        },
-        output: TEXT_OUTPUT,
-        async execute(params, exec) {
-            const name = await resolveAlias(params.name, exec, resolveProjectPrefix);
-            // content 缺失时 String(undefined) 会变成空串 → 静默清空整份记忆并回 ok（实测 30 条归零）。
-            if (typeof params.content !== 'string') {
-                return '写入被拒绝：content 必须是完整正文字符串（本次没拿到，可能被截断）；先用 agent_memory_read 读回原文再整份写。';
-            }
-            const rejected = globalScopeReject(name, params.content, cwdOf(exec));
-            if (rejected !== null)
-                return rejected;
-            // 写入前压缩长条目（agent 记忆专属）：失败一律按原文写，绝不阻塞。
-            const content = await compressContentForWrite(params.content, compress === undefined ? undefined : (lines) => compress(lines, exec), compressMinChars);
-            const result = await store.write(name, content);
-            if (result.ok)
-                rememberProjectOf(name, exec, rememberProject);
-            return result.ok ? 'ok' : result.error;
-        },
-    };
-}
-/** agent_memory_delete：删除一份记忆。 */
-function deleteTool({ store, resolveProjectPrefix }) {
-    return {
-        name: 'agent_memory_delete',
-        description: '删除一份跨会话记忆。',
-        parameters: {
-            type: 'object',
-            properties: {
-                name: { type: 'string', description: '文件名' },
-            },
-            required: ['name'],
-            additionalProperties: false,
-        },
-        output: TEXT_OUTPUT,
-        async execute(params, exec) {
-            const name = await resolveAlias(params.name, exec, resolveProjectPrefix);
-            const result = await store.remove(name);
-            return result.ok ? 'ok' : result.error;
-        },
-    };
-}
+/** 可写的目标文件：两个全局层 + 两个项目层。 */
+const TARGETS = [
+    { key: 'user', file: 'user.md', global: true },
+    { key: 'feedback', file: 'feedback.md', global: true },
+    { key: 'decisions', file: 'decisions.md', global: false },
+    { key: 'pitfalls', file: 'pitfalls.md', global: false },
+];
 /** 从 projects/<id>/<file> 里取出项目 id；不是项目文件返回空串。 */
 function projectIdFromName(name) {
-    if (typeof name !== 'string')
-        return '';
     const parts = name.split('/');
     return parts.length === 3 && parts[0] === 'projects' ? (parts[1] ?? '') : '';
+}
+/** 目标 → 绝对记忆名（项目层需要会话 cwd 解析出项目 id）。 */
+async function resolveTarget(deps, key, exec) {
+    const target = TARGETS.find((item) => item.key === key) ?? TARGETS[2];
+    if (target.global)
+        return { name: target.file, global: true };
+    const prefix = await deps.resolveProjectPrefix(cwdOf(exec));
+    return { name: prefix + target.file, global: false };
+}
+/** 把一条写入落到正文里：有 replace 就替换那条，否则追加。 */
+function mergeEntry(lines, text, replace) {
+    if (replace === '')
+        return [...lines, text];
+    const index = lines.findIndex((line) => line === replace);
+    if (index === -1)
+        return [...lines, text];
+    const next = lines.slice();
+    next[index] = text;
+    return next;
+}
+/** 条目行还原成正文（纯列表，不加标题：正文本就是 markdown 列表）。 */
+function bodyOf(lines) {
+    return lines.map((line) => '- ' + line).join('\n') + '\n';
+}
+/** 写入纪律（进工具描述，不进常驻注入）。 */
+const SAVE_DESCRIPTION = [
+    '追加一条跨会话记忆（下一轮自动进入上下文，无需再读）。',
+    '',
+    '写入纪律：一条一件事、一句话（≤200 字）；只写下次会话仍成立的结论或偏好；',
+    '能从代码 / CLI / 日志里现场读到的不写；不写日期与会过期的数值；密钥口令永不写。',
+    '纠正已有条目时把原文放进 replace，不要另起一条。',
+].join('\n');
+/** 归一化并校验入参；非法时返回可操作原因（字符串）。 */
+function readParams(params) {
+    const text = typeof params.text === 'string' ? params.text.trim().replace(/\s*\n\s*/g, ' ') : '';
+    if (text === '')
+        return '写入被拒绝：text 不能为空';
+    const replace = typeof params.replace === 'string' ? params.replace.trim() : '';
+    const key = (typeof params.target === 'string' ? params.target : 'decisions');
+    return { text, replace, key };
+}
+/** 拼出要落盘的正文：读现有条目 → 追加或替换 → 可选的压缩。 */
+async function contentOf(deps, name, { text, replace }, exec) {
+    const current = (await deps.store.readForPanel(name)) ?? '';
+    const lines = mergeEntry(entryLinesOf(current), text, replace);
+    return compressContentForWrite(bodyOf(lines), deps.compress === undefined ? undefined : (entries) => deps.compress(entries, exec), deps.compressMinChars);
+}
+/** 项目层写入后顺手记下项目可读名（目录标题 / 面板展示用）。 */
+function rememberLabelOf(deps, name, exec) {
+    const id = projectIdFromName(name);
+    const label = projectLabelFromCwd(cwdOf(exec));
+    if (id !== '' && label !== '')
+        deps.rememberProject?.(id, label);
+}
+/** agent_memory_save：追加一条，或用 replace 替换一条。 */
+function saveTool(deps) {
+    return {
+        name: 'agent_memory_save',
+        description: SAVE_DESCRIPTION,
+        parameters: {
+            type: 'object',
+            properties: {
+                text: { type: 'string', description: '要记住的一条结论（一句话，≤200 字）' },
+                target: {
+                    type: 'string',
+                    enum: ['decisions', 'pitfalls', 'user', 'feedback'],
+                    description: '写到哪份：decisions（本项目决策）/ pitfalls（本项目踩坑）默认 decisions；user / feedback 是跨项目的全局层',
+                },
+                replace: { type: 'string', description: '可选：被纠正的原文（逐字复制），传了就替换那条而不是新增' },
+            },
+            required: ['text'],
+            additionalProperties: false,
+        },
+        output: TEXT_OUTPUT,
+        async execute(params, exec) {
+            const parsed = readParams(params);
+            if (typeof parsed === 'string')
+                return parsed;
+            const { name, global } = await resolveTarget(deps, parsed.key, exec);
+            const result = await deps.store.write(name, await contentOf(deps, name, parsed, exec));
+            if (result.ok && !global)
+                rememberLabelOf(deps, name, exec);
+            return result.ok ? 'ok' : result.error;
+        },
+    };
 }
 /**
  * 构造 agent 记忆的运行时（index + store 单实例）。
  *
- * **必须全进程只有一份**：index.json 的持久化是「整份 cache 覆盖落盘」，
- * 两个实例各持一份 cache 时，一次面板写入会把工具侧 cache 里的旧值整体
- * 写回去（lost update——面板刚清掉的归档标记可能被回滚）。所以 index.ts
- * 建一份，工具与面板路由共用。
+ * **必须全进程只有一份**：index.json 是整份 cache 覆盖落盘，两个实例各持一份
+ * cache 时一次面板写入会把工具侧旧值整体写回（lost update）。
  */
 export function createAgentMemoryRuntime({ logger, onChange, } = {}) {
     const index = createIndexStore({ logger });
     return { index, store: createAgentMemoryStore({ index, logger, onChange }) };
 }
-/** 构造五个工具定义（不含注册副作用，便于单测）。 */
+/** 构造工具定义（不含注册副作用，便于单测）。 */
 export function createAgentMemoryTools(deps) {
-    return [listTool(deps), readTool(deps), searchTool(deps), writeTool(deps), deleteTool(deps)];
+    return [saveTool(deps)];
 }
-/** 注册四个工具 + 启动时归档冷记忆；返回 disposer 集合。 */
+/** 注册唯一的写入工具 + 启动时归档冷记忆；返回 disposer。 */
 export function registerAgentMemoryTools(ctx, { config, resolveProjectPrefix, runtime, compress, compressMinChars, }) {
     if (config?.enabled === false)
         return () => { };
@@ -246,4 +150,3 @@ export function registerAgentMemoryTools(ctx, { config, resolveProjectPrefix, ru
         void index.flush().catch(() => { });
     };
 }
-/** 供测试/面板复用：判断一个名字是否合法。 */

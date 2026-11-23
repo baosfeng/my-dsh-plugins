@@ -55,7 +55,7 @@ function AgentMemoryScope({ name }: { name: string }): ReactNode {
 function AgentMemoryMeta({ entry }: { entry: AgentMemoryEntry }): ReactNode {
   const created = entry.createdAt > 0 ? relativeTime(entry.createdAt) : strings.agentMemoryNever()
   const lastRead = entry.lastReadAt > 0 ? relativeTime(entry.lastReadAt) : strings.agentMemoryNever()
-  const parts = [strings.agentMemoryCreated(created), strings.agentMemoryRead(entry.readCount, lastRead)]
+  const parts = [strings.agentMemoryCreated(created), strings.agentMemoryRead(lastRead)]
   if (entry.archived) parts.push(strings.agentMemoryArchived())
   return createElement('p', { className: 'dsh-my-memory-agent-meta' }, parts.join(' · '))
 }

@@ -20,7 +20,7 @@
  */
 import { createAgentMemorySection } from './agent-memory/prompt.js';
 import { createLlmCompressor } from './agent-memory/compress-llm.js';
-import { createAgentMemoryCatalog } from './agent-memory/catalog.js';
+import { createInjectView } from './agent-memory/inject-source.js';
 import { createAgentMemoryRuntime, registerAgentMemoryTools } from './agent-memory/tools.js';
 import { createAgentMemoryRouteDeps } from './agent-memory/route.js';
 import { createApiHandler } from './api-route.js';
@@ -81,22 +81,11 @@ export function apply(ctx, config) {
     // ── 系统提示词注入（每次组装求值，记忆变更即时生效）────────────────
     ctx.effect(() => ctx.systemPrompt?.section(createMemorySection(globalStore, { maxDescLength: config?.maxDescLength })), 'dsh-my-memory: system prompt section');
     registerPromptsSection(ctx, promptsStore, config);
-    // ── agent 记忆（issue #502）：第四套独立体系，零常驻注入 ──────────────
+    // ── agent 记忆（issue #502）：第四套独立体系，正文全量注入 ────────────
     // runtime（index + store）全进程只建一份：工具与面板路由共用，避免两份
     // index 缓存各自整份落盘导致 lost update（恢复/归档标记被回滚）。
-    // 目录（catalog）与 store 互相依赖：目录读 store.entries()，store 写完后回调
-    // 目录重建。用「先声明、后赋值 + 闭包延迟求值」打破循环。
-    let agentMemoryCatalog;
-    const agentMemoryRuntime = createAgentMemoryRuntime({
-        logger: ctx.logger,
-        onChange: () => {
-            void agentMemoryCatalog?.refresh();
-        },
-    });
-    agentMemoryCatalog = createAgentMemoryCatalog(() => agentMemoryRuntime.store.entries());
-    // 启动时同步装载一次：宿主首轮组装就要目录，异步等不及。
-    agentMemoryCatalog.prime();
-    registerAgentMemory(ctx, config, agentMemoryRuntime, agentMemoryCatalog);
+    const agentMemoryRuntime = createAgentMemoryRuntime({ logger: ctx.logger });
+    registerAgentMemory(ctx, config, agentMemoryRuntime);
     // ── memory_query 只读工具 ─────────────────────────────────────────────
     ctx.effect(() => ctx.tools?.register(createMemoryQueryTool({ globalStore, getProjectStore })), 'dsh-my-memory: memory_query tool');
     // ── 记忆写工具（save/delete）+ 用户确认门（#107/#192，#208 起策略感知）──
@@ -148,23 +137,26 @@ function registerMemoryApi(ctx, deps) {
     ctx.effect(() => ctx.webServer?.register({ kind: 'prefix', path: '/my-memory/api', handler: apiHandler }), 'dsh-my-memory: /my-memory/api routes');
 }
 /**
- * 注册 agent 记忆（issue #502）：一段固定说明 + 4 个工具。
+ * 注册 agent 记忆（issue #502 改版）：一段**正文全量注入** + 一个写入工具。
  *
- * **零常驻注入**——说明段只含规则，不含任何记忆正文；正文只在 agent 主动
- * memory_read 时才进入上下文，不命中则一分 token 都不花。与全局记忆的
- * 「全局记忆全量注入」是相反策略，也正是本体系存在的理由。
+ * 注入只含「全局层 + 当前项目」的每一条原文，其他项目不进上下文；写入纪律
+ * 收进 `agent_memory_save` 的工具描述，常驻预算全留给正文。
  */
-function registerAgentMemory(ctx, config, runtime, catalog) {
-    // 关闭整块能力时**连说明段也不注册**：否则 agent 会被告知有一套它根本
+function registerAgentMemory(ctx, config, runtime) {
+    // 关闭整块能力时**连注入段也不注册**：否则 agent 会被告知有一套它根本
     // 调不到的工具（section 在、工具不在），比没有这段更糟。
     if (config?.agentMemory?.enabled === false)
         return;
+    const view = createInjectView({ projectNames: () => runtime.index.projectNames() });
     ctx.effect(() => {
         try {
-            return ctx.systemPrompt?.section(createAgentMemorySection(catalog));
+            return ctx.systemPrompt?.section(createAgentMemorySection({
+                groups: view.groups,
+                cwdOf: (context) => sessionCwdOf(ctx, context?.agent?.id),
+            }));
         }
         catch (error) {
-            ctx.logger?.warn(`[dsh-my-memory] agent 记忆说明段注册失败（已降级）：${String(error)}`);
+            ctx.logger?.warn(`[dsh-my-memory] agent 记忆注入段注册失败（已降级）：${String(error)}`);
             return () => { };
         }
     }, 'dsh-my-memory: agent memory prompt section');
@@ -181,6 +173,13 @@ function registerAgentMemory(ctx, config, runtime, catalog) {
             : undefined,
         compressMinChars: config?.agentMemory?.compressMinChars,
     }), 'dsh-my-memory: agent memory tools');
+}
+/** 从组装上下文的 agent id 取会话 cwd（空串表示没有项目上下文）。 */
+function sessionCwdOf(ctx, agentId) {
+    if (agentId === undefined || agentId === '')
+        return '';
+    const cwd = ctx.sessions?.get(agentId)?.header?.cwd;
+    return typeof cwd === 'string' ? cwd : '';
 }
 /** 插件状态查询（#155 聚合层）：返回全局/项目记忆条目数 + 启动日志。 */
 function registerMemoryStatusQuery(ctx, globalStore, projectStores, startup) {

@@ -15,11 +15,11 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dirSync } from 'tmp'
 import { CATEGORIES } from '../lib/memory-scoring.js'
-import { createStore, migrateProjectMemory, resolveProjectMemory } from '../lib/store.js'
+import { createStore } from '../lib/store.js'
 import { MEMORY_ITEM_SCHEMA, createMemoryQueryTool, createMemorySaveTool } from '../lib/tool.js'
 
 const dir = dirSync({ unsafeCleanup: true, prefix: 'dmm-tool-output-schema-' }).name
@@ -81,42 +81,16 @@ function validateObjectStrict(schema, value, path) {
 /** A save/query tool pair backed by one real file-backed global store. */
 function realTools(name) {
   const globalStore = createStore({ file: join(dir, `${name}.json`) })
-  const getProjectStore = async () => globalStore
   return {
     globalStore,
-    saveTool: createMemorySaveTool({ globalStore, getProjectStore, config: {} }),
-    queryTool: createMemoryQueryTool({ globalStore, getProjectStore }),
-  }
-}
-
-/** A save/query tool pair on the real centralized project store (issue #108). */
-function realProjectTools() {
-  const projectDir = join(dir, 'proj')
-  mkdirSync(join(projectDir, '.git'), { recursive: true })
-  const stores = new Map()
-  const globalStore = createStore({ file: join(dir, 'project-global.json') })
-  const getProjectStore = async (cwd) => {
-    const { file, legacyFile } = await resolveProjectMemory(cwd)
-    let store = stores.get(file)
-    if (store === undefined) {
-      await migrateProjectMemory({ file, legacyFile })
-      store = createStore({ file })
-      stores.set(file, store)
-    }
-    return store
-  }
-  return {
-    projectDir,
-    stores,
-    globalStore,
-    saveTool: createMemorySaveTool({ globalStore, getProjectStore, config: {} }),
-    queryTool: createMemoryQueryTool({ globalStore, getProjectStore }),
+    saveTool: createMemorySaveTool({ globalStore, config: {} }),
+    queryTool: createMemoryQueryTool({ globalStore }),
   }
 }
 
 test('memory_save 的真实返回值通过 output.schema 严格校验（issue #191）', async () => {
   const { saveTool } = realTools('save')
-  const value = await saveTool.execute({ scope: 'global', desc: '用户偏好用 pnpm' }, { agent: { id: 'sess-191' } })
+  const value = await saveTool.execute({ desc: '用户偏好用 pnpm' }, { agent: { id: 'sess-191' } })
   assert.deepEqual(validateStrict(saveTool.output.schema, value), [], '真实 save 返回值必须零违规')
   assert.equal(value.item.category, 'fact', '未指定分类时回退默认 fact')
   assert.equal(value.item.confidence, 1, '默认置信度')
@@ -127,19 +101,10 @@ test('memory_save 的真实返回值通过 output.schema 严格校验（issue #1
 
 test('memory_query 在非空记忆库下的真实返回值通过严格校验（空 items 不再掩盖 bug）', async () => {
   const { saveTool, queryTool } = realTools('query')
-  await saveTool.execute({ scope: 'global', desc: '回复使用中文' }, {})
-  const value = await queryTool.execute({ scope: 'global' }, {})
+  await saveTool.execute({ desc: '回复使用中文' }, {})
+  const value = await queryTool.execute({}, {})
   assert.equal(value.items.length, 1, '记忆库非空——本 bug 的触发条件')
   assert.deepEqual(validateStrict(queryTool.output.schema, value), [], '非空 items 必须零违规')
-})
-
-test('project scope 的 save / query 真实返回值同样通过严格校验', async () => {
-  const { saveTool, queryTool, projectDir } = realProjectTools()
-  const saved = await saveTool.execute({ scope: 'project', cwd: projectDir, desc: '本项目使用 vitest' }, {})
-  assert.deepEqual(validateStrict(saveTool.output.schema, saved), [], 'project save 零违规')
-  const queried = await queryTool.execute({ scope: 'project', cwd: projectDir }, {})
-  assert.equal(queried.items.length, 1, 'project 记忆库非空')
-  assert.deepEqual(validateStrict(queryTool.output.schema, queried), [], 'project query 零违规')
 })
 
 test('合并产出的非默认元数据（category/confidence/history）也通过严格校验', async () => {
@@ -147,7 +112,7 @@ test('合并产出的非默认元数据（category/confidence/history）也通�
   const at = Date.now()
   await globalStore.mergeAdd({ desc: '本项目使用 vitest', category: 'stack' }, at)
   await globalStore.mergeAdd({ desc: '本项目使用 vitest', category: 'stack' }, at + 1000)
-  const value = await queryTool.execute({ scope: 'global' }, {})
+  const value = await queryTool.execute({}, {})
   const item = value.items[0]
   assert.equal(item.category, 'stack', '候选的明确分类被保留')
   assert.equal(item.confidence, 2, '同主题合并升权')
@@ -157,7 +122,7 @@ test('合并产出的非默认元数据（category/confidence/history）也通�
 
 test('schema 的 item 字段集与真实条目双向一致，且 save/query 复用同一常量（防漂移）', async () => {
   const { saveTool, queryTool } = realTools('fields')
-  const value = await saveTool.execute({ scope: 'global', desc: '字段集一致性' }, {})
+  const value = await saveTool.execute({ desc: '字段集一致性' }, {})
   const actualFields = Object.keys(value.item).sort()
   const itemSchema = saveTool.output.schema.properties.item
   assert.deepEqual(
@@ -198,10 +163,9 @@ test('旧数据（无 #78 元数据字段）读取后补齐真实形状，仍通
     JSON.stringify({ items: [{ id: 'mem-legacy-1', desc: '旧数据条目', createdAt: 1, updatedAt: 2 }] }),
   )
   const globalStore = createStore({ file })
-  const getProjectStore = async () => globalStore
-  const queryTool = createMemoryQueryTool({ globalStore, getProjectStore })
+  const queryTool = createMemoryQueryTool({ globalStore })
   await globalStore.load()
-  const value = await queryTool.execute({ scope: 'global' }, {})
+  const value = await queryTool.execute({}, {})
   assert.equal(value.items.length, 1, '旧条目读取后不丢')
   assert.equal(value.items[0].category, 'fact', '旧条目按 #78 回退默认元数据')
   assert.deepEqual(validateStrict(queryTool.output.schema, value), [], '旧数据读取路径零违规')
@@ -209,7 +173,7 @@ test('旧数据（无 #78 元数据字段）读取后补齐真实形状，仍通
 
 test('空 items 的 query 结果同样通过严格校验（原有用例条件保留）', async () => {
   const { queryTool } = realTools('empty')
-  const value = await queryTool.execute({ scope: 'global' }, {})
+  const value = await queryTool.execute({}, {})
   assert.equal(value.items.length, 0, '空记忆库')
   assert.deepEqual(validateStrict(queryTool.output.schema, value), [], '空结果零违规')
 })

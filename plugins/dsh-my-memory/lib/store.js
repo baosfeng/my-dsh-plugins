@@ -1,19 +1,15 @@
 /**
- * dsh-my-memory — two-scope memory storage (TypeScript 源码)。
+ * dsh-my-memory — global memory storage (TypeScript 源码)。
  *
- *  - global:  $DSH_HOME/memory.json (fallback ~/.dsh/memory.json)
- *  - project: $DSH_HOME/memory/projects/<projectId>.json (centralized under
- *    the DSH home, issue #108), where projectId is a stable id derived from
- *    the project root (sha256 of the normalized root path, first 12 hex
- *    chars). The project root itself is the nearest ancestor with a .git
- *    directory (findProjectRoot), resolved from the session cwd.
+ *  - global: $DSH_HOME/memory.json (fallback ~/.dsh/memory.json)
  *
- *  Legacy location: <projectRoot>/.dsh/memory.json used to hold project
- *  memories until issue #108. migrateProjectMemory() copies any legacy data
- *  into the new centralized file on first access (and removes the legacy
- *  file), so existing memories are never lost.
+ * 项目级记忆（原 $DSH_HOME/memory/projects/<projectId>.json）已整体移除：
+ * 它既不进系统提示词（只能靠 memory_query 手动查），又与「agent 记忆」的
+ * 项目分层重复，留着只会让 agent 在两套「项目记忆」之间选错。项目层面
+ * 该记的东西归 agent 记忆的 projects/<id>/（见 agent-memory/paths.ts）；
+ * 这里只保留 `projectIdOf` 作为两边共用的项目目录 id 算法。
  *
- * File shape (one scope per file):
+ * File shape:
  *   { "items": [ { "id", "desc", "createdAt", "updatedAt",
  *                  "category", "source", "confidence", "relatedIds",
  *                  "history", "status" } ] }
@@ -30,15 +26,13 @@
  * recovery).
  */
 import { createHash } from 'node:crypto';
-import { readFile, rm, stat } from 'node:fs/promises';
-import { mkdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { atomicWriteJson, createWriteScheduler } from 'dsh-shared';
 import { homedir } from 'node:os';
-import { dirname, join, normalize, resolve } from 'node:path';
-import { findProjectRoot } from 'dsh-shared';
+import { join, normalize, resolve } from 'node:path';
 import { mergeCandidate, withDefaults } from './memory-scoring.js';
-/** The DSH home directory: $DSH_HOME, or ~/.dsh when unset (shared by the
- *  global memory file and the centralized project memory directory). */
+/** The DSH home directory: $DSH_HOME, or ~/.dsh when unset (shared by every
+ *  store: global memory、全局提示词、agent 记忆). */
 export function dshHome() {
     const home = process.env.DSH_HOME;
     if (typeof home === 'string' && home !== '')
@@ -49,74 +43,15 @@ export function dshHome() {
 export function globalMemoryFile() {
     return `${dshHome()}/memory.json`;
 }
-/** Project memory directory: $DSH_HOME/memory/projects (issue #108). */
-export function projectMemoryDir() {
-    return join(dshHome(), 'memory', 'projects');
-}
 /**
- * Stable project id for a project root (issue #108, scheme A): sha256 of the
- * normalized absolute root path, first 12 hex chars. Deterministic across
- * machines/sessions, unique enough for per-project isolation, and safe as a
- * filename on every platform.
+ * Stable project id for a project root: sha256 of the normalized absolute
+ * root path, first 12 hex chars. Deterministic across machines/sessions,
+ * unique enough for per-project isolation, and safe as a filename on every
+ * platform. 唯一消费者是 agent 记忆的项目子目录（projects/<id>/）。
  */
 export function projectIdOf(root) {
     const normalized = normalize(resolve(root));
     return createHash('sha256').update(normalized).digest('hex').slice(0, 12);
-}
-/**
- * Resolve the project memory paths for a cwd (issue #108): the new
- * centralized file under $DSH_HOME/memory/projects, plus the legacy
- * <projectRoot>/.dsh/memory.json (used only for migration), plus the
- * project root itself.
- */
-export async function resolveProjectMemory(cwd) {
-    const root = await findProjectRoot(cwd);
-    return {
-        root,
-        file: join(projectMemoryDir(), `${projectIdOf(root)}.json`),
-        legacyFile: join(root, '.dsh', 'memory.json'),
-    };
-}
-/**
- * Project memory file for a cwd (new centralized location, issue #108).
- * Kept as a thin wrapper over resolveProjectMemory for callers that only
- * need the path.
- */
-export async function projectMemoryFileOf(cwd) {
-    return (await resolveProjectMemory(cwd)).file;
-}
-/**
- * Migrate legacy <projectRoot>/.dsh/memory.json into the new centralized
- * file (issue #108). Returns true when a migration actually happened:
- *  - the new file already exists → nothing to do (migrated before or fresh);
- *  - the legacy file is missing or empty → nothing to migrate;
- *  - otherwise copies the legacy items into the new file (atomic write),
- *    then removes the legacy file and the now-empty .dsh directory
- *    (best-effort, so the project directory stays clean).
- * Data is never silently dropped: the legacy items land in the new file
- * before the old file is touched.
- */
-export async function migrateProjectMemory({ file, legacyFile, }) {
-    try {
-        await stat(file);
-        return false;
-    }
-    catch {
-        // new file missing → a legacy file may need migrating
-    }
-    const legacy = await readMemoryFile(legacyFile);
-    if (legacy.items.length === 0)
-        return false;
-    await mkdir(dirname(file), { recursive: true });
-    await writeMemoryFile(file, legacy);
-    try {
-        await rm(legacyFile, { force: true });
-        await rm(dirname(legacyFile), { force: true });
-    }
-    catch {
-        // removal is best-effort; the migration itself already succeeded
-    }
-    return true;
 }
 /** Read one file through a normalizer (missing/corrupt → empty items). */
 async function readNormalizedFile(file, normalize) {

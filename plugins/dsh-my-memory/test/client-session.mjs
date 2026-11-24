@@ -1,11 +1,8 @@
 /**
- * Client session-cwd auto-load test (issue #104): when the panel opens and the
- * current session has a working directory, the PROJECT tab shows that
- * project's memory — verifying the initial mount resolves the session cwd
- * (GET /my-memory/api/session) then fetches global + project
- * (GET /my-memory/api/memory?scope=global / ...scope=project&cwd=…).
- * The panel has no project-path input anymore: the project scope comes from
- * the session cwd only.
+ * Client mount test (issue #104 的替代契约)：面板打开时只读两个端点——
+ * GET /my-memory/api/config（字数提示）与 GET /my-memory/api/memory?scope=global。
+ * 项目记忆已整体移除，因此既不再有 GET /my-memory/api/session（会话 cwd 解析），
+ * 也不再有 scope=project / cwd 参数，tab 只剩三个。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -126,13 +123,13 @@ function renderView() {
     componentSeen.clear()
     const tree = capturedTab.component({})
     // 只渲染一次根组件：第二次渲染会拿到新的 hook 槽位，effect 会重复触发
-    // （表现为 session/config 端点被请求两次）。元素类型校验复用同一棵树。
+    // （表现为 config 端点被请求两次）。元素类型校验复用同一棵树。
     assertRenderableTypes(tree)
     return tree
   })
 }
 
-// ── browser globals: a session id is present ───────────────────────────────
+// ── browser globals：仍给出会话 id，用于证明面板即使能读到它也不再解析 cwd ──
 let registered = null
 global.window = {
   __ModuleLoader__: {
@@ -152,7 +149,6 @@ const PROMPTS_RESPONSE = {
   value: { items: [{ id: 'gp-seed', title: '中文思考', text: '中文思考。', enabled: true, order: 10 }] },
 }
 const CONFIG_RESPONSE = { ok: true, value: { maxEntryLength: 50 } }
-const SESSION_RESPONSE = { ok: true, value: { cwd: '/work/proj' } }
 global.fetch = (url, options) => {
   const target = String(url)
   fetchCalls.push({ url: target, options })
@@ -163,12 +159,10 @@ global.fetch = (url, options) => {
         ? PROMPTS_RESPONSE
         : target === '/my-memory/api/config'
           ? CONFIG_RESPONSE
-          : target.startsWith('/my-memory/api/session')
-            ? SESSION_RESPONSE
-            : target === '/my-memory/api/agent-memory'
-              ? // agent 记忆面板挂载即拉一次（issue #502）：固定空响应，不占 FIFO
-                { ok: true, value: { items: [] } }
-              : null
+          : target === '/my-memory/api/agent-memory'
+            ? // agent 记忆面板挂载即拉一次（issue #502）：固定空响应，不占 FIFO
+              { ok: true, value: { items: [] } }
+            : null
   const canned = fixed ??
     cannedResponses.shift() ?? {
       ok: true,
@@ -271,7 +265,7 @@ function collectButtons(node, out) {
   collectButtons(props.children, out)
 }
 
-// ── mount with a session cwd: project auto-loads without any manual load ──
+// ── mount：只请求 config + 全局记忆，不解析会话 cwd（项目记忆已整体移除）──
 const globalValue = {
   ok: true,
   value: {
@@ -281,17 +275,7 @@ const globalValue = {
     items: [{ id: 'g1', desc: '回复使用中文', createdAt: 1, updatedAt: 2 }],
   },
 }
-const projectValue = {
-  ok: true,
-  value: {
-    scope: 'project',
-    cwd: '/work/proj',
-    projectRoot: '/work/proj',
-    items: [{ id: 'p1', desc: '本项目用 vitest', createdAt: 1, updatedAt: 2 }],
-  },
-}
-// 初始挂载的 fetch 顺序：global 先到，project 由 session cwd 触发（Promise.all）。
-cannedResponses.push(globalValue, projectValue)
+cannedResponses.push(globalValue)
 
 const loadingTree = renderView()
 assert.ok(joinedText(loadingTree).includes('加载中'), 'initial render shows the loading state')
@@ -301,33 +285,41 @@ await new Promise((resolve) => setTimeout(resolve, 0))
 const tree2 = renderView()
 const joined = joinedText(tree2)
 assert.ok(joined.includes('回复使用中文'), 'global memory desc rendered on the default tab')
-assert.ok(!joined.includes('本项目用 vitest'), 'project memory stays on its own tab')
 
-// 切到项目 tab：会话 cwd 自动加载的项目记忆已就绪
+// tab 只剩三个：全局记忆 / 全局提示词 / Agent 记忆（项目记忆 tab 已删除）
 const buttons = []
 collectButtons(tree2, buttons)
-const projectTab = buttons.find((b) => b.role === 'tab' && b.label === '项目记忆')
-assert.ok(projectTab, 'project tab rendered')
-projectTab.onClick()
+const tabLabels = buttons.filter((b) => b.role === 'tab').map((b) => b.label)
+assert.deepEqual(tabLabels, ['全局记忆', '全局提示词', 'Agent 记忆'], 'exactly three tabs, no project tab')
+assert.ok(!buttons.some((b) => b.label === '项目记忆'), 'project tab is gone')
+
+// 切到 Agent 记忆（原先项目 tab 的位置）：分区正常渲染，不触发记忆端点
+const agentTab = buttons.find((b) => b.role === 'tab' && b.label === 'Agent 记忆')
+assert.ok(agentTab, 'agent memory tab rendered')
+agentTab.onClick()
 const tree3 = renderView()
 const joined3 = joinedText(tree3)
-assert.ok(joined3.includes('本项目用 vitest'), 'current project memory auto-loaded, no manual load')
-assert.ok(joined3.includes('项目记忆'), 'project section present')
+assert.ok(joined3.includes('agent 自主维护的跨会话记忆'), 'agent memory section present')
 
 // 不再有项目路径输入框
 const inputs = []
 collectInputs(tree3, inputs)
 assert.ok(!inputs.some((i) => (i.wrapperClass ?? i.className ?? '').includes('path')), 'no project path input anymore')
 
-const sessionCalls = fetchCalls.filter((c) => c.url.startsWith('/my-memory/api/session'))
-assert.equal(sessionCalls.length, 1, 'panel opens by resolving the session cwd')
-assert.ok(sessionCalls[0].url.includes('sessionId=s1'), 'session id passed to /session')
+// 请求面：只有 /config + /memory?scope=global；/session 端点已删除、不请求 cwd
+const sessionCalls = fetchCalls.filter((c) => c.url.includes('/session'))
+assert.equal(sessionCalls.length, 0, 'panel never requests /my-memory/api/session (endpoint removed)')
+const memoryCalls = fetchCalls.filter((c) => c.url.startsWith('/my-memory/api/memory'))
+assert.equal(memoryCalls.length, 1, 'panel fetches memory exactly once on mount')
+assert.ok(memoryCalls[0].url.includes('scope=global'), 'memory fetch is scoped to global')
+assert.ok(!memoryCalls[0].url.includes('cwd='), 'memory fetch carries no cwd parameter')
 const projectCalls = fetchCalls.filter((c) => c.url.includes('scope=project'))
-assert.equal(projectCalls.length, 1, 'project scope fetched on open')
-assert.ok(projectCalls[0].url.includes('cwd='), 'project fetch carries the session cwd')
+assert.equal(projectCalls.length, 0, 'project scope is never requested')
+const configCalls = fetchCalls.filter((c) => c.url === '/my-memory/api/config')
+assert.equal(configCalls.length, 1, 'panel reads the entry-length config once')
 const candidateCalls = fetchCalls.filter((c) => c.url.includes('/candidates'))
 assert.equal(candidateCalls.length, 0, 'candidate endpoint removed from the client')
 
-console.log('ALL MY-MEMORY CLIENT SESSION-CWD AUTO-LOAD TESTS PASSED')
+console.log('ALL MY-MEMORY CLIENT MOUNT (GLOBAL-ONLY) TESTS PASSED')
 
 test('script-style suite (assertions ran at module load)', () => {})

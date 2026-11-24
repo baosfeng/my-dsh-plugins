@@ -61,15 +61,11 @@ function isZh() {
 const strings = {
     title: () => (isZh() ? '记忆' : 'Memory'),
     globalSection: () => (isZh() ? '全局记忆' : 'Global memory'),
-    projectSection: () => (isZh() ? '项目记忆' : 'Project memory'),
     retry: () => (isZh() ? '重试' : 'Retry'),
     loading: () => (isZh() ? '加载中…' : 'Loading…'),
     loadError: () => (isZh() ? '加载失败' : 'Load failed'),
     empty: () => (isZh() ? '暂无记忆' : 'No memories yet'),
     emptyHint: () => (isZh() ? '在下方输入框添加第一条记忆' : 'Add your first memory below'),
-    projectEmptyHint: () => isZh()
-        ? '当前无项目会话；打开项目会话后，这里会显示该项目的记忆'
-        : 'No active project session; open one to see its project memory',
     addPlaceholder: () => isZh()
         ? '输入要记住的内容（建议 1-2 句话概括，如：回复使用中文）'
         : 'Type what to remember (keep it to 1-2 sentences, e.g. reply in Chinese)',
@@ -93,17 +89,13 @@ const strings = {
     globalNote: () => isZh()
         ? '全局记忆每轮全量注入系统提示词（agent 始终携带，不评分不截断）；存于 $DSH_HOME/memory.json'
         : 'Every global memory is injected into the system prompt each turn (never scored, never truncated); stored in $DSH_HOME/memory.json',
-    projectNote: () => isZh()
-        ? '项目记忆按项目隔离，仅该项目会话可见；存于 $DSH_HOME/memory/projects/（按项目根路径哈希分文件）'
-        : 'Project memories are scoped to this project only; stored under $DSH_HOME/memory/projects/ (one file per project-root hash)',
     confirmHint: () => isZh() ? '所有新增 / 修改 / 删除都需要你确认' : 'Every add / edit / delete needs your confirmation',
     updatedPrefix: () => (isZh() ? '更新于 ' : 'Updated '),
     updatedAt: (ts) => isZh() ? `更新于 ${new Date(ts).toLocaleString()}` : `Updated ${new Date(ts).toLocaleString()}`,
     // ── issue #110 视觉重设计：徽标分类/数量、相对时间、排序、截断展开 ──
     globalScope: () => (isZh() ? '全局' : 'Global'),
-    projectScope: () => (isZh() ? '项目' : 'Project'),
     countOnly: (n) => (isZh() ? `${n} 条` : `${n}`),
-    addInputAria: (scope) => isZh() ? `新增记忆内容（${scope === 'project' ? '项目' : '全局'}）` : `New memory (${scope})`,
+    addInputAria: () => (isZh() ? '新增记忆内容（全局）' : 'New memory (global)'),
     justNow: () => (isZh() ? '刚刚' : 'just now'),
     minutesAgo: (n) => (isZh() ? `${n} 分钟前` : `${n} min ago`),
     hoursAgo: (n) => (isZh() ? `${n} 小时前` : `${n} hr ago`),
@@ -155,8 +147,8 @@ const strings = {
     // ── agent 记忆（issue #502）：第四个 tab ──
     agentMemorySection: () => (isZh() ? 'Agent 记忆' : 'Agent memory'),
     agentMemoryNote: () => isZh()
-        ? 'agent 自主维护的跨会话记忆，与上面的全局/项目记忆相互独立。**全局层 + 当前项目的条目每轮全量注入上下文**（其他项目不注入）；这里的时间与副本只给你看，agent 看不到也改不了。'
-        : 'Cross-session memory the agent maintains on its own, independent of the global/project memory above. Every entry of the global layer and the current project is injected into context each turn (other projects never are); the timestamps and counts below are for you only (the agent cannot see or change them).',
+        ? 'agent 自主维护的跨会话记忆，与上面的全局记忆相互独立。**全局层 + 当前项目的条目每轮全量注入上下文**（其他项目不注入）；这里的时间与副本只给你看，agent 看不到也改不了。项目级记忆只有这一套。'
+        : 'Cross-session memory the agent maintains on its own, independent of the global memory above. Every entry of the global layer and the current project is injected into context each turn (other projects never are); the timestamps and counts below are for you only (the agent cannot see or change them). Project-scoped memory lives only here.',
     agentMemoryEmpty: () => (isZh() ? '还没有记忆' : 'No memories yet'),
     agentMemoryEmptyHint: () => isZh()
         ? '这是正常状态——agent 只在遇到下次会话仍有用、且代码里推不出来的信息时才会写。'
@@ -470,19 +462,13 @@ const STYLE_TAG = 'data-dsh-my-memory';
     "use strict";
 // ── api: fetch helpers for the Memory views ────────────────────────────
 const API_BASE = '/my-memory/api';
-/** One GET memory payload into { scope, cwd, projectRoot, items }. */
+/** One GET memory payload into { items }. */
 function normalizeMemory(value) {
-    return {
-        scope: value.scope ?? 'global',
-        cwd: value.cwd ?? '',
-        projectRoot: value.projectRoot ?? '',
-        items: Array.isArray(value.items) ? value.items : [],
-    };
+    return { items: Array.isArray(value.items) ? value.items : [] };
 }
-/** GET /my-memory/api/memory?scope=…&cwd=… → normalized value; rejects on bad responses. */
-function fetchMemory(scope, cwd) {
-    const query = cwd.trim() === '' ? `?scope=${scope}` : `?scope=${scope}&cwd=${encodeURIComponent(cwd.trim())}`;
-    return fetch(`${API_BASE}/memory${query}`)
+/** GET /my-memory/api/memory → normalized value; rejects on bad responses. */
+function fetchMemory(scope) {
+    return fetch(`${API_BASE}/memory?scope=${scope}`)
         .then((res) => res.json())
         .then((body) => {
         if (body === null || body.ok !== true)
@@ -495,17 +481,17 @@ function fetchMemory(scope, cwd) {
  *  失败时必须把**服务端给的原因**抛出去：容量超限、字数超限、刚被别处合并掉
  *  都会返回可操作的中文原因，而面板只渲染一句「操作失败」——用户根本不知道
  *  该删哪条、改哪里，只会得出「连记忆都存不进去了」的结论。 */
-function writeMemory({ action, scope, cwd, id, desc, }) {
+function writeMemory({ action, id, desc, }) {
     return fetch(`${API_BASE}/memory`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action, scope, cwd, id, desc, confirmed: true }),
+        body: JSON.stringify({ action, id, desc, confirmed: true }),
     })
         .then((res) => res.json())
         .then((body) => {
         if (body === null || body.ok !== true)
             throw new Error(writeErrorOf(body));
-        return normalizeMemory({ ...body.value, scope });
+        return normalizeMemory(body.value);
     });
 }
 /** 写失败的可读原因（服务端 message 优先，缺失才退回通用文案）。 */
@@ -591,31 +577,6 @@ function promoteAgentMemory(text) {
     })
         .then((res) => res.json())
         .then((body) => agentMemoryPayloadOf(body, strings.agentMemoryPromoteFailed()));
-}
-/** Current session id from localStorage ('dsh.sessions.current' → { sessionId }). */
-function currentSessionId() {
-    try {
-        const raw = localStorage.getItem('dsh.sessions.current');
-        const parsed = raw === null ? null : JSON.parse(raw);
-        return typeof parsed?.sessionId === 'string' ? parsed.sessionId : '';
-    }
-    catch {
-        return '';
-    }
-}
-/** GET /my-memory/api/session → the session's working directory ('' if none).
- *  The panel uses it to auto-load the current project memory on open (issue #104). */
-function fetchSessionCwd(sessionId) {
-    if (sessionId === '')
-        return Promise.resolve('');
-    return fetch(`${API_BASE}/session?sessionId=${encodeURIComponent(sessionId)}`)
-        .then((res) => res.json())
-        .then((body) => {
-        if (body === null || body.ok !== true)
-            return '';
-        return typeof body.value?.cwd === 'string' ? body.value.cwd : '';
-    })
-        .catch(() => '');
 }
 /** GET /my-memory/api/config → the entry-length guidance (issue #105):
  *  `maxEntryLength` (concise-input hint threshold) and `maxDescLength`
@@ -1256,15 +1217,13 @@ exports.DEFAULT_ENTRY_LIMIT = DEFAULT_ENTRY_LIMIT;
 // 面板内确认与工具侧确认共用本组件，保证两边形态一致（#193 验收标准 4）：
 // 统一的 DOM 契约 = .dsh-my-memory-ask-{save,delete} > .dsh-my-memory-ask-card
 // > strip / body(options + fields) / footer。
-/** 结构化行取值：`范围：project` / `分类：workflow` / `内容：...`。 */
+/** 结构化行取值：`范围：global` / `分类：workflow` / `内容：...`。 */
 function askReasonField(text, label) {
     const hit = new RegExp('(?:^|\\n)' + label + '：([^\\n]+)').exec(text);
     return hit === null ? '' : hit[1].trim();
 }
 /** 结构化行缺失时的兜底：从中文文案里认范围（老 reason / 外部来源）。 */
 function fallbackScopeOf(text) {
-    if (text.includes('项目记忆'))
-        return 'project';
     if (text.includes('全局记忆'))
         return 'global';
     return '';
@@ -1274,19 +1233,17 @@ function parseAskReason(reason) {
     const text = typeof reason === 'string' ? reason : '';
     try {
         const raw = askReasonField(text, '范围');
-        const scope = raw === 'global' || raw === 'project' ? raw : fallbackScopeOf(text);
+        const scope = raw === 'global' ? raw : fallbackScopeOf(text);
         return { text, scope, category: askReasonField(text, '分类'), content: askReasonField(text, '内容') };
     }
     catch {
         return { text, scope: '', category: '', content: '' };
     }
 }
-/** 范围显示名（全局 / 项目 / 全局提示词 / 未标注）。 */
+/** 范围显示名（全局 / 全局提示词 / 未标注）。 */
 function scopeTextOf(scope) {
     if (scope === 'prompts')
         return strings.promptsScope();
-    if (scope === 'project')
-        return strings.projectScope();
     if (scope === 'global')
         return strings.globalScope();
     return strings.scopeUnknown();
@@ -1295,21 +1252,16 @@ function scopeTextOf(scope) {
 function AskStrip({ title, scope, variant }) {
     return createElement('div', { className: 'dsh-my-memory-ask-strip' }, createElement('span', { className: 'dsh-my-memory-ask-dot' }), createElement('span', { className: 'dsh-my-memory-ask-strip-title' }, title), createElement('span', { className: `dsh-my-memory-ask-scope-badge dsh-my-memory-ask-scope-badge-${variant}` }, scopeTextOf(scope)));
 }
-/** 选项行组：保存列全局/项目（当前项选中），删除只列该记忆所属范围。 */
-function AskOptions({ variant, scope }) {
-    // 提示词不是记忆范围：不展示「全局 / 项目」二选一（范围由请求方决定）。
-    if (scope === 'prompts')
+/** 选项行组：记忆只剩全局一套，范围恒为 global（只读单行）；提示词不展示。 */
+function AskOptions({ scope }) {
+    if (scope === 'prompts' || scope === '')
         return null;
-    const scopes = variant === 'delete' ? (scope === '' ? [] : [scope]) : ['global', 'project'];
-    if (scopes.length === 0)
-        return null;
-    return createElement('div', { className: 'dsh-my-memory-ask-options', role: 'radiogroup', 'aria-label': strings.askScopeLabel() }, scopes.map((item) => createElement('div', {
-        key: item,
-        className: `dsh-my-memory-ask-option${item === scope ? ' is-active' : ''}`,
+    return createElement('div', { className: 'dsh-my-memory-ask-options', role: 'radiogroup', 'aria-label': strings.askScopeLabel() }, createElement('div', {
+        className: 'dsh-my-memory-ask-option is-active',
         role: 'radio',
-        'aria-checked': item === scope,
+        'aria-checked': true,
         title: strings.askScopeLocked(),
-    }, createElement('span', { className: 'dsh-my-memory-ask-option-dot' }), createElement('span', { className: 'dsh-my-memory-ask-option-text' }, scopeTextOf(item)))));
+    }, createElement('span', { className: 'dsh-my-memory-ask-option-dot' }), createElement('span', { className: 'dsh-my-memory-ask-option-text' }, scopeTextOf(scope))));
 }
 /** 信息行：分类 / 内容（+ 超长时的概要预览，沿用 #105 契约）。 */
 function AskFields({ category, content, showSummary, }) {
@@ -1356,7 +1308,7 @@ function AskConfirmCard(props) {
         props.onAllow();
     };
     const allowLabel = armed && props.armedLabel !== undefined ? props.armedLabel : props.allowLabel;
-    return createElement('div', { className: `dsh-my-memory-ask dsh-my-memory-ask-${props.variant}` }, createElement('div', { className: 'dsh-my-memory-confirm dsh-my-memory-ask-card' }, createElement(AskStrip, { title: props.title, scope: props.scope, variant: props.variant }), createElement('div', { className: 'dsh-my-memory-ask-body' }, props.showOptions === false ? null : createElement(AskOptions, { variant: props.variant, scope: props.scope }), createElement(AskFields, {
+    return createElement('div', { className: `dsh-my-memory-ask dsh-my-memory-ask-${props.variant}` }, createElement('div', { className: 'dsh-my-memory-confirm dsh-my-memory-ask-card' }, createElement(AskStrip, { title: props.title, scope: props.scope, variant: props.variant }), createElement('div', { className: 'dsh-my-memory-ask-body' }, props.showOptions === false ? null : createElement(AskOptions, { scope: props.scope }), createElement(AskFields, {
         category: props.category ?? '',
         content: props.content ?? '',
         showSummary: props.showSummary === true && !isDelete,
@@ -1373,6 +1325,10 @@ function AskConfirmCard(props) {
 // 导出给其他 part 文件使用
 
     "use strict";
+// ── confirm-panel: 记忆写操作（新增 / 编辑 / 删除）的居中确认弹层 ──
+// 从 view-rows.ts 拆出：条目行渲染与写操作确认是两块独立关注点——前者按条目
+// 循环，后者是全局单例弹层，只被 view.ts 引用。拆分不改变任何语义。
+// 记忆只剩全局一套：范围恒为 'global'，不再是状态里的一项。
 /** 概要预览行（issue #105）：add/update 内容超长时提示「完整内容保存 + 显示概要」。 */
 function SummaryPreview({ desc }) {
     const summary = truncateText(desc, TRUNCATE_LEN);
@@ -1390,7 +1346,7 @@ function ConfirmPanel({ confirm, onCancel, onOk, entryLimit, }) {
     return createElement('div', { className: 'dsh-my-memory-overlay', role: 'presentation' }, createElement(AskConfirmCard, {
         variant: isDelete ? 'delete' : 'save',
         title: CONFIRM_TEXTS[confirm.kind](confirm),
-        scope: confirm.scope,
+        scope: 'global',
         category: confirm.category ?? '',
         content: confirm.desc ?? '',
         showSummary: !isDelete && isOverEntryLimit(confirm.desc, entryLimit),
@@ -1408,15 +1364,15 @@ function ConfirmPanel({ confirm, onCancel, onOk, entryLimit, }) {
 // 条目卡片、空状态、排序开关、新增输入区（自适应高度 textarea）与确认弹层。
 // 纯渲染组件，共用 view 工厂作用域内的 strings/icon/ui/utils。
 /** 排序开关：原型式小按钮（最新 / 最旧优先）。 */
-function SortToggle({ scope, order, onSort, }) {
+function SortToggle({ order, onSort }) {
     return createElement('button', {
         className: 'dsh-my-memory-sort',
         type: 'button',
-        'aria-label': `${strings.sortLabel()} ${scope}`,
-        onClick: () => onSort(scope),
+        'aria-label': strings.sortLabel(),
+        onClick: onSort,
     }, icon.chevronDown(14), order === 'desc' ? strings.sortNewest() : strings.sortOldest());
 }
-/** 空状态：无条目时的引导（hint 优先，如无项目会话时提示打开项目会话）。 */
+/** 空状态：无条目时的引导。 */
 function EmptyState({ hint }) {
     return createElement('div', { className: 'dsh-my-memory-empty' }, createElement('span', { className: 'dsh-my-memory-empty-body' }, createElement('span', { className: 'dsh-my-memory-empty-main' }, strings.empty()), createElement('span', { className: 'dsh-my-memory-empty-hint' }, hint ?? strings.emptyHint())));
 }
@@ -1430,13 +1386,13 @@ function autoGrowTextarea(target) {
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
 }
 /** 新增条目的输入区：多行自适应 textarea + 字数计数 + 超长提示 + 新增按钮。 */
-function AddBar({ scope, value, onChange, onAdd, entryLimit, }) {
+function AddBar({ value, onChange, onAdd, entryLimit, }) {
     const over = isOverEntryLimit(value, entryLimit);
     return createElement('div', { className: 'dsh-my-memory-composer' }, createElement('textarea', {
         className: 'dsh-my-memory-composer-input',
         rows: 2,
         placeholder: strings.addPlaceholder(),
-        'aria-label': strings.addInputAria(scope),
+        'aria-label': strings.addInputAria(),
         value,
         onChange: (event) => onChange(event.target.value),
         onInput: (event) => autoGrowTextarea(event.target),
@@ -1451,26 +1407,26 @@ function AddBar({ scope, value, onChange, onAdd, entryLimit, }) {
         ? createElement('div', { className: 'dsh-my-memory-entry-hint' }, strings.entryTooLongHint(value.length, entryLimit))
         : null, createElement('div', { className: 'dsh-my-memory-composer-foot' }, createElement('span', { className: 'dsh-my-memory-composer-hint' }, createElement('span', { className: 'dsh-my-memory-count' }, `${value.length} / ${entryLimit}`), ' · ', strings.confirmHint()), createElement('button', {
         className: 'dsh-my-memory-btn-add',
-        'aria-label': `${strings.add()} ${scope}`,
+        'aria-label': strings.add(),
         disabled: value.trim() === '',
         onClick: onAdd,
     }, icon.plus(14), strings.add())));
 }
-function buildRows(items, scope, editing, onEdit, onEditDesc, onCancelEdit, onConfirm, expanded, onToggle, entryLimit) {
+function buildRows(items, editing, onEdit, onEditDesc, onCancelEdit, onConfirm, expanded, onToggle, entryLimit) {
     return items.map((item) => {
-        const isEditing = editing !== null && editing.scope === scope && editing.id === item.id;
-        const key = `${scope}/${item.id}`;
+        const isEditing = editing !== null && editing.id === item.id;
+        const key = item.id;
         return createElement(MemoryRow, {
             key,
             item,
             isEditing,
             isExpanded: expanded.has(key),
             editingDesc: isEditing ? editing.desc : '',
-            onEdit: () => onEdit(scope, item.id, item.desc),
+            onEdit: () => onEdit(item.id, item.desc),
             onEditDesc,
             onCancelEdit,
-            onSaveEdit: () => onConfirm({ kind: 'update', scope, id: item.id, desc: editing.desc, category: item.category }),
-            onDelete: () => onConfirm({ kind: 'delete', scope, id: item.id, desc: item.desc, category: item.category }),
+            onSaveEdit: () => onConfirm({ kind: 'update', id: item.id, desc: editing.desc, category: item.category }),
+            onDelete: () => onConfirm({ kind: 'delete', id: item.id, desc: item.desc, category: item.category }),
             onToggle: () => onToggle(key),
             entryLimit,
         });
@@ -1705,11 +1661,11 @@ function createActions({ setData, setLoading, setError, setSaved, }) {
         setData(value);
         setLoading(false);
     };
-    const run = (cwd) => {
+    const run = () => {
         setLoading(true);
         setError(null);
         setSaved(false);
-        fetchMemoryOnce(cwd)
+        fetchMemoryOnce()
             .then(applyValue)
             .catch(() => {
             setLoading(false);
@@ -2032,7 +1988,7 @@ function useAgentMemoryState() {
     "use strict";
 // ── agent 记忆面板（issue #502）：第四个 tab ─────────────────────────
 // 与现有三 tab 的关系：**完全独立的数据源与语义**。
-//  - 全局记忆/项目记忆：用户确认后写入，条目卡片视图；
+//  - 全局记忆：用户确认后写入，条目卡片视图；
 //  - agent 记忆：agent 自主写入，**文件视图**——正文原样展示，
 //    元数据（创建时间/最后读取/读取次数）来自 index.json，agent 看不到
 //    但**用户必须看得到**，这是「给用户了解原因」的唯一落点。
@@ -2076,7 +2032,7 @@ function AgentMemoryMeta({ entry }) {
  * 卡片头部：文件名 + 作用域徽标 + 行内操作。
  *
  * 操作按钮**必须**走设计系统里那一套 `.dsh-my-memory-iconbtn`（与全局记忆 /
- * 项目记忆 / 提示词三个 tab 的行内操作完全一致）。此前这里用 `dsh-my-memory-btn`
+ * 提示词两个 tab 的行内操作完全一致）。此前这里用 `dsh-my-memory-btn`
  * ——一个 styles.ts 里不存在的类名，按钮静默退化成浏览器默认样式。
  * 编辑态下头部不再显示操作：编辑器底部已有「保存 / 取消」，两处并存就会出现
  * 两个「取消」。
@@ -2252,36 +2208,27 @@ function AgentMemoryPromoteConfirm({ suggestion, onCancel, onConfirm, }) {
 }
 
     "use strict";
-// ── view: Memory settings tab（三个 tab：全局记忆 / 项目记忆 / 全局提示词）──
+// ── view: Memory settings tab（三个 tab：全局记忆 / 全局提示词 / Agent 记忆）──
 // 跨 part 引用（strings/utils/api/view-rows/rows/prompts）由拼接作用域解析，
 // 无需 require——浏览器 ModuleLoader 不支持 factory 内相对路径 require。
-/** Load both scopes: global always; project only when a cwd is given. */
-function fetchAll(cwd) {
-    const projectCwd = cwd.trim();
-    const globalP = fetchMemory('global', '');
-    const projectP = projectCwd === ''
-        ? Promise.resolve({ scope: 'project', cwd: '', projectRoot: '', items: [] })
-        : fetchMemory('project', projectCwd);
-    return Promise.all([globalP, projectP]).then(([global, project]) => ({ global, project }));
-}
-/** 同一 cwd 的在飞请求（模块级：跨渲染共享，面板重复挂载/重渲染不会重复请求记忆端点）。 */
+// 项目记忆 tab 已移除：项目层面的记忆归「Agent 记忆」的 projects/<id>/，
+// 那套每轮注入、有独立工具，两套并存只会让 agent 在「项目记忆」上选错。
+/** 同一会话的在飞请求（模块级：跨渲染共享，面板重复挂载/重渲染不会重复请求记忆端点）。 */
 const inflightMemory = new Map();
-/** 取一次记忆；同 cwd 已有在飞请求则复用（幂等读）。 */
-function fetchMemoryOnce(cwd) {
-    const existing = inflightMemory.get(cwd);
+/** 取一次全局记忆；已有在飞请求则复用（幂等读）。 */
+function fetchMemoryOnce() {
+    const key = 'global';
+    const existing = inflightMemory.get(key);
     if (existing !== undefined)
         return existing;
-    const promise = fetchAll(cwd);
-    inflightMemory.set(cwd, promise);
+    const promise = fetchMemory('global').then((global) => ({ global }));
+    inflightMemory.set(key, promise);
     const clear = () => {
-        if (inflightMemory.get(cwd) === promise)
-            inflightMemory.delete(cwd);
+        if (inflightMemory.get(key) === promise)
+            inflightMemory.delete(key);
     };
     promise.then(clear).catch(clear);
     return promise;
-}
-function mergeScope(data, scope, value) {
-    return scope === 'global' ? { ...data, global: value } : { ...data, project: value };
 }
 function MemoryView() {
     const [tab, setTab] = useState('global');
@@ -2289,29 +2236,25 @@ function MemoryView() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [saved, setSaved] = useState(false);
-    const [drafts, setDrafts] = useState({ global: '', project: '' });
+    const [draft, setDraft] = useState('');
     const [editing, setEditing] = useState(null);
     const [confirming, setConfirming] = useState(null);
     const [expanded, setExpanded] = useState(() => new Set());
-    const [sortOrder, setSortOrder] = useState({
-        global: 'desc',
-        project: 'desc',
-    });
+    const [sortOrder, setSortOrder] = useState('desc');
     const [entryLimit, setEntryLimit] = useState(DEFAULT_ENTRY_LIMIT);
     const actions = createActions({ setData, setLoading, setError, setSaved });
     // 提示词数据（独立端点）：计数用于 tab 徽标，列表在提示词 tab 内渲染。
     const promptsProps = usePromptsBlockProps();
     // agent 记忆（issue #502）：独立端点，独立写入语义（无需 confirmed）。
     const agent = useAgentMemoryState();
-    // 空依赖数组 = 只在挂载时拉一次配置 / 会话 cwd / 记忆。会话 cwd 决定项目
-    // 记忆是否自动加载（issue #104）；面板不再有路径输入。
+    // 空依赖数组 = 只在挂载时拉一次配置与记忆。
     useEffect(() => {
         fetchConfig()
             .then((value) => setEntryLimit(value.maxEntryLength))
             .catch(() => { });
-        fetchSessionCwd(currentSessionId()).then((cwd) => actions.load(cwd));
+        actions.load();
     }, []);
-    const commit = createCommitHandler({ data, setData, setSaved, setError, setDrafts, setEditing, setConfirming });
+    const commit = createCommitHandler({ data, setData, setSaved, setError, setDraft, setEditing, setConfirming });
     return renderMemoryRoot({
         tab,
         agent,
@@ -2319,7 +2262,7 @@ function MemoryView() {
         loading,
         error,
         saved,
-        drafts,
+        draft,
         editing,
         confirming,
         expanded,
@@ -2327,13 +2270,13 @@ function MemoryView() {
         entryLimit,
         promptsProps,
         commit,
-        reload: () => actions.load(''),
+        reload: () => actions.load(),
         setTab: (next) => {
             setTab(next);
             setEditing(null);
             setConfirming(null);
         },
-        setDrafts,
+        setDraft,
         setEditing,
         setConfirming,
         setExpanded,
@@ -2344,7 +2287,6 @@ function MemoryView() {
 function renderMemoryRoot(props) {
     const counts = {
         global: props.data === null ? 0 : props.data.global.items.length,
-        project: props.data === null ? 0 : props.data.project.items.length,
         agent: activeEntriesOf(props.agent.groups).length,
         prompts: props.promptsProps.items.length,
     };
@@ -2370,17 +2312,15 @@ function renderTabContent(props) {
         return null;
     if (props.tab === 'prompts')
         return createElement(PromptsTab, props.promptsProps);
-    const scope = props.tab === 'project' ? 'project' : 'global';
     return createElement(ScopePanel, {
-        scope,
-        data: scope === 'global' ? props.data.global : props.data.project,
-        draft: props.drafts[scope],
-        order: props.sortOrder[scope],
+        data: props.data.global,
+        draft: props.draft,
+        order: props.sortOrder,
         editing: props.editing,
         expanded: props.expanded,
         entryLimit: props.entryLimit,
-        onDraft: (value) => props.setDrafts({ ...props.drafts, [scope]: value }),
-        onEdit: (scopeName, id, desc) => props.setEditing({ scope: scopeName, id, desc }),
+        onDraft: (value) => props.setDraft(value),
+        onEdit: (id, desc) => props.setEditing({ id, desc }),
         onEditDesc: (value) => props.setEditing(props.editing === null ? null : { ...props.editing, desc: value }),
         onCancelEdit: () => props.setEditing(null),
         onConfirm: (confirm) => props.setConfirming(confirm),
@@ -2392,17 +2332,13 @@ function renderTabContent(props) {
                 next.add(key);
             return next;
         }),
-        onSort: (scopeName) => props.setSortOrder((prev) => ({
-            ...prev,
-            [scopeName]: prev[scopeName] === 'desc' ? 'asc' : 'desc',
-        })),
+        onSort: () => props.setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc')),
     });
 }
 /** 三个 tab 的分段控件（计数徽标直接标在 tab 上）。 */
 function TabBar({ tab, counts, onTab, }) {
     const tabs = [
         { id: 'global', label: strings.globalSection(), count: counts.global },
-        { id: 'project', label: strings.projectSection(), count: counts.project },
         { id: 'prompts', label: strings.promptsSection(), count: counts.prompts },
         { id: 'agent', label: strings.agentMemorySection(), count: counts.agent },
     ];
@@ -2415,21 +2351,18 @@ function TabBar({ tab, counts, onTab, }) {
         onClick: () => onTab(item.id),
     }, item.label, createElement('span', { className: 'dsh-my-memory-tab-count' }, item.count))));
 }
-/** 一个记忆分区（全局或项目）：说明行 + 排序 + 列表 + 新增输入区。 */
+/** 全局记忆分区：说明行 + 排序 + 列表 + 新增输入区。 */
 function ScopePanel(props) {
-    const { scope, data, draft, order, entryLimit } = props;
-    const isProject = scope === 'project';
+    const { data, draft, order, entryLimit } = props;
     const items = sortMemories(data.items, order);
-    const rows = buildRows(items, scope, props.editing, props.onEdit, props.onEditDesc, props.onCancelEdit, props.onConfirm, props.expanded, props.onToggle, entryLimit);
-    const emptyHint = isProject && data.cwd === '' ? strings.projectEmptyHint() : undefined;
-    return createElement('section', { className: `dsh-my-memory-section${isProject ? ' dsh-my-memory-section-project' : ''}` }, createElement('div', { className: 'dsh-my-memory-note-row' }, createElement('p', { className: 'dsh-my-memory-note' }, isProject ? strings.projectNote() : strings.globalNote()), createElement(SortToggle, { scope, order, onSort: props.onSort })), rows.length === 0
-        ? createElement(EmptyState, { hint: emptyHint })
+    const rows = buildRows(items, props.editing, props.onEdit, props.onEditDesc, props.onCancelEdit, props.onConfirm, props.expanded, props.onToggle, entryLimit);
+    return createElement('section', { className: 'dsh-my-memory-section' }, createElement('div', { className: 'dsh-my-memory-note-row' }, createElement('p', { className: 'dsh-my-memory-note' }, strings.globalNote()), createElement(SortToggle, { order, onSort: props.onSort })), rows.length === 0
+        ? createElement(EmptyState, { hint: undefined })
         : createElement('div', { className: 'dsh-my-memory-list' }, rows), createElement(AddBar, {
-        scope,
         value: draft,
         entryLimit,
         onChange: props.onDraft,
-        onAdd: () => props.onConfirm({ kind: 'add', scope, desc: draft, category: 'fact' }),
+        onAdd: () => props.onConfirm({ kind: 'add', desc: draft, category: 'fact' }),
     }));
 }
 /** 提示词 tab：独立数据源，与记忆状态机零耦合。 */
@@ -2449,21 +2382,21 @@ function ErrorBanner({ kind, onRetry }) {
     return kind === 'save' ? createElement('div', { className: 'dsh-my-memory-error' }, strings.saveFailed()) : null;
 }
 /** 一次确认后的写操作（新增 / 编辑 / 删除）走同一个写端点。 */
-function sendConfirmedWrite(confirm, cwd) {
-    return writeMemory({ action: confirm.kind, scope: confirm.scope, cwd, id: confirm.id, desc: confirm.desc });
+function sendConfirmedWrite(confirm) {
+    return writeMemory({ action: confirm.kind, id: confirm.id, desc: confirm.desc });
 }
 /** One confirmed write (add / update / delete) → POST + refresh the scope. */
-function createCommitHandler({ data, setData, setSaved, setError, setDrafts, setEditing, setConfirming, }) {
+function createCommitHandler({ data, setData, setSaved, setError, setDraft, setEditing, setConfirming, }) {
     return (confirm) => {
         setSaved(false);
         setError(null);
-        sendConfirmedWrite(confirm, confirm.scope === 'project' && data !== null ? data.project.cwd : '')
+        sendConfirmedWrite(confirm)
             .then((value) => {
             setSaved(true);
-            setDrafts((d) => ({ ...d, [confirm.scope]: '' }));
+            setDraft('');
             setEditing(null);
             setConfirming(null);
-            setData((d) => mergeScope(d, confirm.scope, value));
+            setData({ global: value });
         })
             .catch(() => setError('save'));
     };

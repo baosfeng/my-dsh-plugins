@@ -19,7 +19,7 @@ interface AskReasonFields {
   content: string
 }
 
-/** 结构化行取值：`范围：project` / `分类：workflow` / `内容：...`。 */
+/** 结构化行取值：`范围：global` / `分类：workflow` / `内容：...`。 */
 function askReasonField(text: string, label: string): string {
   const hit = new RegExp('(?:^|\\n)' + label + '：([^\\n]+)').exec(text)
   return hit === null ? '' : hit[1].trim()
@@ -27,7 +27,6 @@ function askReasonField(text: string, label: string): string {
 
 /** 结构化行缺失时的兜底：从中文文案里认范围（老 reason / 外部来源）。 */
 function fallbackScopeOf(text: string): string {
-  if (text.includes('项目记忆')) return 'project'
   if (text.includes('全局记忆')) return 'global'
   return ''
 }
@@ -37,17 +36,16 @@ function parseAskReason(reason: unknown): AskReasonFields {
   const text = typeof reason === 'string' ? reason : ''
   try {
     const raw = askReasonField(text, '范围')
-    const scope = raw === 'global' || raw === 'project' ? raw : fallbackScopeOf(text)
+    const scope = raw === 'global' ? raw : fallbackScopeOf(text)
     return { text, scope, category: askReasonField(text, '分类'), content: askReasonField(text, '内容') }
   } catch {
     return { text, scope: '', category: '', content: '' }
   }
 }
 
-/** 范围显示名（全局 / 项目 / 全局提示词 / 未标注）。 */
+/** 范围显示名（全局 / 全局提示词 / 未标注）。 */
 function scopeTextOf(scope: string): string {
   if (scope === 'prompts') return strings.promptsScope()
-  if (scope === 'project') return strings.projectScope()
   if (scope === 'global') return strings.globalScope()
   return strings.scopeUnknown()
 }
@@ -67,28 +65,22 @@ function AskStrip({ title, scope, variant }: { title: string; scope: string; var
   )
 }
 
-/** 选项行组：保存列全局/项目（当前项选中），删除只列该记忆所属范围。 */
-function AskOptions({ variant, scope }: { variant: string; scope: string }): ReactNode {
-  // 提示词不是记忆范围：不展示「全局 / 项目」二选一（范围由请求方决定）。
-  if (scope === 'prompts') return null
-  const scopes = variant === 'delete' ? (scope === '' ? [] : [scope]) : ['global', 'project']
-  if (scopes.length === 0) return null
+/** 选项行组：记忆只剩全局一套，范围恒为 global（只读单行）；提示词不展示。 */
+function AskOptions({ scope }: { scope: string }): ReactNode {
+  if (scope === 'prompts' || scope === '') return null
   return createElement(
     'div',
     { className: 'dsh-my-memory-ask-options', role: 'radiogroup', 'aria-label': strings.askScopeLabel() },
-    scopes.map((item) =>
-      createElement(
-        'div',
-        {
-          key: item,
-          className: `dsh-my-memory-ask-option${item === scope ? ' is-active' : ''}`,
-          role: 'radio',
-          'aria-checked': item === scope,
-          title: strings.askScopeLocked(),
-        },
-        createElement('span', { className: 'dsh-my-memory-ask-option-dot' }),
-        createElement('span', { className: 'dsh-my-memory-ask-option-text' }, scopeTextOf(item)),
-      ),
+    createElement(
+      'div',
+      {
+        className: 'dsh-my-memory-ask-option is-active',
+        role: 'radio',
+        'aria-checked': true,
+        title: strings.askScopeLocked(),
+      },
+      createElement('span', { className: 'dsh-my-memory-ask-option-dot' }),
+      createElement('span', { className: 'dsh-my-memory-ask-option-text' }, scopeTextOf(scope)),
     ),
   )
 }
@@ -229,7 +221,7 @@ function AskConfirmCard(props: AskConfirmCardProps): ReactNode {
       createElement(
         'div',
         { className: 'dsh-my-memory-ask-body' },
-        props.showOptions === false ? null : createElement(AskOptions, { variant: props.variant, scope: props.scope }),
+        props.showOptions === false ? null : createElement(AskOptions, { scope: props.scope }),
         createElement(AskFields, {
           category: props.category ?? '',
           content: props.content ?? '',

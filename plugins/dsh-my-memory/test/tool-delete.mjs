@@ -2,13 +2,13 @@
  * dsh-my-memory — memory_delete 工具 + 删除确认门测试（issue #192）。
  *
  * 覆盖：工具注册 / 参数与输出 schema（复用 #191 的 MEMORY_ITEM_SCHEMA）、
- * 按 id 删除（global/project 范围与会话 cwd 定位）、删除不存在 id 的明确
- * 失败语义、以及「记忆绝不静默变更」——删除必须过 tools/pre-execute 确认门，
- * 未确认/被拒绝时条目仍在（防回归）。
+ * 按 id 删除全局记忆、删除不存在 id 的明确失败语义、以及「记忆绝不静默
+ * 变更」——删除必须过 tools/pre-execute 确认门，未确认/被拒绝时条目仍在
+ * （防回归）。记忆只剩全局一套，参数里不再有 scope / cwd。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { dirSync } from 'tmp'
 import { MEMORY_ITEM_SCHEMA, createMemoryQueryTool, createMemorySaveGate, createMemorySaveTool } from '../lib/tool.js'
@@ -28,24 +28,16 @@ function createLogger() {
   }
 }
 
-/** 真实 store 夹具：global + 按 cwd 隔离的 project store。 */
+/** 真实 store 夹具：一条全局 store，save/delete/query 三工具共用。 */
 function realMemory() {
   const suffix = Math.random().toString(36).slice(2, 8)
   const globalStore = createStore({ file: join(dir, `global-${suffix}.json`) })
-  const projectStores = new Map()
-  const getProjectStore = async (cwd) => {
-    if (!projectStores.has(cwd)) {
-      projectStores.set(cwd, createStore({ file: join(dir, `project-${suffix}-${projectStores.size}.json`) }))
-    }
-    return projectStores.get(cwd)
-  }
   const logger = createLogger()
   return {
-    saveTool: createMemorySaveTool({ globalStore, getProjectStore, config: {}, logger }),
-    deleteTool: createMemoryDeleteTool({ globalStore, getProjectStore, logger }),
-    queryTool: createMemoryQueryTool({ globalStore, getProjectStore }),
+    saveTool: createMemorySaveTool({ globalStore, config: {}, logger }),
+    deleteTool: createMemoryDeleteTool({ globalStore, logger }),
+    queryTool: createMemoryQueryTool({ globalStore }),
     globalStore,
-    getProjectStore,
     logger,
   }
 }
@@ -68,7 +60,7 @@ const NEVER_SESSION = sessionWith([{ type: 'approval/policy', data: { policy: 'n
 const ASK_SESSION = sessionWith([{ type: 'approval/policy', data: { policy: 'ask' } }])
 
 function deleteExec(session, id = 'mem-1') {
-  return { name: 'memory_delete', arguments: { id, scope: 'global' }, agent: { id: 'sess-del', session } }
+  return { name: 'memory_delete', arguments: { id }, agent: { id: 'sess-del', session } }
 }
 
 function runGate(gate, exec) {
@@ -81,106 +73,84 @@ test('memory_delete registers an id-required tool reusing the shared item schema
   const params = deleteTool.parameters
   assert.equal(params.type, 'object')
   assert.deepEqual(params.required, ['id'], 'only id is required')
+  assert.deepEqual(Object.keys(params.properties), ['id'], 'no scope/cwd parameter any more')
   assert.equal(params.properties.id.type, 'string')
-  assert.deepEqual(params.properties.scope.enum, ['global', 'project'], 'scope enum mirrors save')
-  assert.equal(params.properties.cwd.type, 'string')
   assert.equal(params.additionalProperties, false)
   const schema = deleteTool.output.schema
   assert.equal(schema.additionalProperties, false)
-  assert.deepEqual(schema.required, ['scope', 'cwd', 'projectRoot', 'item'], 'delete output fields')
+  assert.deepEqual(schema.required, ['item'], 'delete output carries item only')
   assert.equal(schema.properties.item, MEMORY_ITEM_SCHEMA, 'delete item reuses the shared item schema (#191)')
   assert.equal(typeof deleteTool.execute, 'function', 'execute callable')
 })
 
 test('memory_delete removes the entry and returns what was deleted (#192)', async () => {
   const { saveTool, deleteTool, queryTool } = realMemory()
-  const doomed = await saveTool.execute({ scope: 'global', desc: '要删掉的条目', category: 'preference' }, {})
-  await saveTool.execute({ scope: 'global', desc: '要留着的条目' }, {})
-  const removed = await deleteTool.execute({ id: doomed.item.id, scope: 'global' }, {})
-  assert.equal(removed.scope, 'global')
+  const doomed = await saveTool.execute({ desc: '要删掉的条目', category: 'preference' }, {})
+  await saveTool.execute({ desc: '要留着的条目' }, {})
+  const removed = await deleteTool.execute({ id: doomed.item.id }, {})
+  assert.deepEqual(Object.keys(removed), ['item'], 'the result carries item and nothing else')
   assert.equal(removed.item.id, doomed.item.id, 'the removed entry is returned for the model receipt')
   assert.equal(removed.item.desc, '要删掉的条目')
   assert.equal(removed.item.category, 'preference', 'the removed entry keeps its metadata')
-  const query = await queryTool.execute({ scope: 'global' }, {})
+  const query = await queryTool.execute({}, {})
   assert.equal(query.items.length, 1, 'only the requested entry is gone')
   assert.equal(query.items[0].desc, '要留着的条目')
 })
 
-test('memory_delete defaults its scope to global (#192)', async () => {
+test('memory_delete removes global entries regardless of the calling session cwd (#192)', async () => {
   const { saveTool, deleteTool, queryTool } = realMemory()
-  const saved = await saveTool.execute({ scope: 'global', desc: '默认范围删除' }, {})
-  await deleteTool.execute({ id: saved.item.id }, {})
-  const query = await queryTool.execute({ scope: 'global' }, {})
-  assert.equal(query.items.length, 0, 'a scope-less delete targets the global store')
+  const saved = await saveTool.execute({ desc: '全局条目' }, {})
+  // 记忆只剩一套：带会话上下文的删除同样命中全局条目
+  const exec = { agent: { id: 'sess-p', session: { header: { cwd: join(dir, 'proj-del') } } } }
+  await deleteTool.execute({ id: saved.item.id }, exec)
+  const query = await queryTool.execute({}, exec)
+  assert.equal(query.items.length, 0, 'the global entry is gone')
 })
 
-test('memory_delete locates project memories by explicit cwd and by the session cwd (#192)', async () => {
+test('memory_delete fails loudly for a missing id and an empty id (#192)', async () => {
   const { saveTool, deleteTool, queryTool } = realMemory()
-  const cwd = join(dir, 'proj-del')
-  mkdirSync(cwd, { recursive: true })
-  const explicit = await saveTool.execute({ scope: 'project', cwd, desc: '显式目录约定' }, {})
-  const exec = { agent: { id: 'sess-p', session: { header: { cwd } } } }
-  const fromSession = await saveTool.execute({ scope: 'project', desc: '会话目录约定' }, exec)
-  const global = await saveTool.execute({ scope: 'global', desc: '全局保留' }, {})
-  await deleteTool.execute({ id: explicit.item.id, scope: 'project', cwd }, {})
-  await deleteTool.execute({ id: fromSession.item.id, scope: 'project' }, exec)
-  const project = await queryTool.execute({ scope: 'project', cwd }, {})
-  assert.equal(project.items.length, 0, 'both project entries removed')
-  const after = await queryTool.execute({ scope: 'global' }, {})
-  assert.equal(after.items.length, 1, 'a project deletion never touches global memory')
-  assert.equal(after.items[0].id, global.item.id)
-})
-
-test('memory_delete fails loudly for a missing id, an empty id and a project without cwd (#192)', async () => {
-  const { saveTool, deleteTool, queryTool } = realMemory()
-  const saved = await saveTool.execute({ scope: 'global', desc: '保留条目' }, {})
-  await assert.rejects(() => deleteTool.execute({ id: 'mem-404', scope: 'global' }, {}), /not found/)
-  await assert.rejects(() => deleteTool.execute({ id: 'mem-404', scope: 'global' }, {}), /mem-404/)
-  await assert.rejects(() => deleteTool.execute({ id: '   ', scope: 'global' }, {}), /id is required/)
-  await assert.rejects(
-    () => deleteTool.execute({ id: saved.item.id, scope: 'project' }, {}),
-    /project scope requires a cwd/,
-  )
-  const query = await queryTool.execute({ scope: 'global' }, {})
+  await saveTool.execute({ desc: '保留条目' }, {})
+  await assert.rejects(() => deleteTool.execute({ id: 'mem-404' }, {}), /not found/)
+  await assert.rejects(() => deleteTool.execute({ id: 'mem-404' }, {}), /mem-404/)
+  await assert.rejects(() => deleteTool.execute({ id: '   ' }, {}), /id is required/)
+  const query = await queryTool.execute({}, {})
   assert.equal(query.items.length, 1, 'a failed deletion never mutates the store')
 })
 
 test('memory_delete logs the removed entry and the calling session (#192 audit trail)', async () => {
   const { saveTool, deleteTool, logger } = realMemory()
-  const saved = await saveTool.execute({ scope: 'global', desc: '要删除的条目' }, {})
-  await deleteTool.execute({ id: saved.item.id, scope: 'global' }, { agent: { id: 'sess-audit' } })
+  const saved = await saveTool.execute({ desc: '要删除的条目' }, {})
+  await deleteTool.execute({ id: saved.item.id }, { agent: { id: 'sess-audit' } })
   const line = logger.lines.info.find((message) => message.includes('已删除'))
   assert.ok(line, `an info line records the deletion: ${logger.lines.info.join(' | ')}`)
   assert.ok(line.includes(saved.item.id), 'the log names the removed item')
   assert.ok(line.includes('sess-audit'), 'the log names the calling session')
 })
 
-test('renderDeleteResult renders scope, category, desc and id (#192)', () => {
+test('renderDeleteResult renders category, desc and id (#192)', () => {
   const text = renderDeleteResult({
-    scope: 'global',
-    cwd: '',
-    projectRoot: '',
     item: { id: 'mem-1', desc: '用 pnpm 装依赖', category: 'preference' },
   })
-  assert.ok(text.includes('已删除全局记忆'), 'scope label')
+  assert.ok(text.includes('已删除全局记忆'), 'global label')
   assert.ok(text.includes('偏好'), 'category label')
   assert.ok(text.includes('用 pnpm 装依赖'), 'desc')
   assert.ok(text.includes('mem-1'), 'id')
 })
 
 test('lookupDeleteTarget resolves the pending desc and stays undefined for a missing id (#192)', async () => {
-  const { saveTool, globalStore, getProjectStore } = realMemory()
-  const saved = await saveTool.execute({ scope: 'global', desc: '用 pnpm 装依赖' }, {})
-  const deps = { globalStore, getProjectStore }
-  assert.equal(await lookupDeleteTarget({ id: saved.item.id, scope: 'global' }, deps), '用 pnpm 装依赖')
-  assert.equal(await lookupDeleteTarget({ id: 'mem-nope', scope: 'global' }, deps), undefined)
+  const { saveTool, globalStore } = realMemory()
+  const saved = await saveTool.execute({ desc: '用 pnpm 装依赖' }, {})
+  const deps = { globalStore }
+  assert.equal(await lookupDeleteTarget({ id: saved.item.id }, deps), '用 pnpm 装依赖')
+  assert.equal(await lookupDeleteTarget({ id: 'mem-nope' }, deps), undefined)
+  assert.equal(await lookupDeleteTarget(undefined, deps), undefined, 'a missing id never throws')
 })
 
 // ── 确认门（记忆绝不静默变更）─────────────────────────────────────────
 
 test('the gate asks before memory_delete and names the pending entry (#192)', async () => {
   const gate = createMemorySaveGate({ lookupTarget: async () => '用 pnpm 装依赖' })
-  const decision = await gate({ name: 'memory_delete', arguments: { id: 'mem-1', scope: 'global' } }, async () => ({
+  const decision = await gate({ name: 'memory_delete', arguments: { id: 'mem-1' } }, async () => ({
     kind: 'allow',
   }))
   assert.equal(decision.kind, 'ask', 'memory_delete raises the native approval')
@@ -193,7 +163,7 @@ test('the gate asks before memory_delete and names the pending entry (#192)', as
 
 test('the gate still asks when the target cannot be read (never a silent delete) (#192)', async () => {
   const gate = createMemorySaveGate({ lookupTarget: async () => undefined })
-  const decision = await gate({ name: 'memory_delete', arguments: { id: 'mem-gone', scope: 'global' } }, async () => ({
+  const decision = await gate({ name: 'memory_delete', arguments: { id: 'mem-gone' } }, async () => ({
     kind: 'allow',
   }))
   assert.equal(decision.kind, 'ask', 'an unreadable target still requires consent')
@@ -202,20 +172,19 @@ test('the gate still asks when the target cannot be read (never a silent delete)
 
 test('delete goes through the gate: rejected keeps the entry, approved removes it (#192)', async () => {
   const r = realMemory()
-  const saved = await r.saveTool.execute({ scope: 'global', desc: '用 pnpm 装依赖' }, {})
+  const saved = await r.saveTool.execute({ desc: '用 pnpm 装依赖' }, {})
   const gate = createMemorySaveGate({
-    lookupTarget: (args) =>
-      lookupDeleteTarget(args, { globalStore: r.globalStore, getProjectStore: r.getProjectStore }),
+    lookupTarget: (args) => lookupDeleteTarget(args, { globalStore: r.globalStore }),
   })
   await assert.rejects(
-    () => callGated(gate, r.deleteTool, { id: saved.item.id, scope: 'global' }, {}, false),
+    () => callGated(gate, r.deleteTool, { id: saved.item.id }, {}, false),
     /rejected/,
     'a rejected approval aborts the call',
   )
-  let query = await r.queryTool.execute({ scope: 'global' }, {})
+  let query = await r.queryTool.execute({}, {})
   assert.equal(query.items.length, 1, 'a rejected deletion never removes the entry')
-  await callGated(gate, r.deleteTool, { id: saved.item.id, scope: 'global' }, {}, true)
-  query = await r.queryTool.execute({ scope: 'global' }, {})
+  await callGated(gate, r.deleteTool, { id: saved.item.id }, {}, true)
+  query = await r.queryTool.execute({}, {})
   assert.equal(query.items.length, 0, 'an approved deletion removes the entry')
 })
 
@@ -251,7 +220,7 @@ test('gate: saveApproval=never deletes without confirmation in every preset (#19
 test('gate: unrelated tools still pass through untouched with delete support on (#192)', async () => {
   const gate = createMemorySaveGate()
   const downstream = { kind: 'allow' }
-  const pass = await gate({ name: 'memory_query', arguments: { scope: 'global' } }, async () => downstream)
+  const pass = await gate({ name: 'memory_query', arguments: {} }, async () => downstream)
   assert.equal(pass, downstream)
 })
 

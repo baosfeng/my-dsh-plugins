@@ -1,10 +1,11 @@
 // ── confirm-panel: 记忆写操作（新增 / 编辑 / 删除）的居中确认弹层 ──
 // 从 view-rows.ts 拆出：条目行渲染与写操作确认是两块独立关注点——前者按条目
 // 循环，后者是全局单例弹层，只被 view.ts 引用。拆分不改变任何语义。
+// 记忆只剩全局一套：范围恒为 'global'，不再是状态里的一项。
+
 /** 确认状态 */
 interface ConfirmingState {
   kind: 'add' | 'update' | 'delete'
-  scope: string
   id?: string
   desc?: string
   category?: string
@@ -47,7 +48,7 @@ function ConfirmPanel({
     createElement(AskConfirmCard, {
       variant: isDelete ? 'delete' : 'save',
       title: CONFIRM_TEXTS[confirm.kind](confirm),
-      scope: confirm.scope,
+      scope: 'global',
       category: confirm.category ?? '',
       content: confirm.desc ?? '',
       showSummary: !isDelete && isOverEntryLimit(confirm.desc, entryLimit),

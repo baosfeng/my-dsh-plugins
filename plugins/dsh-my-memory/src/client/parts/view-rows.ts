@@ -3,29 +3,21 @@
 // 纯渲染组件，共用 view 工厂作用域内的 strings/icon/ui/utils。
 
 /** 排序开关：原型式小按钮（最新 / 最旧优先）。 */
-function SortToggle({
-  scope,
-  order,
-  onSort,
-}: {
-  scope: string
-  order: 'desc' | 'asc'
-  onSort: (scope: string) => void
-}): ReactNode {
+function SortToggle({ order, onSort }: { order: 'desc' | 'asc'; onSort: () => void }): ReactNode {
   return createElement(
     'button',
     {
       className: 'dsh-my-memory-sort',
       type: 'button',
-      'aria-label': `${strings.sortLabel()} ${scope}`,
-      onClick: () => onSort(scope),
+      'aria-label': strings.sortLabel(),
+      onClick: onSort,
     },
     icon.chevronDown(14),
     order === 'desc' ? strings.sortNewest() : strings.sortOldest(),
   )
 }
 
-/** 空状态：无条目时的引导（hint 优先，如无项目会话时提示打开项目会话）。 */
+/** 空状态：无条目时的引导。 */
 function EmptyState({ hint }: { hint?: string }): ReactNode {
   return createElement(
     'div',
@@ -50,13 +42,11 @@ function autoGrowTextarea(target: unknown): void {
 
 /** 新增条目的输入区：多行自适应 textarea + 字数计数 + 超长提示 + 新增按钮。 */
 function AddBar({
-  scope,
   value,
   onChange,
   onAdd,
   entryLimit,
 }: {
-  scope: string
   value: string
   onChange: (value: string) => void
   onAdd: () => void
@@ -70,7 +60,7 @@ function AddBar({
       className: 'dsh-my-memory-composer-input',
       rows: 2,
       placeholder: strings.addPlaceholder(),
-      'aria-label': strings.addInputAria(scope),
+      'aria-label': strings.addInputAria(),
       value,
       onChange: (event: { target: { value: string } }) => onChange(event.target.value),
       onInput: (event: { target: unknown }) => autoGrowTextarea(event.target),
@@ -102,7 +92,7 @@ function AddBar({
         'button',
         {
           className: 'dsh-my-memory-btn-add',
-          'aria-label': `${strings.add()} ${scope}`,
+          'aria-label': strings.add(),
           disabled: value.trim() === '',
           onClick: onAdd,
         },
@@ -115,7 +105,6 @@ function AddBar({
 
 /** 记忆条目编辑状态 */
 interface EditingState {
-  scope: string
   id: string
   desc: string
 }
@@ -135,9 +124,8 @@ interface MemoryItem {
 
 function buildRows(
   items: MemoryItem[],
-  scope: string,
   editing: EditingState | null,
-  onEdit: (scope: string, id: string, desc: string) => void,
+  onEdit: (id: string, desc: string) => void,
   onEditDesc: (value: string) => void,
   onCancelEdit: () => void,
   onConfirm: (confirm: ConfirmingState) => void,
@@ -146,19 +134,19 @@ function buildRows(
   entryLimit: number,
 ): ReactNode[] {
   return items.map((item) => {
-    const isEditing = editing !== null && editing.scope === scope && editing.id === item.id
-    const key = `${scope}/${item.id}`
+    const isEditing = editing !== null && editing.id === item.id
+    const key = item.id
     return createElement(MemoryRow, {
       key,
       item,
       isEditing,
       isExpanded: expanded.has(key),
       editingDesc: isEditing ? editing.desc : '',
-      onEdit: () => onEdit(scope, item.id, item.desc),
+      onEdit: () => onEdit(item.id, item.desc),
       onEditDesc,
       onCancelEdit,
-      onSaveEdit: () => onConfirm({ kind: 'update', scope, id: item.id, desc: editing.desc, category: item.category }),
-      onDelete: () => onConfirm({ kind: 'delete', scope, id: item.id, desc: item.desc, category: item.category }),
+      onSaveEdit: () => onConfirm({ kind: 'update', id: item.id, desc: editing.desc, category: item.category }),
+      onDelete: () => onConfirm({ kind: 'delete', id: item.id, desc: item.desc, category: item.category }),
       onToggle: () => onToggle(key),
       entryLimit,
     })

@@ -15,7 +15,6 @@ import type { StoreInstance } from './memory-types.js'
 /** 写工具的存储依赖 + 配置。 */
 export interface WriteToolDeps {
   globalStore: StoreInstance
-  getProjectStore: (cwd: string) => Promise<StoreInstance>
   config?: ToolConfig
 }
 
@@ -35,11 +34,8 @@ function approvalProbe(ctx: DshContext, session: unknown): unknown {
  * （#208 起权限模式感知）。记忆绝不静默变更：门按会话审批策略 + saveApproval
  * 决定「原生确认（ask）/ 免确认放行（auto + never）/ 明确拒绝（always + never）」。
  */
-export function registerMemoryWriteTools(
-  ctx: DshContext,
-  { globalStore, getProjectStore, config }: WriteToolDeps,
-): void {
-  const stores = { globalStore, getProjectStore }
+export function registerMemoryWriteTools(ctx: DshContext, { globalStore, config }: WriteToolDeps): void {
+  const stores = { globalStore }
   ctx.effect(() => {
     const disposers = [
       ctx.tools?.register(createMemorySaveTool({ ...stores, config, logger: ctx.logger })),
@@ -55,7 +51,7 @@ export function registerMemoryWriteTools(
           config,
           probePolicy: (session) => approvalProbe(ctx, session),
           logger: ctx.logger,
-          lookupTarget: (args, exec) => lookupDeleteTarget(args, stores, exec),
+          lookupTarget: (args) => lookupDeleteTarget(args, stores),
         }),
       ),
     'dsh-my-memory: memory save/delete approval gate',

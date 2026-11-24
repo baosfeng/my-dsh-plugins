@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0] - 2026-11-24
+
+### 变更
+
+- **删除「项目记忆」整套**（破坏性：面板 tab、工具参数、API 字段、存储文件全部变更）。
+  - 面板：四个 tab → 三个（**全局记忆 / 全局提示词 / Agent 记忆**）；项目 tab、项目说明、无项目会话提示、会话 cwd 自动加载链路一并删除。
+  - 工具：`memory_query` / `memory_save` / `memory_delete` 去掉 `scope` / `cwd` 参数与 `scope` / `cwd` / `projectRoot` 输出字段；`memory_save` 现在只写全局记忆，`memory_delete` 只删全局记忆。
+  - API：`GET/POST /my-memory/api/memory` 不再接受 `scope` / `cwd`；`GET /my-memory/api/session` 端点删除。
+  - 存储：删除 `projectMemoryDir` / `resolveProjectMemory` / `projectMemoryFileOf` / `migrateProjectMemory`（含 `<项目根>/.dsh/memory.json` 迁移）。`projectIdOf` 保留，唯一消费者是 Agent 记忆的项目子目录。
+  - 为什么删：项目记忆既不进系统提示词（只能靠 `memory_query` 手动查），又与 Agent 记忆的项目分层（`projects/<id>/decisions.md`、`pitfalls.md`，每轮全量注入）功能重叠——两套并存只会让 agent 和用户都在「项目记忆」上选错。
+  - 存量数据：本机 `$DSH_HOME/memory/projects/` 下 5 个项目文件、11 条已人工整理进对应的 Agent 记忆项目文件；旧文件不再被读取。
+
 ## [0.4.0] - 2026-11-23
 
 ### 变更

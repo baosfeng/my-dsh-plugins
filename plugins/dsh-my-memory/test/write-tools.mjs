@@ -46,17 +46,10 @@ function fakeCtx(approval) {
   return { ctx, state }
 }
 
-/** 真实 store 夹具（与 index.ts 的 getProjectStore 同构）。 */
+/** 真实 store 夹具（与 index.ts 的 globalStore 同构）。 */
 function realStores() {
   const globalStore = createStore({ file: join(dir, `wt-global-${Math.random().toString(36).slice(2, 7)}.json`) })
-  const projectStores = new Map()
-  const getProjectStore = async (cwd) => {
-    if (!projectStores.has(cwd)) {
-      projectStores.set(cwd, createStore({ file: join(dir, `wt-project-${projectStores.size}.json`) }))
-    }
-    return projectStores.get(cwd)
-  }
-  return { globalStore, getProjectStore }
+  return { globalStore }
 }
 
 function gateOf(state) {
@@ -88,7 +81,7 @@ test('the approval service probe drives the gate decision (#192/#208)', async ()
   registerMemoryWriteTools(ctx, { ...realStores(), config: { saveApproval: 'auto' } })
   const gate = gateOf(state)
   const decision = await gate(
-    { name: 'memory_save', arguments: { scope: 'global', desc: 'x' }, agent: { id: 's', session: {} } },
+    { name: 'memory_save', arguments: { desc: 'x' }, agent: { id: 's', session: {} } },
     async () => ({ kind: 'allow' }),
   )
   assert.equal(decision.kind, 'allow', 'probe-visible policy=never + auto writes without a prompt')
@@ -100,7 +93,7 @@ test('the delete gate resolves the pending entry through the wired stores (#192)
   registerMemoryWriteTools(ctx, stores)
   const saved = await stores.globalStore.add({ desc: '用 pnpm 装依赖', category: 'preference' })
   const decision = await gateOf(state)(
-    { name: 'memory_delete', arguments: { id: saved.id, scope: 'global' }, agent: { id: 's', session: {} } },
+    { name: 'memory_delete', arguments: { id: saved.id }, agent: { id: 's', session: {} } },
     async () => ({ kind: 'allow' }),
   )
   assert.equal(decision.kind, 'ask', 'a deletion asks for consent')

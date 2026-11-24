@@ -23,8 +23,8 @@ function approvalProbe(ctx, session) {
  * （#208 起权限模式感知）。记忆绝不静默变更：门按会话审批策略 + saveApproval
  * 决定「原生确认（ask）/ 免确认放行（auto + never）/ 明确拒绝（always + never）」。
  */
-export function registerMemoryWriteTools(ctx, { globalStore, getProjectStore, config }) {
-    const stores = { globalStore, getProjectStore };
+export function registerMemoryWriteTools(ctx, { globalStore, config }) {
+    const stores = { globalStore };
     ctx.effect(() => {
         const disposers = [
             ctx.tools?.register(createMemorySaveTool({ ...stores, config, logger: ctx.logger })),
@@ -36,6 +36,6 @@ export function registerMemoryWriteTools(ctx, { globalStore, getProjectStore, co
         config,
         probePolicy: (session) => approvalProbe(ctx, session),
         logger: ctx.logger,
-        lookupTarget: (args, exec) => lookupDeleteTarget(args, stores, exec),
+        lookupTarget: (args) => lookupDeleteTarget(args, stores),
     })), 'dsh-my-memory: memory save/delete approval gate');
 }

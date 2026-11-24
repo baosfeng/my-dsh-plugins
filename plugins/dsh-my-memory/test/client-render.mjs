@@ -3,7 +3,8 @@
  * (real createElement; hooks stubbed to stateful no-ops), registers the
  * settings tab through a mocked slots service, then invokes the view
  * component to verify the three-tab settings panel:
- *  - tabs: 全局记忆 / 项目记忆 / 全局提示词 (one section visible at a time),
+ *  - tabs: 全局记忆 / 全局提示词 / Agent 记忆 (one section visible at a time;
+ *    项目记忆 tab 已随「项目记忆整体移除」删除),
  *  - memory rows render with category/confidence/source metadata + actions,
  *  - the composer is a self-growing textarea with a char counter,
  *  - the confirmation panel is a centered overlay (delete red / save green)
@@ -167,7 +168,7 @@ global.window = {
   },
   location: { href: 'http://127.0.0.1:3080/app', search: '' },
 }
-// 无当前会话（no-session）场景：localStorage 返回 null → currentSessionId() → ''
+// 无当前会话（no-session）场景：面板不依赖会话 id 也能拉到全局记忆（项目记忆已移除）
 global.localStorage = { getItem: () => null }
 Object.defineProperty(global, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
 
@@ -392,9 +393,18 @@ const tree2 = renderView()
 const joined = joinedText(tree2)
 
 assert.ok(joined.includes('全局记忆'), 'global tab label rendered')
-assert.ok(joined.includes('项目记忆'), 'project tab label rendered')
 assert.ok(joined.includes('全局提示词'), 'prompts tab label rendered')
+assert.ok(joined.includes('Agent 记忆'), 'agent memory tab label rendered')
+assert.ok(!joined.includes('项目记忆'), 'project tab label is gone (项目记忆已整体移除)')
 assert.equal(countSections(tree2), 1, 'exactly one tab panel visible at a time (global)')
+// tab 栏恰好三项，顺序为 全局记忆 / 全局提示词 / Agent 记忆
+const tabLabels = []
+collectButtons(tree2, tabLabels)
+assert.deepEqual(
+  tabLabels.filter((b) => b.role === 'tab').map((b) => b.label),
+  ['全局记忆', '全局提示词', 'Agent 记忆'],
+  'exactly three tabs in the new order',
+)
 assert.ok(joined.includes('回复使用中文'), 'global memory desc rendered')
 assert.ok(joined.includes('偏好'), 'category badge rendered')
 assert.ok(joined.includes('3/5'), 'confidence dots + ratio rendered')
@@ -427,19 +437,25 @@ collectInputs(tree2, composerInputs)
 const composer = composerInputs.find((i) => i.tag === 'textarea' && String(i.placeholder).includes('记住'))
 assert.ok(composer, 'add composer is a textarea (self-growing)')
 assert.equal(composer.value, '', 'composer starts empty')
+assert.equal(
+  composer['aria-label'],
+  '新增记忆内容（全局）',
+  'addInputAria() takes no scope argument (single label, no suffix)',
+)
 assert.ok(joined.includes('0 / 50'), 'composer shows the char counter')
 assert.ok(joined.includes('所有新增 / 修改 / 删除都需要你确认'), 'composer shows the consent hint')
 
-// ── tab: 项目记忆（无会话 cwd → 空态提示）────────────────────────────────
-const projectTree = clickTab('项目记忆')
-const projectJoined = joinedText(projectTree)
-assert.equal(countSections(projectTree), 1, 'project tab renders one section')
-assert.ok(projectJoined.includes('当前无项目会话'), 'project tab shows the no-session empty hint')
-const projectInputs = []
-collectInputs(projectTree, projectInputs)
+// ── tab: Agent 记忆（替代已删除的项目记忆 tab；无会话 cwd 依赖）────────────
+const agentTree = clickTab('Agent 记忆')
+const agentJoined = joinedText(agentTree)
+assert.equal(countSections(agentTree), 1, 'agent memory tab renders one section')
+assert.ok(agentJoined.includes('agent 自主维护的跨会话记忆'), 'agent memory note rendered')
+assert.ok(!agentJoined.includes('当前无项目会话'), 'no project-session empty hint anymore')
+const agentInputs = []
+collectInputs(agentTree, agentInputs)
 assert.ok(
-  !projectInputs.some((i) => i.wrapperClass && i.wrapperClass.includes('path')),
-  'no project path input anymore (removed per product decision)',
+  !agentInputs.some((i) => i.wrapperClass && i.wrapperClass.includes('path')),
+  'no project path input anymore (project memory removed)',
 )
 
 // ── tab: 全局提示词 ───────────────────────────────────────────────────────
@@ -495,8 +511,8 @@ assert.ok(joinedText(typedTree).includes('5 / 50'), 'char counter follows the dr
 
 const addBtns = []
 collectButtons(typedTree, addBtns)
-const addBtn = addBtns.find((b) => b.label === '新增 global')
-assert.ok(addBtn, 'add button rendered for the global scope')
+const addBtn = addBtns.find((b) => b.label === '新增')
+assert.ok(addBtn, 'add button rendered (label no longer carries a scope suffix)')
 addBtn.onClick()
 
 const confirmTree = renderView()
@@ -529,9 +545,13 @@ const addCall = fetchCalls.find(
 assert.ok(addCall, 'confirmed add issues a POST')
 const addPayload = JSON.parse(addCall.options.body)
 assert.equal(addPayload.action, 'add')
-assert.equal(addPayload.scope, 'global')
 assert.equal(addPayload.desc, '新记忆内容')
 assert.equal(addPayload.confirmed, true, 'add carries the user-consent marker')
+assert.deepEqual(
+  Object.keys(addPayload).sort(),
+  ['action', 'confirmed', 'desc'],
+  'add body is exactly { action, desc, confirmed } — no scope / cwd (global-only memory)',
+)
 assert.ok(joinedText(renderView()).includes('已保存'), 'saved status shown after the write')
 
 // ── 编辑：inline textarea → 确认 → POST ────────────────────────────────────
@@ -567,9 +587,15 @@ confirmUpdate.onClick()
 await new Promise((resolve) => setTimeout(resolve, 0))
 const updateCall = fetchCalls.find((c) => c.options !== undefined && JSON.parse(c.options.body).action === 'update')
 assert.ok(updateCall, 'confirmed update issues a POST')
-assert.equal(JSON.parse(updateCall.options.body).id, 'g1')
-assert.equal(JSON.parse(updateCall.options.body).desc, '回复必须使用中文')
-assert.equal(JSON.parse(updateCall.options.body).confirmed, true)
+const updatePayload = JSON.parse(updateCall.options.body)
+assert.equal(updatePayload.id, 'g1')
+assert.equal(updatePayload.desc, '回复必须使用中文')
+assert.equal(updatePayload.confirmed, true)
+assert.deepEqual(
+  Object.keys(updatePayload).sort(),
+  ['action', 'confirmed', 'desc', 'id'],
+  'update body is exactly { action, id, desc, confirmed } — no scope / cwd',
+)
 
 // ── 删除：红色确认（两步）→ POST ─────────────────────────────────────────
 const delButtons = []
@@ -593,6 +619,8 @@ const deleteCall = fetchCalls.find(
 )
 assert.ok(deleteCall, 'confirmed delete issues a POST')
 assert.equal(JSON.parse(deleteCall.options.body).confirmed, true, 'delete carries the consent marker')
+const deleteKeys = Object.keys(JSON.parse(deleteCall.options.body))
+assert.ok(!deleteKeys.includes('scope') && !deleteKeys.includes('cwd'), 'delete body carries no scope / cwd either')
 
 // 取消：确认弹层关闭且不发请求
 const beforeCancelCalls = fetchCalls.length
@@ -621,11 +649,12 @@ await new Promise((resolve) => setTimeout(resolve, 0))
 const freshTree = renderView()
 assert.ok(joinedText(freshTree).includes('OLDER-ITEM'), 'fresh memory data loaded after remount')
 
-// 排序开关：点击后切到最旧优先（按钮 label 固定为「按更新时间排序 global」）
+// 排序开关：点击后切到最旧优先（aria-label 固定为「按更新时间排序」，不再拼范围）
 const sortButtons = []
 collectButtons(freshTree, sortButtons)
 const sortBtn = sortButtons.find((b) => b.label.includes('按更新时间排序'))
 assert.ok(sortBtn, 'sort toggle rendered')
+assert.equal(sortBtn.label, '按更新时间排序', 'sort aria-label no longer appends a scope')
 sortBtn.onClick()
 const sortedTree = renderView()
 const sortedJoined = joinedText(sortedTree)
@@ -673,7 +702,7 @@ longInput.onChange({
 })
 const previewAddButtons = []
 collectButtons(renderView(), previewAddButtons)
-const previewAdd = previewAddButtons.find((b) => b.label === '新增 global')
+const previewAdd = previewAddButtons.find((b) => b.label === '新增')
 assert.ok(previewAdd, 'add button found')
 previewAdd.onClick()
 const previewJoined = joinedText(renderView())

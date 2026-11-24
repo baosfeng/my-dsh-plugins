@@ -107,11 +107,11 @@ function createActions({
     setData(value)
     setLoading(false)
   }
-  const run = (cwd: string) => {
+  const run = () => {
     setLoading(true)
     setError(null)
     setSaved(false)
-    fetchMemoryOnce(cwd)
+    fetchMemoryOnce()
       .then(applyValue)
       .catch(() => {
         setLoading(false)

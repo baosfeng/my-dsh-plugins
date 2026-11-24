@@ -163,6 +163,14 @@ function buttons(node, token) {
   })
   return out
 }
+/** 收集范围选项行（ask 卡内的 role="radio" 节点 props）。 */
+function options(node) {
+  const out = []
+  walk(node, (n) => {
+    if (n.props?.role === 'radio') out.push(n.props)
+  })
+  return out
+}
 
 // ── 宿主 chain 选举语义（复刻 dsh-client-ui-renderer/lib/client.js:831-849）──
 function electChain(entries, ownerProps) {
@@ -200,9 +208,10 @@ const hostEntry = {
   component: () => null,
 }
 
+// 记忆只剩全局一套：reason 的范围行恒为 global（含分类 / 内容结构化行）。
 const SAVE_REASON =
-  'dsh-my-memory：agent 请求保存项目记忆「本项目用 pnpm」。记忆绝不静默变更，请确认是否保存' +
-  '\n范围：project\n分类：workflow\n内容：本项目用 pnpm'
+  'dsh-my-memory：agent 请求保存全局记忆「用 pnpm 安装依赖」。记忆绝不静默变更，请确认是否保存' +
+  '\n范围：global\n分类：workflow\n内容：用 pnpm 安装依赖'
 const DELETE_REASON =
   'dsh-my-memory：agent 请求删除全局记忆 「回复使用中文」[mem-1]。删除不可撤销，记忆绝不静默变更，请确认是否删除' +
   '\n范围：global\n内容：回复使用中文'
@@ -256,7 +265,8 @@ assert.ok(electedSave, 'memory_save approval must be elected')
 assert.equal(electedSave.entry, capturedComposer, 'our entry must win the chain election for memory_save')
 assert.equal(electedSave.matched.toolName, 'memory_save')
 assert.equal(electedSave.matched.operation, 'save')
-assert.equal(electedSave.matched.scope, 'project', 'scope parsed from the reason contract')
+assert.equal(electedSave.matched.scope, 'global', 'scope parsed from the reason contract (global-only memory)')
+assert.equal(electedSave.matched.category, 'workflow', 'category parsed from the reason contract')
 
 const electedDelete = electChain([capturedComposer, hostEntry], {
   pendingInteraction: pendingDelete(),
@@ -370,9 +380,17 @@ for (const token of [
   assert.ok(saveClasses.includes(token), 'ask-paradigm class missing on save card: ' + token)
 }
 const saveTexts = texts(saveTree).join('|')
-assert.ok(saveTexts.includes('项目'), 'save card shows the requested scope (项目)')
+assert.ok(saveTexts.includes('全局'), 'save card shows the owning scope (全局)')
+assert.ok(!saveTexts.includes('项目'), 'save card no longer offers a 项目 scope')
 assert.ok(saveTexts.includes('工作流') || saveTexts.includes('workflow'), 'save card shows the category')
-assert.ok(saveTexts.includes('本项目用 pnpm'), 'save card shows the content snippet')
+assert.ok(saveTexts.includes('用 pnpm 安装依赖'), 'save card shows the content snippet')
+
+// B1b. 范围选项行恒为单行「全局」（项目记忆已整体移除，不再二选一）
+const scopeOptions = options(saveTree)
+assert.equal(scopeOptions.length, 1, 'exactly one scope option row')
+assert.equal(scopeOptions[0]['aria-checked'], true, 'the single global option is checked')
+assert.equal(scopeOptions[0].role, 'radio', 'the single option keeps radiogroup semantics')
+assert.ok(texts(saveTree).join('|').includes('全局'), 'option label is 全局')
 
 const deleteTree = renderCard(electedDelete.matched)
 const deleteClasses = classes(deleteTree)
@@ -457,7 +475,7 @@ for (const token of [
 ]) {
   assert.ok(panelClasses.includes(token), 'panel confirm shares the tool-side ask class: ' + token)
 }
-// 面板侧确认卡范围已锁定：不展示「全局 / 项目」选项行（原型同款，工具侧仍保留）
+// 面板侧确认卡范围已锁定：完全不展示范围选项行（原型同款；工具侧只保留单行「全局」）
 assert.ok(!panelClasses.includes('dsh-my-memory-ask-options'), 'panel confirm hides the scope option rows')
 assert.ok(panelClasses.includes('dsh-my-memory-ask-delete'), 'panel delete confirm uses the danger variant')
 const panelTexts = texts(panelTree).join('|')

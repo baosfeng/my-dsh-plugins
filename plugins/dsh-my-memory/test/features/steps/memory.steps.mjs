@@ -7,11 +7,9 @@
  */
 import { When, Then, After, setWorldConstructor } from '@cucumber/cucumber'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { dirSync } from 'tmp'
 import { apply } from '../../../lib/index.js'
-import { projectMemoryDir, projectIdOf } from '../../../lib/store.js'
 
 class World {
   constructor() {
@@ -210,7 +208,6 @@ After(function () {
 When('提交未携带同意标记的写操作', async function () {
   await this.callRoute('POST', '/my-memory/api/memory', {
     action: 'add',
-    scope: 'global',
     desc: '静默写入',
   })
 })
@@ -228,7 +225,6 @@ Then('记忆列表为空', async function () {
 When('用户确认新增全局记忆 {string}', async function (desc) {
   await this.callRoute('POST', '/my-memory/api/memory', {
     action: 'add',
-    scope: 'global',
     desc,
     confirmed: true,
   })
@@ -253,7 +249,6 @@ When('用户确认修改该记忆为 {string}', async function (desc) {
   const id = items[0].id
   await this.callRoute('POST', '/my-memory/api/memory', {
     action: 'update',
-    scope: 'global',
     id,
     desc,
     confirmed: true,
@@ -265,7 +260,6 @@ When('用户确认删除该记忆', async function () {
   const id = items[0].id
   await this.callRoute('POST', '/my-memory/api/memory', {
     action: 'delete',
-    scope: 'global',
     id,
     confirmed: true,
   })
@@ -273,19 +267,6 @@ When('用户确认删除该记忆', async function () {
 
 Then('全局记忆为空', function () {
   assert.deepEqual(this.lastResponse.json.value.items, [])
-})
-
-// ── 场景 3：项目记忆与全局记忆隔离 ──────────────────────────────────────
-When('用户确认在项目 {string} 新增项目记忆 {string}', async function (cwd, desc) {
-  const projectDir = join(this.dir, cwd)
-  mkdirSync(join(projectDir, '.git'), { recursive: true })
-  await this.callRoute('POST', '/my-memory/api/memory', {
-    action: 'add',
-    scope: 'project',
-    cwd: projectDir,
-    desc,
-    confirmed: true,
-  })
 })
 
 Then('全局记忆包含 {string} 且不包含 {string}', async function (present, absent) {
@@ -298,25 +279,7 @@ Then('全局记忆包含 {string} 且不包含 {string}', async function (presen
   assert.ok(!items.some((i) => i.desc === absent), `global memory excludes ${absent}`)
 })
 
-When('查询项目 {string} 的记忆', async function (cwd) {
-  const projectDir = join(this.dir, cwd)
-  await this.callRoute('GET', `/my-memory/api/memory?scope=project&cwd=${encodeURIComponent(projectDir)}`)
-})
-
-Then('项目记忆包含 {string} 且不包含 {string}', function (present, absent) {
-  const items = this.lastResponse.json.value.items
-  assert.ok(
-    items.some((i) => i.desc === present),
-    `project memory contains ${present}`,
-  )
-  assert.ok(!items.some((i) => i.desc === absent), `project memory excludes ${absent}`)
-})
-
-Then('项目记忆为空', function () {
-  assert.deepEqual(this.lastResponse.json.value.items, [])
-})
-
-// ── 场景 4：系统提示词注入 ──────────────────────────────────────────────
+// ── 场景 3：系统提示词注入 ──────────────────────────────────────────────
 When('组装系统提示词', function () {
   const section = this.section()
   assert.ok(section, 'dsh-my-memory section registered')
@@ -340,7 +303,6 @@ When('清空全局记忆', async function () {
   for (const item of r.json.value.items) {
     await this.callRoute('POST', '/my-memory/api/memory', {
       action: 'delete',
-      scope: 'global',
       id: item.id,
       confirmed: true,
     })
@@ -354,7 +316,7 @@ Then('section 文本为空', function () {
 
 // ── 场景 5：memory_query 工具 ───────────────────────────────────────────
 When('agent 调用 memory_query 查询全局记忆', async function () {
-  await this.callTool({ scope: 'global' })
+  await this.callTool({})
 })
 
 Then('返回两条记忆', function () {
@@ -366,7 +328,7 @@ Then('返回一条记忆', function () {
 })
 
 When('agent 以关键词 {string} 过滤查询', async function (keyword) {
-  await this.callTool({ scope: 'global', keyword })
+  await this.callTool({ keyword })
 })
 
 Then('只返回 {string}', function (desc) {
@@ -379,23 +341,10 @@ Then('查询不改变记忆内容', async function () {
   assert.equal(r.json.value.items.length, 2, 'memory unchanged after read-only queries')
 })
 
-// ── 场景 6：面板打开时解析当前会话项目根 ──────────────────────────────────
-When('查询会话 {string} 的工作目录', async function (sessionId) {
-  await this.callRoute('GET', `/my-memory/api/session?sessionId=${encodeURIComponent(sessionId)}`)
-})
-
-Then('返回工作目录 {string}', function (cwd) {
-  assert.equal(this.lastResponse.json.value.cwd, cwd)
-})
-
-Then('返回空工作目录', function () {
-  assert.equal(this.lastResponse.json.value.cwd, '')
-})
-
 // ── 场景 6-8：memory_save 工具（issue #107）────────────────────────────
 When('agent 调用 memory_save 保存全局记忆 {string}', async function (desc) {
   this.lastDesc = desc
-  await this.runGate('memory_save', { scope: 'global', desc })
+  await this.runGate('memory_save', { desc })
 })
 
 Then('触发用户确认流程（ask 门）', function () {
@@ -405,7 +354,7 @@ Then('触发用户确认流程（ask 门）', function () {
 })
 
 When('用户批准该保存', async function () {
-  await this.callSave({ scope: 'global', desc: '用户偏好用 pnpm' })
+  await this.callSave({ desc: '用户偏好用 pnpm' })
 })
 
 Then('memory_save 写入成功并返回条目 id', function () {
@@ -419,40 +368,8 @@ Then('该记忆内容为 {string}', function (desc) {
 })
 
 Then('查询不触发用户确认流程', async function () {
-  await this.runGate('memory_query', { scope: 'global' })
+  await this.runGate('memory_query', {})
   assert.equal(this.lastAsk.kind, 'allow', 'read-only tools do not raise an approval gate')
-})
-
-// ── 场景 9：旧位置项目记忆自动迁移（issue #108）─────────────────────────
-When('项目 {string} 存在旧位置记忆文件', async function (name) {
-  const projectDir = join(this.dir, name)
-  mkdirSync(join(projectDir, '.git'), { recursive: true })
-  mkdirSync(join(projectDir, '.dsh'), { recursive: true })
-  writeFileSync(
-    join(projectDir, '.dsh', 'memory.json'),
-    JSON.stringify({
-      items: [{ id: 'legacy-1', desc: '旧项目约定（迁移）', createdAt: 1, updatedAt: 2 }],
-    }),
-    'utf8',
-  )
-  this.legacyProject = projectDir
-  this.legacyFile = join(projectDir, '.dsh', 'memory.json')
-})
-
-Then('项目记忆包含迁移后的旧记忆', function () {
-  const items = this.lastResponse.json.value.items
-  assert.equal(items.length, 1, 'legacy item readable after migration')
-  assert.equal(items[0].desc, '旧项目约定（迁移）')
-})
-
-Then('旧位置记忆文件已清理', function () {
-  assert.ok(!existsSync(this.legacyFile), 'legacy <projectRoot>/.dsh/memory.json removed')
-})
-
-Then('项目记忆存于集中存储位置', function () {
-  const centralized = join(projectMemoryDir(), `${projectIdOf(this.legacyProject)}.json`)
-  // GET /memory 只暴露 items；这里验证磁盘上集中位置存在且项目根下不再有记忆文件
-  assert.equal(JSON.parse(readFileSync(centralized, 'utf8')).items.length, 1, 'centralized file holds the data')
 })
 
 // ── 场景 10：保存长记忆保留完整内容，注入按语义截断（issue #105）─────────
@@ -466,7 +383,7 @@ When('会话 {string} 的审批策略为 {string} 且 saveApproval 为 {string}'
 })
 
 Then('未写入任何记忆', async function () {
-  const value = await this.callTool({ scope: 'global' })
+  const value = await this.callTool({})
   assert.equal(value.items.length, 0, 'nothing was written')
 })
 
@@ -484,16 +401,16 @@ Then('保存被明确拒绝且提示包含 {string} 与 {string}', function (fir
 
 When('会话 {string} 执行该保存', async function (sessionId) {
   this.saveSessionId = sessionId
-  await this.callSave({ scope: 'global', desc: this.lastDesc }, this.defaultExec())
+  await this.callSave({ desc: this.lastDesc }, this.defaultExec())
 })
 
 Then('全局记忆包含 {string} 且来源会话为 {string}', async function (desc, sessionId) {
-  const value = await this.callTool({ scope: 'global' })
+  const value = await this.callTool({})
   const item = value.items.find((entry) => entry.desc === desc)
   assert.ok(item, `global memory contains ${desc}`)
   assert.equal(item.source.sessionId, sessionId, 'the entry records the writing session (#209)')
   assert.ok(item.source.at > 0, 'the entry records the write timestamp (#209)')
-  const queryText = this.tool().output.render({ scope: 'global' }, value)[0].text
+  const queryText = this.tool().output.render({}, value)[0].text
   assert.ok(queryText.includes(sessionId.slice(0, 8)), `the query render carries the source session: ${queryText}`)
 })
 
@@ -512,7 +429,7 @@ Then('返回单条注入长度上限 {int}', function (limit) {
 
 // ── 场景 18-22：按类型保存 + memory_delete 工具（issue #192）─────────────
 When('agent 调用 memory_save 保存全局记忆 {string} 类型为 {string}', async function (desc, category) {
-  this.lastSaveArgs = { scope: 'global', desc, category }
+  this.lastSaveArgs = { desc, category }
   await this.runGate('memory_save', this.lastSaveArgs)
 })
 
@@ -521,21 +438,21 @@ When('用户批准该带类型的保存', async function () {
 })
 
 Then('全局记忆条目 {string} 的分类为 {string}', async function (desc, category) {
-  const value = await this.callTool({ scope: 'global' })
+  const value = await this.callTool({})
   const item = value.items.find((entry) => entry.desc === desc)
   assert.ok(item, `global memory contains ${desc}`)
   assert.equal(item.category, category, 'the entry carries the requested category')
 })
 
 Then('查询渲染文本包含分类 {string}', async function (label) {
-  const value = await this.callTool({ scope: 'global' })
-  const text = this.tool().output.render({ scope: 'global' }, value)[0].text
+  const value = await this.callTool({})
+  const text = this.tool().output.render({}, value)[0].text
   assert.ok(text.includes(label), `query render shows the category label: ${text}`)
 })
 
 When('agent 调用 memory_delete 删除该记忆', async function () {
   assert.ok(this.lastSaveValue?.item?.id, 'a saved entry exists to delete')
-  this.lastDeleteArgs = { id: this.lastSaveValue.item.id, scope: 'global' }
+  this.lastDeleteArgs = { id: this.lastSaveValue.item.id }
   await this.runGate('memory_delete', this.lastDeleteArgs)
 })
 
@@ -563,7 +480,7 @@ Then('删除回执包含分类 {string}', function (label) {
 When('agent 调用 memory_delete 删除 id {string}', async function (id) {
   this.lastDeleteError = null
   try {
-    await this.deleteTool().execute({ id, scope: 'global' }, this.defaultExec())
+    await this.deleteTool().execute({ id }, this.defaultExec())
   } catch (error) {
     this.lastDeleteError = error
   }
@@ -575,10 +492,10 @@ Then('删除失败且错误包含 {string}', function (needle) {
 })
 
 When('agent 调用 memory_delete 删除全局记忆 {string}', async function (desc) {
-  const value = await this.callTool({ scope: 'global' })
+  const value = await this.callTool({})
   const item = value.items.find((entry) => entry.desc === desc)
   assert.ok(item, `global memory contains ${desc}`)
-  this.lastDeleteArgs = { id: item.id, scope: 'global' }
+  this.lastDeleteArgs = { id: item.id }
   await this.runGate('memory_delete', this.lastDeleteArgs)
 })
 
@@ -593,7 +510,7 @@ Then('删除未经用户确认直接放行', function () {
 })
 
 Then('全局记忆仍包含 {string}', async function (desc) {
-  const value = await this.callTool({ scope: 'global' })
+  const value = await this.callTool({})
   assert.ok(
     value.items.some((entry) => entry.desc === desc),
     `a rejected deletion keeps ${desc}`,
@@ -601,7 +518,7 @@ Then('全局记忆仍包含 {string}', async function (desc) {
 })
 
 Then('全局记忆不包含 {string}', async function (desc) {
-  const value = await this.callTool({ scope: 'global' })
+  const value = await this.callTool({})
   assert.ok(!value.items.some((entry) => entry.desc === desc), `global memory no longer contains ${desc}`)
 })
 

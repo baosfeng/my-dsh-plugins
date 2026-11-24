@@ -17,16 +17,11 @@ function isZh(): boolean {
 const strings = {
   title: (): string => (isZh() ? '记忆' : 'Memory'),
   globalSection: (): string => (isZh() ? '全局记忆' : 'Global memory'),
-  projectSection: (): string => (isZh() ? '项目记忆' : 'Project memory'),
   retry: (): string => (isZh() ? '重试' : 'Retry'),
   loading: (): string => (isZh() ? '加载中…' : 'Loading…'),
   loadError: (): string => (isZh() ? '加载失败' : 'Load failed'),
   empty: (): string => (isZh() ? '暂无记忆' : 'No memories yet'),
   emptyHint: (): string => (isZh() ? '在下方输入框添加第一条记忆' : 'Add your first memory below'),
-  projectEmptyHint: (): string =>
-    isZh()
-      ? '当前无项目会话；打开项目会话后，这里会显示该项目的记忆'
-      : 'No active project session; open one to see its project memory',
   addPlaceholder: (): string =>
     isZh()
       ? '输入要记住的内容（建议 1-2 句话概括，如：回复使用中文）'
@@ -55,10 +50,6 @@ const strings = {
     isZh()
       ? '全局记忆每轮全量注入系统提示词（agent 始终携带，不评分不截断）；存于 $DSH_HOME/memory.json'
       : 'Every global memory is injected into the system prompt each turn (never scored, never truncated); stored in $DSH_HOME/memory.json',
-  projectNote: (): string =>
-    isZh()
-      ? '项目记忆按项目隔离，仅该项目会话可见；存于 $DSH_HOME/memory/projects/（按项目根路径哈希分文件）'
-      : 'Project memories are scoped to this project only; stored under $DSH_HOME/memory/projects/ (one file per project-root hash)',
   confirmHint: (): string =>
     isZh() ? '所有新增 / 修改 / 删除都需要你确认' : 'Every add / edit / delete needs your confirmation',
   updatedPrefix: (): string => (isZh() ? '更新于 ' : 'Updated '),
@@ -66,10 +57,8 @@ const strings = {
     isZh() ? `更新于 ${new Date(ts).toLocaleString()}` : `Updated ${new Date(ts).toLocaleString()}`,
   // ── issue #110 视觉重设计：徽标分类/数量、相对时间、排序、截断展开 ──
   globalScope: (): string => (isZh() ? '全局' : 'Global'),
-  projectScope: (): string => (isZh() ? '项目' : 'Project'),
   countOnly: (n: number): string => (isZh() ? `${n} 条` : `${n}`),
-  addInputAria: (scope: string): string =>
-    isZh() ? `新增记忆内容（${scope === 'project' ? '项目' : '全局'}）` : `New memory (${scope})`,
+  addInputAria: (): string => (isZh() ? '新增记忆内容（全局）' : 'New memory (global)'),
   justNow: (): string => (isZh() ? '刚刚' : 'just now'),
   minutesAgo: (n: number): string => (isZh() ? `${n} 分钟前` : `${n} min ago`),
   hoursAgo: (n: number): string => (isZh() ? `${n} 小时前` : `${n} hr ago`),
@@ -129,8 +118,8 @@ const strings = {
   agentMemorySection: (): string => (isZh() ? 'Agent 记忆' : 'Agent memory'),
   agentMemoryNote: (): string =>
     isZh()
-      ? 'agent 自主维护的跨会话记忆，与上面的全局/项目记忆相互独立。**全局层 + 当前项目的条目每轮全量注入上下文**（其他项目不注入）；这里的时间与副本只给你看，agent 看不到也改不了。'
-      : 'Cross-session memory the agent maintains on its own, independent of the global/project memory above. Every entry of the global layer and the current project is injected into context each turn (other projects never are); the timestamps and counts below are for you only (the agent cannot see or change them).',
+      ? 'agent 自主维护的跨会话记忆，与上面的全局记忆相互独立。**全局层 + 当前项目的条目每轮全量注入上下文**（其他项目不注入）；这里的时间与副本只给你看，agent 看不到也改不了。项目级记忆只有这一套。'
+      : 'Cross-session memory the agent maintains on its own, independent of the global memory above. Every entry of the global layer and the current project is injected into context each turn (other projects never are); the timestamps and counts below are for you only (the agent cannot see or change them). Project-scoped memory lives only here.',
   agentMemoryEmpty: (): string => (isZh() ? '还没有记忆' : 'No memories yet'),
   agentMemoryEmptyHint: (): string =>
     isZh()

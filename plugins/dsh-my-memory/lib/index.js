@@ -1,12 +1,11 @@
 /**
  * dsh-my-memory — host half (TypeScript 源码)。
  *
- * 全局/项目两级记忆（issue #38）+ 渐进式索引记忆（issue #78）：
- *  - 持久化：全局 `$DSH_HOME/memory.json` + 项目 `$DSH_HOME/memory/projects/<项目 id>.json`
- *    （issue #108：项目记忆集中存 $DSH_HOME，按项目根路径 hash 分文件，项目目录不再产生
- *    `.dsh/`；项目根按 cwd 向上找 .git 定位；首次访问自动迁移旧 `<项目根>/.dsh/memory.json`
- *    数据到新位置，记忆不丢失），原子写（tmp+rename）+ 防抖（300ms 合并写盘），
- *    启动时 load() 恢复缓存；
+ * 全局记忆（issue #38）+ 渐进式索引记忆（issue #78）：
+ *  - 持久化：全局 `$DSH_HOME/memory.json`，原子写（tmp+rename）+ 防抖
+ *    （300ms 合并写盘），启动时 load() 恢复缓存。项目级记忆（原
+ *    `$DSH_HOME/memory/projects/<id>.json`）已整体移除——项目层该记的东西
+ *    归 agent 记忆的 `projects/<id>/`，它每轮注入、有独立工具；
  *  - 结构化索引（issue #78）：条目带 category / source / confidence / updatedAt /
  *    relatedIds / history / status 元数据，旧数据读取时自动回退默认值（不丢不崩）；
  *    同主题渐进合并（置信度提升 / 内容更新 / 矛盾标记）——见 lib/memory-scoring.js；
@@ -15,7 +14,7 @@
  *    触发 DSH 原生审批，用户确认后才写入，绝不静默变更）；
  *  - 写操作 API：`POST /my-memory/api/memory`（add/update/delete）强制
  *    `confirmed: true`——记忆绝不静默变更；
- *  - Client：官方 slots 设置页签（全局/项目分区 + 分类/置信度/来源/演进展示 +
+ *  - Client：官方 slots 设置页签（全局记忆 + 分类/置信度/来源/演进展示 +
  *    自定义确认 UI：删除红色、保存绿色）。
  */
 import { createAgentMemorySection } from './agent-memory/prompt.js';
@@ -29,7 +28,7 @@ import { DEFAULT_MAX_ENTRY_LENGTH } from './memory-text.js';
 import { createMemorySection } from './prompt.js';
 import { createPromptsSection } from './prompts.js';
 import { createPromptsStore, promptsFile } from './prompts-store.js';
-import { createStore, globalMemoryFile, migrateProjectMemory, projectIdOf, resolveProjectMemory } from './store.js';
+import { createStore, globalMemoryFile, projectIdOf } from './store.js';
 import { findProjectRoot } from 'dsh-shared';
 import { createMemoryQueryTool } from './tool.js';
 import { registerMemoryWriteTools } from './write-tools.js';
@@ -42,25 +41,8 @@ function maxEntryLengthOf(config) {
         ? config.maxEntryLength
         : DEFAULT_MAX_ENTRY_LENGTH;
 }
-/** 全局 + 项目（按 cwd 懒创建并缓存；首次访问自动迁移旧集中前文件）stores。 */
-function createMemoryStores() {
-    const globalStore = createStore({ file: globalMemoryFile() });
-    const projectStores = new Map();
-    const getProjectStore = async (cwd) => {
-        const { file, legacyFile } = await resolveProjectMemory(cwd);
-        let store = projectStores.get(file);
-        if (store === undefined) {
-            await migrateProjectMemory({ file, legacyFile });
-            store = createStore({ file });
-            await store.load();
-            projectStores.set(file, store);
-        }
-        return store;
-    };
-    return { globalStore, projectStores, getProjectStore };
-}
 export function apply(ctx, config) {
-    const { globalStore, projectStores, getProjectStore } = createMemoryStores();
+    const globalStore = createStore({ file: globalMemoryFile() });
     // 全局提示词（issue #465）：**独立文件 + 独立 store**，与记忆不共享任何结构。
     // 种子迁移发生在 store 首次读之前（见 prompts-store.ts 的顺序约束）。
     const promptsStore = createPromptsStore({
@@ -74,7 +56,6 @@ export function apply(ctx, config) {
         void loadPromise;
         return () => {
             Promise.all([globalStore.flush(), promptsStore.flush()]).catch(() => { });
-            [...projectStores.values()].forEach((store) => store.flush().catch(() => { }));
             promptsStore.dispose();
         };
     }, 'dsh-my-memory: store lifecycle');
@@ -87,12 +68,12 @@ export function apply(ctx, config) {
     const agentMemoryRuntime = createAgentMemoryRuntime({ logger: ctx.logger });
     registerAgentMemory(ctx, config, agentMemoryRuntime);
     // ── memory_query 只读工具 ─────────────────────────────────────────────
-    ctx.effect(() => ctx.tools?.register(createMemoryQueryTool({ globalStore, getProjectStore })), 'dsh-my-memory: memory_query tool');
+    ctx.effect(() => ctx.tools?.register(createMemoryQueryTool({ globalStore })), 'dsh-my-memory: memory_query tool');
     // ── 记忆写工具（save/delete）+ 用户确认门（#107/#192，#208 起策略感知）──
     // 门按会话审批策略 + saveApproval 决定确认/免确认放行/明确拒绝——绝不静默变更。
-    registerMemoryWriteTools(ctx, { globalStore, getProjectStore, config });
-    registerMemoryApi(ctx, { globalStore, getProjectStore, promptsStore, config, agentMemoryRuntime });
-    registerMemoryStatusQuery(ctx, globalStore, projectStores, { config });
+    registerMemoryWriteTools(ctx, { globalStore, config });
+    registerMemoryApi(ctx, { globalStore, promptsStore, config, agentMemoryRuntime });
+    registerMemoryStatusQuery(ctx, globalStore, { config });
 }
 /**
  * 注册全局提示词 section（issue #465）：单 section、固定字面量名、排位在宿主固定段之后
@@ -122,10 +103,8 @@ function registerMemoryApi(ctx, deps) {
     const fence = createTrustFence(ctx);
     const apiHandler = createApiHandler({
         globalStore: deps.globalStore,
-        getProjectStore: deps.getProjectStore,
         promptsStore: deps.promptsStore,
         fence,
-        sessions: ctx.sessions,
         logger: ctx.logger,
         config: { ...deps.config, maxEntryLength: maxEntryLengthOf(deps.config) },
         agentMemoryDeps: createAgentMemoryRouteDeps({
@@ -181,20 +160,18 @@ function sessionCwdOf(ctx, agentId) {
     const cwd = ctx.sessions?.get(agentId)?.header?.cwd;
     return typeof cwd === 'string' ? cwd : '';
 }
-/** 插件状态查询（#155 聚合层）：返回全局/项目记忆条目数 + 启动日志。 */
-function registerMemoryStatusQuery(ctx, globalStore, projectStores, startup) {
+/** 插件状态查询（#155 聚合层）：返回全局记忆条目数 + 启动日志。 */
+function registerMemoryStatusQuery(ctx, globalStore, startup) {
     ctx.on('plugin:status-query', ({ plugin }) => {
         if (plugin !== 'dsh-my-memory')
             return undefined;
-        const globalCount = globalStore.state?.items?.length ?? 0;
-        const projectCount = [...projectStores.values()].reduce((n, s) => n + (s.state?.items?.length ?? 0), 0);
         return {
             ok: true,
             value: {
                 plugin: 'dsh-my-memory',
                 config: { keys: ['maxEntryLength', 'saveApproval'] },
                 running: true,
-                stats: { globalEntries: globalCount, projectEntries: projectCount },
+                stats: { globalEntries: globalStore.state?.items?.length ?? 0 },
                 lastActions: [],
             },
         };

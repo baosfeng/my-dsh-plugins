@@ -20,7 +20,7 @@ const NEVER_EVENT = { type: 'approval/policy', data: { policy: 'never' } }
 const ASK_EVENT = { type: 'approval/policy', data: { policy: 'ask' } }
 
 function saveExec(session, id = 'sess-1') {
-  return { name: 'memory_save', arguments: { scope: 'global', desc: 'x' }, agent: { id, session } }
+  return { name: 'memory_save', arguments: { desc: 'x' }, agent: { id, session } }
 }
 
 test('approvalPolicyOf: no session (or no exec) is unknown', () => {
@@ -96,18 +96,18 @@ test('approvalPolicyOf: an unknown policy event value keeps folding', () => {
 
 test('decideSaveGate: auto writes silently under never and asks under ask', () => {
   const never = decideSaveGate({
-    args: { scope: 'global', desc: 'x' },
+    args: { desc: 'x' },
     policy: 'never',
     config: { saveApproval: 'auto' },
   })
   assert.equal(never.kind, 'allow', 'auto + never → silent write')
-  const ask = decideSaveGate({ args: { scope: 'global', desc: 'x' }, policy: 'ask', config: { saveApproval: 'auto' } })
+  const ask = decideSaveGate({ args: { desc: 'x' }, policy: 'ask', config: { saveApproval: 'auto' } })
   assert.equal(ask.kind, 'ask', 'auto + ask → native confirmation')
 })
 
 test('decideSaveGate: always denies with an actionable hint under never', () => {
   const denied = decideSaveGate({
-    args: { scope: 'project', desc: '项目约定' },
+    args: { desc: '项目约定' },
     policy: 'never',
     config: { saveApproval: 'always' },
   })
@@ -119,27 +119,28 @@ test('decideSaveGate: always denies with an actionable hint under never', () => 
 
 test('decideSaveGate: never mode bypasses the confirmation in every policy', () => {
   for (const policy of ['ask', 'never', undefined]) {
-    const decision = decideSaveGate({ args: { scope: 'global', desc: 'x' }, policy, config: { saveApproval: 'never' } })
+    const decision = decideSaveGate({ args: { desc: 'x' }, policy, config: { saveApproval: 'never' } })
     assert.equal(decision.kind, 'allow', `never + ${policy} → silent write`)
   }
 })
 
 test('decideSaveGate: an unknown/absent policy keeps the native ask in auto', () => {
   for (const config of [{ saveApproval: 'auto' }, {}, undefined, { saveApproval: 'sometimes' }]) {
-    const decision = decideSaveGate({ args: { scope: 'global', desc: 'x' }, policy: undefined, config })
+    const decision = decideSaveGate({ args: { desc: 'x' }, policy: undefined, config })
     assert.equal(decision.kind, 'ask', 'unknown policy → conservative ask')
   }
 })
 
-test('decideSaveGate: the ask reason names the scope and the desc snippet', () => {
+test('decideSaveGate: the ask reason names the global memory and the desc snippet', () => {
   const decision = decideSaveGate({
-    args: { scope: 'project', desc: '本项目用 pnpm\n第二行' },
+    args: { desc: '本项目用 pnpm\n第二行' },
     policy: 'ask',
     config: { saveApproval: 'auto' },
   })
   assert.equal(decision.kind, 'ask')
-  assert.ok(decision.reason.includes('保存项目记忆'), 'scope label')
+  assert.ok(decision.reason.includes('保存全局记忆'), 'scope label')
   assert.ok(decision.reason.includes('本项目用 pnpm'), 'desc snippet')
   assert.ok(!decision.reason.includes('第二行'), 'snippet is single-line')
   assert.ok(decision.reason.includes('确认'), 'asks for confirmation')
+  assert.ok(decision.reason.includes('范围：global'), 'the structured scope line is always global')
 })

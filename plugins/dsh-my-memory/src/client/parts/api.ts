@@ -9,19 +9,13 @@ interface MemoryItem {
   confidence?: number
   updatedAt?: number
   createdAt?: number
-  scope?: string
-  cwd?: string
-  projectRoot?: string
   history?: Array<{ action: string; at: number }>
   status?: string
   source?: { sessionId?: string }
 }
 
-/** 记忆响应值类型 */
+/** 记忆响应值类型（记忆只剩全局一套，没有 scope/cwd 维度）。 */
 interface MemoryValue {
-  scope?: string
-  cwd?: string
-  projectRoot?: string
   items?: MemoryItem[]
 }
 
@@ -31,20 +25,14 @@ interface ApiResponse<T = unknown> {
   value?: T
 }
 
-/** One GET memory payload into { scope, cwd, projectRoot, items }. */
+/** One GET memory payload into { items }. */
 function normalizeMemory(value: MemoryValue): Required<MemoryValue> {
-  return {
-    scope: value.scope ?? 'global',
-    cwd: value.cwd ?? '',
-    projectRoot: value.projectRoot ?? '',
-    items: Array.isArray(value.items) ? value.items : [],
-  }
+  return { items: Array.isArray(value.items) ? value.items : [] }
 }
 
-/** GET /my-memory/api/memory?scope=…&cwd=… → normalized value; rejects on bad responses. */
-function fetchMemory(scope: string, cwd: string): Promise<Required<MemoryValue>> {
-  const query = cwd.trim() === '' ? `?scope=${scope}` : `?scope=${scope}&cwd=${encodeURIComponent(cwd.trim())}`
-  return fetch(`${API_BASE}/memory${query}`)
+/** GET /my-memory/api/memory → normalized value; rejects on bad responses. */
+function fetchMemory(scope: string): Promise<Required<MemoryValue>> {
+  return fetch(`${API_BASE}/memory?scope=${scope}`)
     .then((res) => res.json())
     .then((body: ApiResponse<MemoryValue>) => {
       if (body === null || body.ok !== true) throw new Error('bad memory response')
@@ -59,26 +47,22 @@ function fetchMemory(scope: string, cwd: string): Promise<Required<MemoryValue>>
  *  该删哪条、改哪里，只会得出「连记忆都存不进去了」的结论。 */
 function writeMemory({
   action,
-  scope,
-  cwd,
   id,
   desc,
 }: {
   action: string
-  scope: string
-  cwd: string
   id?: string
   desc?: string
 }): Promise<Required<MemoryValue>> {
   return fetch(`${API_BASE}/memory`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ action, scope, cwd, id, desc, confirmed: true }),
+    body: JSON.stringify({ action, id, desc, confirmed: true }),
   })
     .then((res) => res.json())
     .then((body: ApiResponse<MemoryValue>) => {
       if (body === null || body.ok !== true) throw new Error(writeErrorOf(body))
-      return normalizeMemory({ ...body.value, scope })
+      return normalizeMemory(body.value)
     })
 }
 
@@ -258,30 +242,6 @@ function promoteAgentMemory(text: string): Promise<AgentMemoryPayload> {
   })
     .then((res) => res.json())
     .then((body) => agentMemoryPayloadOf(body, strings.agentMemoryPromoteFailed()))
-}
-
-/** Current session id from localStorage ('dsh.sessions.current' → { sessionId }). */
-function currentSessionId(): string {
-  try {
-    const raw = localStorage.getItem('dsh.sessions.current')
-    const parsed = raw === null ? null : JSON.parse(raw)
-    return typeof parsed?.sessionId === 'string' ? parsed.sessionId : ''
-  } catch {
-    return ''
-  }
-}
-
-/** GET /my-memory/api/session → the session's working directory ('' if none).
- *  The panel uses it to auto-load the current project memory on open (issue #104). */
-function fetchSessionCwd(sessionId: string): Promise<string> {
-  if (sessionId === '') return Promise.resolve('')
-  return fetch(`${API_BASE}/session?sessionId=${encodeURIComponent(sessionId)}`)
-    .then((res) => res.json())
-    .then((body: ApiResponse<{ cwd?: string }>) => {
-      if (body === null || body.ok !== true) return ''
-      return typeof body.value?.cwd === 'string' ? body.value.cwd : ''
-    })
-    .catch(() => '')
 }
 
 /** GET /my-memory/api/config → the entry-length guidance (issue #105):

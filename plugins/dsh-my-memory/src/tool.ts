@@ -6,10 +6,10 @@
  * Node builtins and relative modules, so the definition is constructed
  * directly with JSON-Schema parameters/output, which the registry accepts).
  *
- * `memory_query` is strictly read-only: it never mutates the stores. It lists
- * the global or project memories, optionally filtered by a keyword substring.
- * The project scope resolves its cwd from the calling agent's session
- * (`exec.agent.session.header.cwd`) unless the model passes one explicitly.
+ * `memory_query` is strictly read-only: it never mutates the store. It lists
+ * the global memories, optionally filtered by a keyword substring. 项目级
+ * 记忆（scope='project'）已随「项目记忆」整体移除——项目层该记的东西归
+ * agent 记忆的 projects/<id>/，那套有自己的注入与工具。
  *
  * `memory_save` lets the agent persist a memory the user wants kept. It never
  * changes memory silently: a `tools/pre-execute` gate (`createMemorySaveGate`)
@@ -25,30 +25,22 @@
  * the tool description: on, the description tells the agent it may propose
  * saving memories it notices; off, the agent saves on request.
  */
-import { findProjectRoot } from 'dsh-shared'
 import { CATEGORIES, categoryLabelOf, makeSource, normalizeCategory } from './memory-scoring.js'
 import type { MemoryItem, SaveArgs, StoreInstance } from './memory-types.js'
 
 /** 查询结果接口。 */
 export interface QueryResult {
-  scope: 'global' | 'project'
-  cwd: string
-  projectRoot: string
   items: MemoryItem[]
 }
 
 /** 保存结果接口。 */
 export interface SaveResult {
-  scope: 'global' | 'project'
-  cwd: string
-  projectRoot: string
   item: MemoryItem
 }
 
 /** 存储依赖接口。 */
 export interface StoreDeps {
   globalStore: StoreInstance
-  getProjectStore: (cwd: string) => Promise<StoreInstance>
 }
 
 /** 配置接口。 */
@@ -64,15 +56,10 @@ export interface Logger {
   info(message: string): void
 }
 
-/** 执行上下文接口。 */
+/** 执行上下文接口（只用到调用会话的 id，用于给条目打来源标记）。 */
 export interface ExecContext {
   agent?: {
     id?: string
-    session?: {
-      header?: {
-        cwd?: string
-      }
-    }
   }
 }
 
@@ -85,18 +72,11 @@ export function filterItems(items: MemoryItem[], keyword?: string): MemoryItem[]
 
 /** Render one query result as model-facing text. */
 export function renderQueryResult(value: QueryResult): string {
-  const scopeLabel = value.scope === 'project' ? '项目' : '全局'
-  const where =
-    value.scope === 'project' && value.projectRoot !== ''
-      ? `（项目：${value.projectRoot}）`
-      : value.scope === 'project'
-        ? '（项目目录未知）'
-        : ''
-  if (value.items.length === 0) return `没有找到${scopeLabel}记忆${where}。`
+  if (value.items.length === 0) return '没有找到全局记忆。'
   const lines = value.items.map(
     (item) => `- [${item.id}]〔${categoryLabelOf(item.category)}〕${item.desc}${sourceLabelOf(item)}`,
   )
-  return `${scopeLabel}记忆${where}（${value.items.length} 条）：\n${lines.join('\n')}`
+  return `全局记忆（${value.items.length} 条）：\n${lines.join('\n')}`
 }
 
 /** 条目的来源标注（issue #209）：有来源会话时附上会话 id 前缀，便于区分
@@ -110,21 +90,11 @@ function sourceLabelOf(item: MemoryItem | undefined): string {
 const QUERY_PARAMETERS = {
   type: 'object',
   properties: {
-    scope: {
-      type: 'string',
-      enum: ['global', 'project'],
-      description: '查询范围：global（全局记忆）或 project（当前项目记忆）',
-    },
     keyword: {
       type: 'string',
       description: '可选：按记忆内容包含的关键词过滤（不区分大小写）',
     },
-    cwd: {
-      type: 'string',
-      description: '可选：项目记忆的项目目录（默认取当前会话的工作目录）',
-    },
   },
-  required: ['scope'],
   additionalProperties: false,
 }
 
@@ -198,66 +168,32 @@ const QUERY_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    scope: { type: 'string' },
-    cwd: { type: 'string' },
-    projectRoot: { type: 'string' },
     items: { type: 'array', items: MEMORY_ITEM_SCHEMA },
   },
-  required: ['scope', 'cwd', 'projectRoot', 'items'],
+  required: ['items'],
 }
 
 /** The memory_query tool definition (read-only). */
-export function createMemoryQueryTool({ globalStore, getProjectStore }: StoreDeps) {
+export function createMemoryQueryTool({ globalStore }: StoreDeps) {
   return {
     name: 'memory_query',
     description:
-      '查询记忆详情（只读）：列出全局或项目记忆条目，可按关键词过滤。全局记忆在会话开始时已注入系统提示词；此工具用于查看完整记忆列表或项目记忆。',
+      '查询全局记忆（只读）：列出全部条目，可按关键词过滤。全局记忆每轮全量注入系统提示词；此工具用于查看完整条目（注入侧是压缩后的概要）。',
     parameters: QUERY_PARAMETERS,
     output: {
       schema: QUERY_OUTPUT,
       render: (_args: unknown, value: QueryResult) => [{ type: 'text', text: renderQueryResult(value) }],
     },
-    async execute(args: { scope: string; keyword?: string; cwd?: string }, exec: ExecContext) {
-      return executeQuery(args, exec, { globalStore, getProjectStore })
+    async execute(args: { keyword?: string }): Promise<QueryResult> {
+      return { items: filterItems(globalStore.list(), args.keyword) }
     },
   }
-}
-
-/** Run one memory_query call (read-only). */
-async function executeQuery(
-  args: { scope: string; keyword?: string; cwd?: string },
-  exec: ExecContext,
-  { globalStore, getProjectStore }: StoreDeps,
-): Promise<QueryResult> {
-  const scope = args.scope === 'project' ? 'project' : 'global'
-  if (scope === 'global') {
-    return { scope, cwd: '', projectRoot: '', items: filterItems(globalStore.list(), args.keyword) }
-  }
-  const cwd = typeof args.cwd === 'string' && args.cwd !== '' ? args.cwd : sessionCwdOf(exec)
-  if (cwd === '') {
-    return { scope, cwd: '', projectRoot: '', items: [] }
-  }
-  const store = await getProjectStore(cwd)
-  const projectRoot = await findProjectRoot(cwd)
-  return { scope, cwd, projectRoot, items: filterItems(store.list(), args.keyword) }
-}
-
-/** The calling agent's session cwd, when it has one. */
-function sessionCwdOf(exec: ExecContext): string {
-  const cwd = exec?.agent?.session?.header?.cwd
-  return typeof cwd === 'string' ? cwd : ''
 }
 
 /** memory_save parameters (JSON Schema; the registry projects them to the model). */
 const SAVE_PARAMETERS = {
   type: 'object',
   properties: {
-    scope: {
-      type: 'string',
-      enum: ['global', 'project'],
-      description:
-        '保存范围：global（全局记忆，每轮全量注入系统提示词）或 project（当前项目记忆，不注入系统提示词、只能 memory_query 查）',
-    },
     desc: {
       type: 'string',
       description: '要保存的记忆内容：只写结论（≤60 字、一句话），不写理由、举例与操作步骤；细节留到需要时再查',
@@ -265,15 +201,10 @@ const SAVE_PARAMETERS = {
     category: {
       type: 'string',
       enum: MEMORY_CATEGORIES,
-      description:
-        '可选：记忆类型——preference（用户偏好）/fact（事实）/project（项目约定）/stack（技术栈）/workflow（工作流），默认 fact',
-    },
-    cwd: {
-      type: 'string',
-      description: '可选：项目记忆的项目目录（默认取当前会话的工作目录）',
+      description: '可选：记忆类型——preference（用户偏好）/fact（事实）/stack（技术栈）/workflow（工作流），默认 fact',
     },
   },
-  required: ['scope', 'desc'],
+  required: ['desc'],
   additionalProperties: false,
 }
 
@@ -282,24 +213,14 @@ const SAVE_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    scope: { type: 'string' },
-    cwd: { type: 'string' },
-    projectRoot: { type: 'string' },
     item: MEMORY_ITEM_SCHEMA,
   },
-  required: ['scope', 'cwd', 'projectRoot', 'item'],
+  required: ['item'],
 }
 
 /** Render one save result as model-facing text. */
 export function renderSaveResult(value: SaveResult): string {
-  const scopeLabel = value.scope === 'project' ? '项目' : '全局'
-  const where =
-    value.scope === 'project' && value.projectRoot !== ''
-      ? `（项目：${value.projectRoot}）`
-      : value.scope === 'project'
-        ? '（项目目录未知）'
-        : ''
-  return `已保存${scopeLabel}记忆${where}〔${categoryLabelOf(value.item.category)}〕：${value.item.desc} [${value.item.id}]`
+  return `已保存全局记忆〔${categoryLabelOf(value.item.category)}〕：${value.item.desc} [${value.item.id}]`
 }
 
 /**
@@ -310,15 +231,14 @@ export function renderSaveResult(value: SaveResult): string {
  */
 export function saveToolDescription(proactivePropose?: boolean): string {
   if (proactivePropose === true) {
-    return '保存记忆（写操作，需用户确认）：将一条值得记住的信息保存为全局或项目记忆。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。发现值得记住的信息时，可主动向用户提议保存；用户同意后调用本工具。保存后 memory_query 立即可查、后续会话注入生效。'
+    return '保存记忆（写操作，需用户确认）：将一条值得记住的信息存为全局记忆（每轮全量注入系统提示词）。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。发现值得记住的信息时，可主动向用户提议保存；用户同意后调用本工具。保存后 memory_query 立即可查、后续会话注入生效。'
   }
-  return '保存记忆（写操作，需用户确认）：按用户要求将一条信息保存为全局或项目记忆。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。调用后需用户确认才会真正写入。保存后 memory_query 立即可查、后续会话注入生效。'
+  return '保存记忆（写操作，需用户确认）：按用户要求将一条信息存为全局记忆（每轮全量注入系统提示词）。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。调用后需用户确认才会真正写入。保存后 memory_query 立即可查、后续会话注入生效。'
 }
 
 /** The memory_save tool definition (write; gated by the approval listener). */
 export function createMemorySaveTool({
   globalStore,
-  getProjectStore,
   config,
   logger,
 }: StoreDeps & { config?: ToolConfig; logger?: Logger }) {
@@ -331,7 +251,7 @@ export function createMemorySaveTool({
       render: (_args: unknown, value: SaveResult) => [{ type: 'text', text: renderSaveResult(value) }],
     },
     async execute(args: SaveArgs, exec: ExecContext) {
-      return executeSave(args, exec, { globalStore, getProjectStore, logger })
+      return executeSave(args, exec, { globalStore, logger })
     },
   }
 }
@@ -340,9 +260,8 @@ export function createMemorySaveTool({
 async function executeSave(
   args: SaveArgs,
   exec: ExecContext,
-  { globalStore, getProjectStore, logger }: StoreDeps & { logger?: Logger },
+  { globalStore, logger }: StoreDeps & { logger?: Logger },
 ): Promise<SaveResult> {
-  const scope = args.scope === 'project' ? 'project' : 'global'
   const desc = typeof args.desc === 'string' ? args.desc.trim() : ''
   const sessionId = sessionIdOf(exec)
   if (desc === '') {
@@ -351,22 +270,9 @@ async function executeSave(
   }
   const at = Date.now()
   const category = normalizeCategory(args.category)
-  const entry = { desc, category, source: makeSource(sessionId, at) }
-  if (scope === 'global') {
-    const item = await globalStore.add(entry, at)
-    infoSave(logger, `记忆已保存（scope=global，itemId=${item.id}，sessionId=${sessionId}）`)
-    return { scope, cwd: '', projectRoot: '', item }
-  }
-  const cwd = typeof args.cwd === 'string' && args.cwd !== '' ? args.cwd : sessionCwdOf(exec)
-  if (cwd === '') {
-    warnSave(logger, `memory_save 项目范围缺少 cwd（sessionId=${sessionId}，操作=save）`)
-    throw new Error('memory_save: project scope requires a cwd (explicit or from the session)')
-  }
-  const store = await getProjectStore(cwd)
-  const projectRoot = await findProjectRoot(cwd)
-  const item = await store.add(entry, at)
-  infoSave(logger, `记忆已保存（scope=project，itemId=${item.id}，sessionId=${sessionId}，cwd=${cwd}）`)
-  return { scope, cwd, projectRoot, item }
+  const item = await globalStore.add({ desc, category, source: makeSource(sessionId, at) }, at)
+  infoSave(logger, `记忆已保存（itemId=${item.id}，sessionId=${sessionId}）`)
+  return { item }
 }
 
 /** 调用 agent 的会话 id（无则空串）。 */

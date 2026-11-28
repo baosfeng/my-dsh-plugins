@@ -7,6 +7,9 @@
  *
  * 规则去哪了：写入纪律收进 `agent_memory_save` 的工具描述（只在要写的时候
  * 花 token），注入段只留一句「怎么改」。
+ *
+ * 分组标题必须带文件名（inject-source 提供 files）：只说「全局」时 agent 分不清
+ * 条目住在 user.md 还是 feedback.md，改 / 删就会选错 target。
  */
 import { renderInjection } from './inject.js'
 import type { InjectGroup } from './inject.js'
@@ -19,7 +22,7 @@ export interface AssembleContextLike {
 
 /** 注入数据源（每次组装同步求值；写入后下一轮即生效）。 */
 export interface AgentMemoryInjectSource {
-  /** 按会话 cwd 取两组条目（全局 + 当前项目）。 */
+  /** 按会话 cwd 取两组条目（全局 + 当前项目，各带来源文件名）。 */
   groups: (cwd: string) => { global: InjectGroup; project: InjectGroup }
   /** 从组装上下文定位会话 cwd（空串 = 无项目上下文，只注入全局层）。 */
   cwdOf: (context: AssembleContextLike | undefined) => string

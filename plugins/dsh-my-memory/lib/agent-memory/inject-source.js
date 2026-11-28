@@ -7,6 +7,9 @@
  *
  * 只读两组：全局层（user.md / feedback.md）与**当前项目**（decisions.md /
  * pitfalls.md）。其他项目在这里就不进结果——跨项目污染在数据源处根除。
+ *
+ * 分组按**文件**切（每个文件单独一段，标题带文件名与收什么）：agent 拿到条目
+ * 后要知道它住在 user.md 还是 feedback.md，才不会在改 / 删时猜错 target。
  */
 import { readFileSync, statSync } from 'node:fs';
 import { indexFile } from './paths.js';
@@ -17,6 +20,25 @@ import { projectIdOf } from '../store.js';
 const GLOBAL_FILES = Object.freeze(['user.md', 'feedback.md']);
 /** 当前项目层的文件。 */
 const PROJECT_FILES = Object.freeze(['decisions.md', 'pitfalls.md']);
+/**
+ * 文件的角色（一句话）：进注入标题，也解释「为什么这条属于这个 target」。
+ *
+ * 与 tools.ts 的 TARGETS 同一份事实，改一处要一起看。
+ */
+const ROLE_OF = Object.freeze({
+    'user.md': '用户要求 / 习惯',
+    'feedback.md': '纠正过的做法 + 正确做法',
+    'decisions.md': '决策 + 理由',
+    'pitfalls.md': '坑 + 绕法',
+});
+/** 文件名 → 角色（缺省空串，不猜）。 */
+function roleOf(file) {
+    return ROLE_OF[file] ?? '';
+}
+/** 把一次读取结果切成按文件的分组（空文件交给渲染侧跳过）。 */
+function toFiles(files, read) {
+    return files.map((file, i) => ({ file, role: roleOf(file), lines: read.perFile[i] ?? [] }));
+}
 /** 指纹校验的最小间隔（毫秒）：系统提示词每轮求值都调 text()。 */
 const DEFAULT_REVALIDATE_MS = 1000;
 /**
@@ -47,9 +69,9 @@ export function projectPrefixOf(cwd) {
         return '';
     return 'projects/' + projectIdOf(findProjectRootSync(cwd)) + '/';
 }
-/** 同步读一组文件：条目行 + 指纹（名字 / mtime / 大小，缺失记 -）。 */
+/** 同步读一组文件：逐文件条目行 + 指纹（名字 / mtime / 大小，缺失记 -）。 */
 function readGroup(prefix, files) {
-    const lines = [];
+    const perFile = [];
     const stamps = [];
     for (const file of files) {
         const name = prefix + file;
@@ -57,13 +79,14 @@ function readGroup(prefix, files) {
             const absolute = absoluteFileOf(name);
             const st = statSync(absolute);
             stamps.push(name + ':' + String(st.mtimeMs) + ':' + String(st.size));
-            lines.push(...entryLinesOf(readFileSync(absolute, 'utf8')));
+            perFile.push(entryLinesOf(readFileSync(absolute, 'utf8')));
         }
         catch {
             stamps.push(name + ':-');
+            perFile.push([]);
         }
     }
-    return { stamp: stamps.join('|'), lines };
+    return { stamp: stamps.join('|'), perFile };
 }
 /**
  * 同步读 index.json 的项目名映射（首轮组装时内存态 index 可能还没 load 完，
@@ -99,18 +122,19 @@ export function createInjectView(deps) {
     const prefixOf = deps.prefixOf ?? projectPrefixOf;
     let checkedAt = Number.NEGATIVE_INFINITY;
     let fingerprint = '';
-    let globalGroup = { label: '全局', lines: [] };
-    let projectGroup = { label: '本项目', lines: [] };
+    let globalGroup = { label: '全局层', files: [] };
+    let projectGroup = { label: '本项目', files: [] };
     /** 重建两组；读或算失败时抛给调用方吞掉（保留上一次结果）。 */
     const rebuild = (cwd) => {
         const prefix = prefixOf(cwd);
         const globalRead = readGroup('', GLOBAL_FILES);
-        const projectRead = prefix === '' ? { stamp: '', lines: [] } : readGroup(prefix, PROJECT_FILES);
+        const projectRead = prefix === '' ? { stamp: '', perFile: PROJECT_FILES.map(() => []) } : readGroup(prefix, PROJECT_FILES);
         fingerprint = prefix + '#' + globalRead.stamp + '#' + projectRead.stamp;
-        globalGroup = { label: '全局', lines: globalRead.lines };
+        globalGroup = { label: '全局层', files: toFiles(GLOBAL_FILES, globalRead) };
         projectGroup = {
             label: prefix === '' ? '本项目' : projectLabelOf(prefix, { ...syncProjectNames(), ...deps.projectNames() }),
-            lines: projectRead.lines,
+            // 没有项目上下文时整层留空：不猜项目，注入里连空标题都不出现。
+            files: prefix === '' ? [] : toFiles(PROJECT_FILES, projectRead),
         };
     };
     return {

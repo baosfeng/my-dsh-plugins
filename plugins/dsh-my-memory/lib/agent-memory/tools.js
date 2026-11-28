@@ -90,7 +90,13 @@ function saveTool(deps) {
                 target: {
                     type: 'string',
                     enum: ['decisions', 'pitfalls', 'user', 'feedback'],
-                    description: '写到哪份：decisions（本项目决策）/ pitfalls（本项目踩坑）默认 decisions；user / feedback 是跨项目的全局层',
+                    description: [
+                        '写到哪份文件（与注入段标题里的文件名对应）：',
+                        'decisions → projects/<本项目>/decisions.md（决策 + 理由，默认）；',
+                        'pitfalls → projects/<本项目>/pitfalls.md（坑 + 绕法）；',
+                        'user → user.md（跨项目的用户偏好）；',
+                        'feedback → feedback.md（被纠正的做法 + 正确做法）。',
+                    ].join(''),
                 },
                 replace: { type: 'string', description: '可选：被纠正的原文（逐字复制），传了就替换那条而不是新增' },
             },

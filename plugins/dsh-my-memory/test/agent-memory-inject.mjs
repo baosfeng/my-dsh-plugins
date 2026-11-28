@@ -1,9 +1,10 @@
 /**
  * dsh-my-memory — 注入渲染与数据源的测试（issue #502 改版）。
  *
- * 两件事必须锁死：
+ * 三件事必须锁死：
  *  1. 只注入全局层 + 当前项目，**别的项目一条都不进**（跨项目污染回归）；
- *  2. 超预算时按「全局优先、项目层尾部截断」丢，并写明剩余条数（绝不静默丢）。
+ *  2. 超预算时按「全局在前、项目在后、各文件尾部截断」丢，并写明剩余条数（绝不静默丢）；
+ *  3. 每段标题带**真实文件名**——agent 据此才知道该往哪个 target 写 / 改哪一条。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -17,53 +18,76 @@ import { createInjectView, projectPrefixOf } from '../lib/agent-memory/inject-so
 /** 注入文本里的条目行（- 开头）。 */
 const rows = (text) => text.split('\n').filter((line) => line.startsWith('- '))
 
-test('两组都渲染：全局层在前、当前项目在后，标题带条数', () => {
+/** 一个文件分组。 */
+const file = (name, role, lines) => ({ file: name, role, lines })
+
+/** 全局层的标准分组。 */
+const globalOf = (userLines, feedbackLines = []) => ({
+  label: '全局层',
+  files: [file('user.md', '用户要求 / 习惯', userLines), file('feedback.md', '纠正过的做法 + 正确做法', feedbackLines)],
+})
+
+/** 项目层的标准分组。 */
+const projectOf = (decisionLines, pitfallLines = []) => ({
+  label: 'my-dsh-plugins（本项目）',
+  files: [file('decisions.md', '决策 + 理由', decisionLines), file('pitfalls.md', '坑 + 绕法', pitfallLines)],
+})
+
+test('按文件分组渲染：每段标题带层名、文件名、收什么、条数', () => {
   const text = renderInjection({
-    global: { label: '全局', lines: ['跨项目偏好一', '跨项目偏好二'] },
-    project: { label: 'my-dsh-plugins（本项目）', lines: ['本项目决策'] },
+    global: globalOf(['跨项目偏好一'], ['被纠正的一条']),
+    project: projectOf(['本项目决策']),
   })
   assert.match(text, /## 跨会话记忆/)
-  assert.match(text, /### 全局（2 条）/)
-  assert.match(text, /### my-dsh-plugins（本项目）（1 条）/)
-  assert.deepEqual(rows(text), ['- 跨项目偏好一', '- 跨项目偏好二', '- 本项目决策'], '全局优先、顺序稳定')
+  assert.match(text, /### 全局层 · user\.md · 用户要求 \/ 习惯（1 条）/)
+  assert.match(text, /### 全局层 · feedback\.md · 纠正过的做法 \+ 正确做法（1 条）/)
+  assert.match(text, /### my-dsh-plugins（本项目） · decisions\.md · 决策 \+ 理由（1 条）/)
+  assert.ok(!text.includes('pitfalls.md · 坑 + 绕法'), '空文件不出标题')
+  assert.deepEqual(rows(text), ['- 跨项目偏好一', '- 被纠正的一条', '- 本项目决策'], '全局在前、文件顺序稳定')
 })
 
-test('两组都空时返回空串（宿主丢弃空 section，零成本）', () => {
-  assert.equal(renderInjection({ global: { label: '全局', lines: [] }, project: { label: '本项目', lines: [] } }), '')
+test('开头就点名四个文件与 target 对应关系，agent 不必猜写到哪', () => {
+  const text = renderInjection({ global: globalOf(['一条']), project: projectOf([]) })
+  for (const name of ['user.md', 'feedback.md', 'decisions.md', 'pitfalls.md']) {
+    assert.ok(text.includes(name), '注入里必须出现文件名 ' + name)
+  }
+  assert.match(text, /agent_memory_save/, '保留唯一写入工具的指引')
+  assert.match(text, /target 就是去掉 `\.md` 的文件名/, '文件和 target 的对应关系写清楚')
 })
 
-test('只有全局层时只渲染全局（没有当前项目上下文）', () => {
-  const text = renderInjection({
-    global: { label: '全局', lines: ['只有这一条'] },
-    project: { label: '本项目', lines: [] },
-  })
+test('四个文件全空时返回空串（宿主丢弃空 section，零成本）', () => {
+  assert.equal(renderInjection({ global: globalOf([]), project: projectOf([]) }), '')
+})
+
+test('没有当前项目上下文时只渲染全局层', () => {
+  const text = renderInjection({ global: globalOf(['只有这一条']), project: { label: '本项目', files: [] } })
   assert.match(text, /- 只有这一条/)
   assert.ok(!text.includes('### 本项目'), '项目分组为空时不出标题')
 })
 
 test('正文逐条注入，不截断、不摘要（30 字上限已随旧目录一起移除）', () => {
   const long = '一条很长的记忆'.repeat(8)
-  const text = renderInjection({ global: { label: '全局', lines: [long] }, project: { label: '本项目', lines: [] } })
+  const text = renderInjection({ global: globalOf([long]), project: projectOf([]) })
   assert.ok(text.includes(long), '整条原文都在，没有 … 截断')
 })
 
-test('超预算时按全局优先丢弃项目层尾部，并写明剩余条数', () => {
+test('超预算时先保全局、再丢项目层尾部，并写明剩余条数', () => {
   const many = Array.from({ length: 40 }, (_, i) => '项目条目 ' + (i + 1))
   const text = renderInjection({
-    global: { label: '全局', lines: ['必须保留的全局条目'] },
-    project: { label: '本项目', lines: many },
-    maxBytes: 600,
+    global: globalOf(['必须保留的全局条目']),
+    project: projectOf(many),
+    maxBytes: 900,
   })
   assert.match(text, /- 必须保留的全局条目/, '全局层整体优先，不被项目层挤掉')
   assert.match(text, /另有 \d+ 条超出注入预算未展开/, '剩余条数明示，绝不静默丢')
   assert.ok(rows(text).length < many.length, '确实有条目被预算挡下')
 })
 
-test('预算上限是 20 KB（当前真实库约 11 KB，留一倍余量）', () => {
+test('预算上限是 20 KB（当前真实库约 13 KB，留一半余量）', () => {
   assert.equal(MAX_INJECT_BYTES, 20480)
 })
 
-test('数据源只读全局层与当前项目：别的项目的文件不参与', async () => {
+test('数据源按文件切分：只读全局层与当前项目，别的项目不参与', async () => {
   const home = await mkdtemp(join(tmpdir(), 'dsh-inject-view-'))
   process.env.DSH_HOME = home
   const base = join(home, 'agent-memory')
@@ -81,11 +105,27 @@ test('数据源只读全局层与当前项目：别的项目的文件不参与',
     prefixOf: (cwd) => (cwd === '' ? '' : 'projects/currentproj/'),
   })
   const groups = view.groups('/work/my-project')
-  assert.deepEqual(groups.global.lines, ['全局偏好', '全局纠正'])
-  assert.deepEqual(groups.project.lines, ['本项目的决策', '本项目的坑'])
+  assert.deepEqual(
+    groups.global.files.map((f) => f.file),
+    ['user.md', 'feedback.md'],
+  )
+  assert.deepEqual(
+    groups.global.files.map((f) => f.lines),
+    [['全局偏好'], ['全局纠正']],
+  )
+  assert.deepEqual(
+    groups.project.files.map((f) => f.file),
+    ['decisions.md', 'pitfalls.md'],
+  )
+  assert.deepEqual(
+    groups.project.files.map((f) => f.lines),
+    [['本项目的决策'], ['本项目的坑']],
+  )
   assert.equal(groups.project.label, 'my-project（本项目）')
+  assert.equal(groups.project.files[0].role, '决策 + 理由', '角色随文件走，标题才说得清')
 
   const text = renderInjection(groups)
+  assert.match(text, /### my-project（本项目） · decisions\.md · 决策 \+ 理由（1 条）/)
   assert.ok(!text.includes('别的项目的决策'), '其他项目的条目一条都不进上下文')
 
   await rm(home, { recursive: true, force: true })
@@ -99,8 +139,8 @@ test('没有会话 cwd 时只注入全局层', async () => {
   await writeFile(join(base, 'user.md'), '- 全局偏好\n', 'utf8')
   const view = createInjectView({ projectNames: () => ({}), revalidateMs: 0 })
   const groups = view.groups('')
-  assert.deepEqual(groups.global.lines, ['全局偏好'])
-  assert.deepEqual(groups.project.lines, [], '没有 cwd 时不猜项目')
+  assert.deepEqual(groups.global.files[0].lines, ['全局偏好'])
+  assert.deepEqual(groups.project.files, [], '没有 cwd 时不猜项目')
   await rm(home, { recursive: true, force: true })
 })
 

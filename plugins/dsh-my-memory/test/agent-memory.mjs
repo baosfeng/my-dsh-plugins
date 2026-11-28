@@ -180,12 +180,21 @@ test('concurrent writes are serialized (no interleaved corruption)', async () =>
   assert.match(read.content, /^- 第[一二三]条$/)
 })
 
-test('注入正文 = 全局层 + 当前项目逐条原文（其他项目不进上下文）', async () => {
+test('注入正文 = 全局层 + 当前项目逐条原文，按文件分组（其他项目不进上下文）', async () => {
   const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
   const section = createAgentMemorySection({
     groups: () => ({
-      global: { label: '全局', lines: ['交付改动要给改前改后数字', '回复保持简洁'] },
-      project: { label: 'my-dsh-plugins（本项目）', lines: ['门禁并发会假红'] },
+      global: {
+        label: '全局层',
+        files: [
+          { file: 'user.md', role: '用户要求 / 习惯', lines: ['交付改动要给改前改后数字', '回复保持简洁'] },
+          { file: 'feedback.md', role: '纠正过的做法 + 正确做法', lines: [] },
+        ],
+      },
+      project: {
+        label: 'my-dsh-plugins（本项目）',
+        files: [{ file: 'decisions.md', role: '决策 + 理由', lines: ['门禁并发会假红'] }],
+      },
     }),
     cwdOf: () => '/work/my-dsh-plugins',
   })
@@ -193,10 +202,10 @@ test('注入正文 = 全局层 + 当前项目逐条原文（其他项目不进�
   assert.ok(section.order > 10200)
   const text = section.text()
   assert.match(text, /## 跨会话记忆/)
-  assert.match(text, /### 全局（2 条）/)
+  assert.match(text, /### 全局层 · user\.md · 用户要求 \/ 习惯（2 条）/)
   assert.match(text, /- 交付改动要给改前改后数字/)
   assert.match(text, /- 回复保持简洁/)
-  assert.match(text, /### my-dsh-plugins（本项目）（1 条）/)
+  assert.match(text, /### my-dsh-plugins（本项目） · decisions\.md · 决策 \+ 理由（1 条）/)
   assert.match(text, /- 门禁并发会假红/)
 })
 
@@ -204,8 +213,11 @@ test('别的项目的条目不出现在注入里', async () => {
   const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
   const section = createAgentMemorySection({
     groups: () => ({
-      global: { label: '全局', lines: [] },
-      project: { label: '本项目', lines: ['只属于本项目的一条'] },
+      global: { label: '全局层', files: [] },
+      project: {
+        label: '本项目',
+        files: [{ file: 'decisions.md', role: '决策 + 理由', lines: ['只属于本项目的一条'] }],
+      },
     }),
     cwdOf: () => '/work/my-dsh-plugins',
   })
@@ -218,8 +230,11 @@ test('section disables host interpolation: {{...}} in a memory stays literal (re
   const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
   const section = createAgentMemorySection({
     groups: () => ({
-      global: { label: '全局', lines: ['变量写法 {{title}}'] },
-      project: { label: '本项目', lines: [] },
+      global: {
+        label: '全局层',
+        files: [{ file: 'user.md', role: '用户要求 / 习惯', lines: ['变量写法 {{title}}'] }],
+      },
+      project: { label: '本项目', files: [] },
     }),
     cwdOf: () => '',
   })
@@ -230,7 +245,7 @@ test('section disables host interpolation: {{...}} in a memory stays literal (re
 test('没有任何记忆时注入空串（宿主丢弃空 section，零成本）', async () => {
   const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
   const section = createAgentMemorySection({
-    groups: () => ({ global: { label: '全局', lines: [] }, project: { label: '本项目', lines: [] } }),
+    groups: () => ({ global: { label: '全局层', files: [] }, project: { label: '本项目', files: [] } }),
     cwdOf: () => '',
   })
   assert.equal(section.text(), '')
@@ -242,7 +257,13 @@ test('读取抛错时保留上一次的正文（绝不让组装挂掉）', async
   const section = createAgentMemorySection({
     groups: () => {
       if (fail) throw new Error('boom')
-      return { global: { label: '全局', lines: ['稳定的一条'] }, project: { label: '本项目', lines: [] } }
+      return {
+        global: {
+          label: '全局层',
+          files: [{ file: 'user.md', role: '用户要求 / 习惯', lines: ['稳定的一条'] }],
+        },
+        project: { label: '本项目', files: [] },
+      }
     },
     cwdOf: () => '',
   })

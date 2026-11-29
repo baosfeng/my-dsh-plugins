@@ -62,7 +62,7 @@ dsh plugin --profile web add link:<仓库路径>/plugins/dsh-my-skill-manager
 
 - 禁用按名字生效：同名的任何来源 skill 都会被占位覆盖；
 - 项目配置以 cwd 向上找最近 `.git` 定位项目根，无 `.git` 时退回 cwd 自身；
-- 详情只读扫描白名单根内的 `SKILL.md`，路径 realpath 校验、超 256KB 截断；
+- 详情只读扫描根内名为 `name` 的条目：该条目可以是指向根外的符号链接（宿主自己也跟随软链发现 skill），解析后必须是 `SKILL.md`／`<name>.md`，超 256KB 截断；
 - 只扫描插件可确定的默认 skill 根目录，宿主自定义目录不纳入（宁可漏报也不误报）。
 
 ## 相关文档

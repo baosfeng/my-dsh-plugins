@@ -1,8 +1,9 @@
 /**
  * dsh-my-skill-manager — SKILL.md 只读详情单测。
  *
- * 覆盖：目录形式与单 .md 形式、项目根解析、非法 name、路径穿越、符号链接
- * 逃逸白名单根（forbidden）、找不到（not-found）、>256KB 截断。
+ * 覆盖：目录形式与单 .md 形式、项目根解析、非法 name、路径穿越、根内条目软链到
+ * 根外（宿主同款布局，应可读）、SKILL.md 指向非正文文件（forbidden）、找不到
+ * （not-found）、>256KB 截断。
  */
 import { test, afterAll } from 'vitest'
 import assert from 'node:assert/strict'
@@ -63,12 +64,34 @@ test('rejects invalid names and path traversal', async () => {
   await expectCode(readSkillDetail({ name: 'a/b' }), 'invalid-name')
 })
 
-test('refuses symlinks that escape the whitelisted root', async () => {
-  const outside = join(home, 'outside')
+test('reads a skill whose entry is symlinked outside the root', async () => {
+  // 宿主 filesystem provider 跟随软链发现 skill，~/.agents/skills/<name> -> ~/Documents/skills/<name>
+  // 是实际使用的布局：详情预览不能比宿主更严格。
+  const outside = join(home, 'skills-repo', 'linked')
   mkdirSync(outside, { recursive: true })
-  writeFileSync(join(outside, 'SKILL.md'), '# leaked\n', 'utf8')
-  symlinkSync(outside, join(userRoot, 'escape'))
-  await expectCode(readSkillDetail({ name: 'escape' }), 'forbidden')
+  writeFileSync(join(outside, 'SKILL.md'), '# linked\n', 'utf8')
+  symlinkSync(outside, join(userRoot, 'linked'))
+  const detail = await readSkillDetail({ name: 'linked' })
+  assert.equal(detail.content, '# linked\n')
+  assert.equal(detail.path, join(outside, 'SKILL.md'))
+  assert.equal(detail.truncated, false)
+})
+
+test('reads a flat <name>.md symlinked outside the root', async () => {
+  const outsideFile = join(home, 'skills-repo', 'flat-linked.md')
+  mkdirSync(join(home, 'skills-repo'), { recursive: true })
+  writeFileSync(outsideFile, '# flat linked\n', 'utf8')
+  symlinkSync(outsideFile, join(userRoot, 'flat-linked.md'))
+  assert.equal((await readSkillDetail({ name: 'flat-linked' })).content, '# flat linked\n')
+})
+
+test('refuses a SKILL.md that resolves to a non-skill file', async () => {
+  const trap = join(userRoot, 'trap')
+  mkdirSync(trap, { recursive: true })
+  const secret = join(home, 'notes.txt')
+  writeFileSync(secret, '# leaked\n', 'utf8')
+  symlinkSync(secret, join(trap, 'SKILL.md'))
+  await expectCode(readSkillDetail({ name: 'trap' }), 'forbidden')
 })
 
 test('truncates content above 256KB and flags it', async () => {

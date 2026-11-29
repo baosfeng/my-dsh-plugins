@@ -1,10 +1,15 @@
 /**
  * dsh-my-skill-manager — SKILL.md 只读预览。
  *
- * 白名单：只允许读取 user/project skill 根目录下的 SKILL.md（与扫描根一致）。
+ * 白名单：只读取 user/project skill 根目录（与扫描根一致）里名为 `name` 的条目。
+ * 条目**可以是指向根目录外的符号链接**：宿主的 filesystem provider 本身就跟随软链
+ * 发现 skill（`~/.agents/skills/<name> -> ~/Documents/skills/<name>` 是常见布局），
+ * 这里若再要求目标落在根内，就会把宿主认可、用户显式建立的 skill 判成不可读。
  * 防护：
  *  - name 必须符合 kebab-case（天然排除 `/`、`..` 等）；
- *  - 候选路径先 realpath，再校验落在根目录内（挡住符号链接逃逸）；
+ *  - 候选路径先 realpath，校验**解析结果仍是该条目的正文文件**（目录形态
+ *    `SKILL.md` / 单文件形态 `<name>.md`）——挡住「SKILL.md 被指向任意其它文件」，
+ *    但不限制目标目录位置；
  *  - 读取上限 256KB，超出截断并置 truncated:true（不整文件读入，避免大文件
  *    把进程内存拉高）；
  *  - 类型判定 / 大小 / 内容全部取自**同一个 fd**（open → handle.stat() → handle.read），
@@ -13,7 +18,7 @@
 import { constants } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { basename, join } from 'node:path'
 import { skillRootsOf } from './catalog.js'
 import { SKILL_FILE_NAME, SKILL_NAME_RE } from './diagnostics.js'
 
@@ -84,9 +89,26 @@ async function readCapped(file: string): Promise<{ content: string; truncated: b
   }
 }
 
-/** 候选文件是否位于根目录内（realpath 后比较，挡符号链接逃逸）。 */
-function isInsideRoot(rootReal: string, fileReal: string): boolean {
-  return fileReal === rootReal || fileReal.startsWith(rootReal.endsWith(sep) ? rootReal : `${rootReal}${sep}`)
+/** 一个根内的候选条目：绝对路径 + 它解析后应当保持的文件名（正文文件判据）。 */
+interface Candidate {
+  path: string
+  expectedName: string
+}
+
+/** 候选条目（目录形态 <name>/SKILL.md 与单文件形态 <name>.md）。 */
+function candidatesOf(root: string, name: string): Candidate[] {
+  return [
+    { path: join(root, name, SKILL_FILE_NAME), expectedName: SKILL_FILE_NAME },
+    { path: join(root, `${name}.md`), expectedName: `${name}.md` },
+  ]
+}
+
+/**
+ * 解析后的路径是否仍是该条目的正文文件：只校验文件名，不限制所在目录 ——
+ * 软链可以指向根外（用户自有 skill 仓库），但 `SKILL.md` 本身被指向别的文件会被拒。
+ */
+function isExpectedSkillFile(fileReal: string, expectedName: string): boolean {
+  return basename(fileReal) === expectedName
 }
 
 /** 读取一个 skill 的 SKILL.md（name 必须命中白名单根；找不到抛 not-found）。 */
@@ -96,23 +118,17 @@ export async function readSkillDetail(input: { name: string; cwd?: string | unde
     throw new DetailError('invalid-name', `invalid skill name: "${input.name}"`)
   }
   const roots = await skillRootsOf(input.cwd)
-  let sawOutside = false
+  let sawWrongTarget = false
   for (const root of roots) {
-    let rootReal: string
-    try {
-      rootReal = await realpath(root.path)
-    } catch {
-      continue // 根目录不存在：跳过
-    }
-    for (const candidate of [join(root.path, name, SKILL_FILE_NAME), join(root.path, `${name}.md`)]) {
+    for (const candidate of candidatesOf(root.path, name)) {
       let fileReal: string
       try {
-        fileReal = await realpath(candidate)
+        fileReal = await realpath(candidate.path)
       } catch {
-        continue
+        continue // 条目不存在（或根目录不存在）：跳过
       }
-      if (!isInsideRoot(rootReal, fileReal)) {
-        sawOutside = true
+      if (!isExpectedSkillFile(fileReal, candidate.expectedName)) {
+        sawWrongTarget = true
         continue
       }
       // realpath 的结果直接作为打开目标（不回退 candidate）：类型 / 大小 / 内容
@@ -122,6 +138,8 @@ export async function readSkillDetail(input: { name: string; cwd?: string | unde
       return { name, path: fileReal, content: detail.content, truncated: detail.truncated }
     }
   }
-  if (sawOutside) throw new DetailError('forbidden', `skill "${name}" resolves outside the allowed roots`)
+  if (sawWrongTarget) {
+    throw new DetailError('forbidden', `skill "${name}" resolves to something other than its ${SKILL_FILE_NAME}`)
+  }
   throw new DetailError('not-found', `skill "${name}" not found in allowed roots`)
 }

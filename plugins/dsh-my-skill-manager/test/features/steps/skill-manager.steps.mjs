@@ -323,9 +323,19 @@ Given('全局 skill 目录存在超大 {string} 的 SKILL.md（{int} KB）', fun
   this.writeSkillFile(this.userRoot, name, 'x'.repeat(kilobytes * 1024))
 })
 
-Given('全局 skill 目录的 {string} 指向白名单外', function (name) {
-  writeFileSync(join(this.outsideDir, 'SKILL.md'), '# leaked\n', 'utf8')
-  symlinkSync(this.outsideDir, join(this.userRoot, name))
+Given('全局 skill 目录的 {string} 软链到根外的同名 skill 目录', function (name) {
+  const target = join(this.outsideDir, name)
+  mkdirSync(target, { recursive: true })
+  this.writtenDetail = '# linked\n'
+  writeFileSync(join(target, 'SKILL.md'), this.writtenDetail, 'utf8')
+  symlinkSync(target, join(this.userRoot, name))
+})
+
+Given('全局 skill 目录的 {string} 的 SKILL.md 指向非 skill 文件', function (name) {
+  mkdirSync(join(this.userRoot, name), { recursive: true })
+  const outsideFile = join(this.outsideDir, 'notes.txt')
+  writeFileSync(outsideFile, '# leaked\n', 'utf8')
+  symlinkSync(outsideFile, join(this.userRoot, name, 'SKILL.md'))
 })
 
 When('我查询 {string} 的详情', async function (name) {

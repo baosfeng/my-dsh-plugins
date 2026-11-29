@@ -302,11 +302,25 @@ test('unexpected catalog failures answer 500 internal', async () => {
   assert.equal(json(response).error.code, 'internal')
 })
 
-test('GET /detail maps an escaping symlink to 400 forbidden', async () => {
-  const outside = join(home, 'outside-http')
+test('GET /detail reads a skill symlinked outside the root', async () => {
+  const outside = join(home, 'outside-http', 'linked-http')
   mkdirSync(outside, { recursive: true })
-  writeFileSync(join(outside, 'SKILL.md'), '# leaked\n', 'utf8')
-  symlinkSync(outside, join(userRoot, 'escape-http'))
+  writeFileSync(join(outside, 'SKILL.md'), '# linked\n', 'utf8')
+  symlinkSync(outside, join(userRoot, 'linked-http'))
+  const { handler } = await makeHandler()
+  const response = makeResponse()
+  await handler(makeRequest('GET', `${API_PREFIX}/detail?name=linked-http`), response)
+  assert.equal(response.status, 200)
+  assert.equal(json(response).value.content, '# linked\n')
+})
+
+test('GET /detail maps a SKILL.md pointing at a non-skill file to 400 forbidden', async () => {
+  const trap = join(userRoot, 'escape-http')
+  mkdirSync(trap, { recursive: true })
+  const secret = join(home, 'outside-http', 'notes.txt')
+  mkdirSync(join(home, 'outside-http'), { recursive: true })
+  writeFileSync(secret, '# leaked\n', 'utf8')
+  symlinkSync(secret, join(trap, 'SKILL.md'))
   const { handler } = await makeHandler()
   const response = makeResponse()
   await handler(makeRequest('GET', `${API_PREFIX}/detail?name=escape-http`), response)

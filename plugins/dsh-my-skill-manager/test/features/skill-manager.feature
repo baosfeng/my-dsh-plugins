@@ -33,7 +33,7 @@
     并且 保存操作让 skill 目录缓存失效两次
     并且 禁用占位 provider 列出 "web-search" 且 get 返回 undefined
 
-  场景: 详情读取 SKILL.md，非法名称与白名单外路径被拦截
+  场景: 详情读取 SKILL.md，根外软链可读，非法名称与异常软链被拦截
     假如 全局 skill 目录存在 "detail-skill" 的 SKILL.md：
       """
       # detail
@@ -45,7 +45,10 @@
     那么 详情返回 404 且错误码为 "not-found"
     当我查询 "../escape" 的详情
     那么 详情返回 400 且错误码为 "invalid-name"
-    假如 全局 skill 目录的 "escape-feature" 指向白名单外
+    假如 全局 skill 目录的 "linked-feature" 软链到根外的同名 skill 目录
+    当我查询 "linked-feature" 的详情
+    那么 详情返回 200 且内容与写入内容一致
+    假如 全局 skill 目录的 "escape-feature" 的 SKILL.md 指向非 skill 文件
     当我查询 "escape-feature" 的详情
     那么 详情返回 400 且错误码为 "forbidden"
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [未发布]
+## [0.5.0] - 2026-11-29
 
 ### 修复
 
@@ -14,6 +14,13 @@
   - 存储：删除 `projectMemoryDir` / `resolveProjectMemory` / `projectMemoryFileOf` / `migrateProjectMemory`（含 `<项目根>/.dsh/memory.json` 迁移）。`projectIdOf` 保留，唯一消费者是 Agent 记忆的项目子目录。
   - 为什么删：项目记忆既不进系统提示词（只能靠 `memory_query` 手动查），又与 Agent 记忆的项目分层（`projects/<id>/decisions.md`、`pitfalls.md`，每轮全量注入）功能重叠——两套并存只会让 agent 和用户都在「项目记忆」上选错。
   - 存量数据：本机 `$DSH_HOME/memory/projects/` 下 5 个项目文件、11 条已人工整理进对应的 Agent 记忆项目文件；旧文件不再被读取。
+
+### 变更
+
+- feat(dsh-my-memory)!: agent 记忆只注入全局层+本项目正文，工具收敛到一个
+- feat(dsh-my-memory)!: 全局记忆改为每轮全量注入，删除「恒定」整套
+- fix(dsh-my-memory): 内置中文思考种子去掉最高优先级口气
+- fix(dsh-my-memory): 注入排在宿主固定段之后，提示词正文去掉插件自造文案
 
 ## [0.4.0] - 2026-11-23
 

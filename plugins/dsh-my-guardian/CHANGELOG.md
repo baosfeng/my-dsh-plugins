@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.11] - 2026-11-15
+
+### 变更
+
+- chore(dsh-my-guardian): 参考源与已装宿主按 **0.2.2-rc.5** 重新取证事件契约 fixture（reference 125 / installed 53 个事件；0.2.1-rc.2 → 0.2.2-rc.5 只新增 19 个声明事件、无删除，`LISTENED_HOST_EVENTS` 与 hmr 降级 marker 仍在 `packages/boot/hmr/src/watch-config.ts` 逐字可取）
+
 ## [0.4.10] - 2026-11-08
 
 ### 变更

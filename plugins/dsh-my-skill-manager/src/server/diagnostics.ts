@@ -154,20 +154,31 @@ async function scanEntry(
     } catch {
       return undefined // 不可读：无更多信息可给，官方同样跳过
     }
-    return toEntry(basenameOf(fullPath).slice(0, -3), fullPath, raw, source)
+    return toEntry(basenameOf(fullPath).slice(0, -3), fullPath, raw, source, true)
   }
   return undefined // 非 skill 条目
 }
 
-/** 把内容判定结论转成扫描结果条目。 */
+/**
+ * 把内容判定结论转成扫描结果条目。
+ *
+ * `fileForm` = 根目录下的单文件 `<name>.md` 条目。这类条目里混着说明性文档
+ * （`README.md` / `AGENTS.md`），缺 frontmatter 是常态而不是异常；宿主解析失败
+ * 也只是静默跳过。因此文件形态的「缺 frontmatter」不进诊断台，避免把说明文件
+ * 报成坏 skill；目录形态仍照常报（目录 + SKILL.md 是明确的 skill 意图）。
+ */
 function toEntry(
   entryName: string,
   fullPath: string,
   raw: string,
   source: string,
-): { skill: ScannedSkill } | { issue: ScanIssue } {
+  fileForm = false,
+): { skill: ScannedSkill } | { issue: ScanIssue } | undefined {
   const result = classifySkillEntry({ entryName, raw })
-  if (result.kind === 'issue') return { issue: { name: entryName, path: fullPath, reason: result.reason } }
+  if (result.kind === 'issue') {
+    if (fileForm && result.reason === 'missing-frontmatter') return undefined
+    return { issue: { name: entryName, path: fullPath, reason: result.reason } }
+  }
   return { skill: { name: result.name, description: result.description, source, path: fullPath } }
 }
 

@@ -3,7 +3,7 @@
  *
  * 覆盖：frontmatter 解析（缺失 / 无收尾 / 引号）、正常条目收录、
  * 坏符号链接 / 缺 SKILL.md / 缺 frontmatter / 名称非法 / 解析失败五种诊断、
- * .md 单文件形式、.system 跳过、不存在的根目录静默跳过。
+ * .md 单文件形式、根目录说明性 .md 不进诊断、.system 跳过、不存在的根目录静默跳过。
  */
 import { test, afterAll } from 'vitest'
 import assert from 'node:assert/strict'
@@ -84,6 +84,8 @@ test('scanSkillRoots collects skills and classifies every anomaly', async () => 
   mkdirSync(join(root, 'no-skill-md'), { recursive: true })
   mkdirSync(join(root, '.system'), { recursive: true })
   writeFileSync(join(root, 'flat-skill.md'), '---\nname: flat-skill\ndescription: flat\n---\n', 'utf8')
+  // 根目录里的说明性文档：缺 frontmatter 属常态，不能进诊断台（宿主同样静默跳过）
+  writeFileSync(join(root, 'README.md'), '# skills\n\n说明\n', 'utf8')
   symlinkSync(join(home, 'does-not-exist'), join(root, 'broken-link'))
 
   const result = await scanSkillRoots([

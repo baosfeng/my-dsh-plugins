@@ -4,6 +4,7 @@
 
 ### 修复
 
+- fix(skill-manager): 扫描诊断不再把 skills 根目录下的说明性 `.md`（`README.md` / `AGENTS.md` 等）报成 `missing-frontmatter` 异常。这类文件缺 frontmatter 是常态，宿主解析失败也只是静默跳过；文件形态的「缺 frontmatter」改为静默跳过，目录形态（`<name>/SKILL.md`）仍照常报异常。本仓 `skills/README.md` 就是这类噪音。
 - fix(skill-manager): 详情预览不再拒绝**根内条目指向根外的软链**。宿主的 filesystem provider 本身跟随软链发现 skill，`~/.agents/skills/<name> -> ~/Documents/skills/<name>` 是实际使用的全局布局；旧实现要求 realpath 落在根目录内，导致这类 skill 在面板里点开就报 `resolves outside the allowed roots`（本次实测 18 个用户 skill 里 15 个受影响）。新判据只要求解析结果仍是该条目的正文文件（`SKILL.md`／`<name>.md`），`SKILL.md` 被指向其它文件时仍按 forbidden 拒绝。
 
 ## [0.2.1] - 2026-11-01

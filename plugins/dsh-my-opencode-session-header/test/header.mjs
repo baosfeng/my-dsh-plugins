@@ -7,7 +7,7 @@
  */
 import { test, beforeEach, afterEach } from 'vitest'
 import assert from 'node:assert/strict'
-import { bootPlugin, dispatchStream, mockFetch, headersToObject, lazyFetchStream, drain } from './lib/helpers.mjs'
+import { bootPlugin, dispatchStream, mockFetch, lazyFetchStream, drain } from './lib/helpers.mjs'
 
 const realFetch = globalThis.fetch
 const OPENCODE_URL = 'https://opencode.ai/zen/go/v1/chat/completions'
@@ -416,11 +416,4 @@ test('内层迭代器没有 return()：early break 不抛错', async () => {
     assert.equal(chunk, 'x')
     break
   }
-})
-
-test('headersToObject helper 与三形态归一（测试夹具自检）', () => {
-  assert.deepEqual(headersToObject(new Headers({ A: '1' })), { a: '1' })
-  assert.deepEqual(headersToObject([['B', '2']]), { b: '2' })
-  assert.deepEqual(headersToObject({ C: '3' }), { c: '3' })
-  assert.deepEqual(headersToObject(undefined), {})
 })

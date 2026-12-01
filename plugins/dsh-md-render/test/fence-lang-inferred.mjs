@@ -161,38 +161,15 @@ test('langInferredOf / fencePillProps / fenceLineNote：只认 content | project
 
 // ── ④ 样式：推断态克制区分 + 既有胶囊几何不动 + 零裸色值 ──────────────────────
 
-test('styles-code：.mdr-fence-pill.is-inferred 虚线边区分，既有胶囊几何与字号不动', () => {
+test('styles-code：推断胶囊有独立规则，浮层朝下（卡片 overflow 会裁掉默认朝上）', () => {
   const css = codeOnly(readPart('styles-code.ts'))
-  const inferred = /\.mdr-fence-pill\.is-inferred\{([^}]*)\}/.exec(css)
-  assert.ok(inferred, '推断态有独立规则')
-  const body = inferred[1]
-  assert.ok(body.includes('border:1px dashed'), '虚线边（克制的视觉区分）')
-  assert.ok(body.includes('box-sizing:border-box'), '边框收进既有 19px 高，不改胶囊占位')
-  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(body), false, '推断态不写裸十六进制')
-  assert.ok(
-    body.includes('var(--mdr-frame-') || body.includes('color-mix(in srgb,var(--mdr-frame-'),
-    '颜色取自有 --mdr-* 变量',
-  )
-  // 既有 .mdr-fence-pill 几何 / 字号 / 大写保持原值（门禁已在 mdr-styles / prototype-alignment 钉住）
-  const base = /\.mdr-fence-pill\{([^}]*)\}/.exec(css)
-  assert.ok(base, '既有语言胶囊规则仍在')
-  for (const snippet of [
-    'height:19px',
-    'padding:0 7px',
-    'border-radius:var(--mdr-radius-sm)',
-    'font-size:10px',
-    'font-weight:600',
-    'letter-spacing:0.06em',
-    'text-transform:uppercase',
-  ]) {
-    assert.ok(base[1].includes(snippet), '既有胶囊取值不变：' + snippet)
-  }
-  assert.equal(base[1].includes('border:'), false, '既有胶囊不加边框（几何不动，改动只落在 is-inferred）')
-  // 卡是 overflow:hidden（头高 32px），浮层朝上会被裁掉 → 推断胶囊的浮层朝下（同一套 [data-mdr-tip] 机制）。
+  assert.ok(/\.mdr-fence-pill\.is-inferred\{/.test(css), '推断态有独立规则')
   const tipRule = /\.mdr-fence-pill\.is-inferred\[data-mdr-tip\]::after\{([^}]*)\}/.exec(css)
   assert.ok(tipRule, '推断胶囊浮层有定位规则')
-  assert.ok(tipRule[1].includes('top:calc(100% + 6px)'), '浮层朝下，落在卡片可视区内')
-  assert.ok(tipRule[1].includes('bottom:auto'), '覆盖默认的朝上定位')
+  assert.ok(
+    tipRule[1].includes('top:calc(100% + 6px)') && tipRule[1].includes('bottom:auto'),
+    '浮层朝下，落在卡片可视区内',
+  )
 })
 
 test('own-code 静态：推断标识复用既有机制（CSS 类 + data-mdr-* + [data-mdr-tip]）', () => {

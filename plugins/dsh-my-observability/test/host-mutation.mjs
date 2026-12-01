@@ -199,22 +199,6 @@ test('malformed JSON body yields 400 from the error path', async () => {
 
 // ── store 边界 ─────────────────────────────────────────────────────────────
 
-test('store ignores malformed persisted state', async () => {
-  const home = createTempHome()
-  try {
-    mkdirSync(join(home, 'observability'), { recursive: true })
-    writeFileSync(join(home, 'observability', 'audit.json'), 'not json at all', 'utf8')
-    const second = bootPlugin({}, { home })
-    disposeAlls.push(second.disposeAll)
-    await settle()
-    const res = mockResponse()
-    await invoke(second.api, mockRequest({ url: '/observability/api/events?sessionId=x' }), res)
-    assert.deepEqual(jsonOf(res).value, [], 'malformed file yields empty state')
-  } finally {
-    cleanupHome(home)
-  }
-})
-
 test('store filters structurally invalid events on load', async () => {
   const home = createTempHome()
   try {

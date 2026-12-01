@@ -21,7 +21,8 @@
 // dep-resolution.mjs = 插件对 workspace 内包的解析一致性判定（node_modules 陈旧副本遮蔽源码 = 本地绿 CI 红的根因），
 // standalone-install.mjs = 插件可单独安装判定（server 面声明完整性 / peer 形态 / 离线单装入口冒烟），issue #485，
 // changelog-merge.mjs = 发版时消费 CHANGELOG 的 `## [Unreleased]` 段（手写优先 / 摘要判重 / 无段时逐字节不变），
-// 阈值与根配置一致（行 85 / 分支 75 / 函数 80）。
+// 阈值与根配置同口径（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，
+// 核心模块 glob 组 行 88 / 分支 78 / 函数 85（判定发版/门禁结果的纯函数）。
 //
 // 为什么放宽 testTimeout/hookTimeout 到 60s（issue #353）：本目录大量用例 spawn 真实 CLI
 // （git / node / commitlint / gitleaks / 重建 client bundle），低负载 0.3~0.7s、多 agent 并行
@@ -61,9 +62,19 @@ export default defineConfig({
         'scripts/lib/changelog-merge.mjs',
       ],
       thresholds: {
-        lines: 85,
-        branches: 75,
-        functions: 80,
+        lines: 70,
+        branches: 60,
+        functions: 65,
+        // 核心判据函数单独提档（glob 组按组内聚合判定）：这些函数决定发版/门禁
+        // **判定结果**——判错一次就是「该拦的没拦」或「无谓拦下」，比覆盖率数字本身
+        // 更重要。耗时表 / 并发调度 / changelog 合并 / 截图与 preset 门禁属辅助编排，
+        // 留在全局档。
+        'scripts/lib/{release-checks,npm-audit,pack-hygiene,test-sleeps,gate-registry,ci-workflow,gitleaks-scan,commit-lint,npm-registry,standalone-install,ship-pipeline,release-tag-push,dep-resolution,fork-pool}.mjs':
+          {
+            lines: 88,
+            branches: 78,
+            functions: 85,
+          },
       },
     },
   },

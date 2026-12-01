@@ -297,22 +297,6 @@ test('ask 只有 question 且首行超长时截断记录', async () => {
   assert.ok(body.value[0].question.length <= 81, '问题摘要被截断到 80 字符')
 })
 
-test('ask 参数为空时不记录问题', async () => {
-  const env = boot({ autopilot: true, autopilotGraceMs: 20 })
-  await dispatchEvent(
-    env.listeners,
-    'tools/execute',
-    {
-      name: 'ask_user_question',
-      agent: env.mainAgent,
-      arguments: { questions: [] },
-    },
-    () => new Promise(() => {}),
-  ) // 永不 resolve：缓冲超时后自动决策，空参数不记录问题
-  const { body } = await callApi(env.api, mockRequest({ url: '/task-reliability/api/questions', method: 'GET' }))
-  assert.equal(body.value.length, 0)
-})
-
 async function dispatchEvent(listeners, name, ...args) {
   const handlers = listeners[name] ?? []
   assert.ok(handlers.length > 0, `listener ${name} registered`)

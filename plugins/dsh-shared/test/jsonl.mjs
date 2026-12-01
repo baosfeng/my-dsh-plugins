@@ -1,12 +1,11 @@
 /**
- * dsh-shared jsonlAppender + atomicWriteJson 护栏测试。
+ * dsh-shared jsonlAppender 护栏测试。
  *
  * 资源护栏（quality-gates #11 / resource-budget-review）：
  *  - 高频 append 落盘字节 ≈ 事件本体字节（无全量重写写放大）；
  *  - 防抖窗口内批量合并（写入次数与事件数解耦）；
  *  - compact 阈值回调 + 快照重置；
- *  - atomicWriteJson 显式护栏参数（minIntervalMs 节流 / maxBytes 拒绝巨型对象）；
- *    默认护栏（1s/1MB）与 force/计数见 test/persist.mjs（issue #198）。
+ *  - atomicWriteJson 的护栏（节流 / maxBytes / force / 计数）统一见 test/persist.mjs。
  *
  * io 失败注入的环境无关性（覆盖边界，务必按此维护）：
  *  - **不要**用 `chmod 目录 0555` 作为唯一的失败注入手段：权限位在特权环境
@@ -28,7 +27,6 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { dirSync } from 'tmp'
 import { jsonlAppender, parseJsonlLines } from '../lib/jsonl.js'
-import { atomicWriteJson } from '../lib/persist.js'
 
 const dirs = []
 function tempDir() {
@@ -118,25 +116,8 @@ test('jsonlAppender: parseJsonlLines 跳过坏行', () => {
   assert.equal(JSON.parse(parsed[1]).a, 2)
 })
 
-test('atomicWriteJson 护栏: minIntervalMs 节流 + maxBytes 拒绝', async () => {
-  const dir = tempDir()
-  const file = join(dir, 'state.json')
-  const warns = []
-  const logger = { warn: (m) => warns.push(m) }
-  // 基线：无选项行为不变
-  assert.equal(await atomicWriteJson(file, { ok: 1 }, logger, '[t]'), true, '缺省写成功')
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).ok, 1)
-  // minIntervalMs：窗口内第二次跳过
-  const ok2 = await atomicWriteJson(file, { ok: 2 }, logger, '[t]', { minIntervalMs: 60000 })
-  assert.equal(ok2, false, '窗口内写被节流拒绝')
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).ok, 1, '文件未被覆盖')
-  assert.ok(warns.length >= 1, '节流写入有 warn 记录')
-  // maxBytes：巨型对象拒绝
-  const big = { blob: 'x'.repeat(100000) }
-  const ok3 = await atomicWriteJson(file, big, logger, '[t]', { maxBytes: 1000 })
-  assert.equal(ok3, false, '超 maxBytes 拒绝')
-  assert.ok(warns.length >= 2, '拒绝有 warn 记录')
-})
+// 注：atomicWriteJson 的节流 / maxBytes / force / 计数护栏由 test/persist.mjs 完整锁定
+// （默认 1s + 1MB 与显式参数两种口径），此处不再重复同一分支。
 
 test('jsonlAppender: io 错误降级——确定性 I/O 失败（EISDIR/ENOTDIR）仅警告不抛出', async () => {
   const dir = tempDir()

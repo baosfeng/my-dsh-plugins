@@ -239,13 +239,8 @@ test('MdrMarkdown：根节点契约（mdr-root/mdr-md、data-streaming、解析�
   assert.equal(textOf(plain), '原始 **文本**')
 })
 
-test('静态断言：走 marked.lexer + normalizeTables，状态只走 setAttribute 白名单语义', () => {
-  const src = ownSource()
-  const code = codeOf(src)
-  assert.match(code, /ensureRenderAsset\(MARKED_ASSET\)/)
-  assert.match(code, /\.lexer/)
-  assert.match(code, /normalizeTables\(source\)/)
-  assert.match(code, /function MdrMarkdown\(props: \{ text: string; streaming\?: boolean \}\)/)
+test('自研 markdown 渲染器不写 classList / cssText / el.style（几何与状态全走样式表与 data 属性）', () => {
+  const code = codeOf(ownSource())
   assert.doesNotMatch(code, /classList|cssText|\.style\./)
 })
 

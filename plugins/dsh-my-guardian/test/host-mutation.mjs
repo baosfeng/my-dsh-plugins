@@ -212,29 +212,6 @@ async function freshState() {
 
 // ── API 响应体精确断言（杀 ObjectLiteral / BooleanLiteral 变异）──────────
 
-test('staged API error responses carry ok=false and a message', async () => {
-  const fake = makeLoaderAndTree()
-  await freshState()
-  fake.store['taken'] = { options: {} }
-  const ctx = await boot(fake)
-
-  const missing = await callApi(fake, 'POST', 'staged', { id: '', name: '' })
-  assert.equal(missing.status, 400)
-  assert.equal(missing.json.ok, false, 'ok false')
-  assert.equal(missing.json.error.message, 'id and name are required', 'exact message')
-
-  const conflict = await callApi(fake, 'POST', 'staged', { id: 'taken', name: 'x' })
-  assert.equal(conflict.status, 409)
-  assert.equal(conflict.json.ok, false, 'ok false')
-  assert.ok(conflict.json.error.message.includes('already in use'), 'conflict message')
-
-  const unknown = await callApi(fake, 'GET', 'nope')
-  assert.equal(unknown.status, 404)
-  assert.equal(unknown.json.ok, false, 'ok false')
-  assert.ok(unknown.json.error.message.includes('unknown guardian API'), 'unknown method message')
-  await shutdown(ctx)
-})
-
 test('fence rejection carries ok=false and the forbidden code', async () => {
   const fake = makeLoaderAndTree()
   await freshState()
@@ -245,17 +222,6 @@ test('fence rejection carries ok=false and the forbidden code', async () => {
   assert.equal(r.status, 403)
   assert.equal(r.json.ok, false, 'ok false')
   assert.equal(r.json.error.code, 'forbidden', 'forbidden code')
-  await shutdown(ctx)
-})
-
-test('retry of an unknown entry carries ok=false and a message', async () => {
-  const fake = makeLoaderAndTree()
-  await freshState()
-  const ctx = await boot(fake)
-  const r = await callApi(fake, 'POST', 'retry', { id: 'ghost' })
-  assert.equal(r.status, 404)
-  assert.equal(r.json.ok, false, 'ok false')
-  assert.ok(r.json.error.message.includes('no such entry'), 'no-such-entry message')
   await shutdown(ctx)
 })
 

@@ -96,30 +96,9 @@ function loadPure(functionNames, source) {
   return new Function(code + '\nreturn { ' + functionNames.join(', ') + ' }')()
 }
 
-// ── 样式几何与配色口径 ──────────────────────────────────────────────────
-test('styles-settings：导出 STYLES_SETTINGS 且关键几何照原型', () => {
-  assert.match(SETTINGS_CSS, /const STYLES_SETTINGS: string = `/)
-  const required = [
-    '.mdr-set-head{display:flex;align-items:flex-start;gap:10px;padding:14px 20px 12px',
-    '.mdr-set-tabs{display:flex;align-items:center;gap:12px;padding:10px 20px',
-    '.mdr-set-group-head{display:flex;align-items:center;gap:8px;padding:10px 14px',
-    '.mdr-set-group-head .mdr-pill{margin-left:auto}',
-    '.mdr-set-row{display:flex;align-items:flex-start;gap:12px;padding:10px 14px',
-    '.mdr-set-row .mdr-switch{width:44px;height:26px',
-    '.mdr-set-note{',
-    '.mdr-set-actions{',
-    '.mdr-set-save{',
-    '.mdr-set-reset{',
-    '.mdr-set-saved{',
-    '.mdr-set-panel[hidden]{display:none}',
-  ]
-  for (const snippet of required) assert.ok(SETTINGS_CSS.includes(snippet), 'missing css: ' + snippet)
-})
-
-test('styles-settings：颜色只取宿主语义变量（无裸十六进制）', () => {
+test('设置页样式不吃官方调色板（无裸十六进制 / 无 shiki token）', () => {
   assert.equal(/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])/.test(SETTINGS_CSS), false, 'no bare hex colors')
   assert.equal(SETTINGS_CSS.includes('--shiki-token-'), false, 'no shiki palette')
-  assert.ok(SETTINGS_CSS.includes('var(--dsw-alias-'), 'uses host semantic tokens')
 })
 
 test('交互纪律：不写 classList / cssText / el.style / 新 sidebarRightTabs', () => {

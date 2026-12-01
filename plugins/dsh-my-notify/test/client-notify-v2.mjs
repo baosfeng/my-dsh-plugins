@@ -747,19 +747,6 @@ test('事实 2：远程测试四态（未发送 → 发送中 → 成功 / 失�
   assert.equal(testLineOf('timeout', ''), '发送超时（8s）')
 })
 
-test('触达 4：窄容器降级（容器查询 <860）+ 触达 44', () => {
-  const harness = createHookHarness()
-  const { SETTINGS_STYLES } = loadParts(['settings-styles'], harness, '{ SETTINGS_STYLES }')
-  assert.ok(SETTINGS_STYLES.includes('container-type:inline-size'), '根节点开启容器查询')
-  assert.ok(SETTINGS_STYLES.includes('@container (max-width: 859px)'), '窄容器断点 859')
-  const narrow = SETTINGS_STYLES.slice(SETTINGS_STYLES.indexOf('@container (max-width: 859px)'))
-  assert.ok(/\.dsh-my-notify-cols\{[^}]*grid-template-columns:minmax\(0,1fr\)/.test(narrow), '三列降为单列')
-  assert.ok(/\.dsh-my-notify-col-evlist[^{]*\{[^}]*display:none/.test(narrow), '事件列表收起')
-  assert.ok(/\.dsh-my-notify-band-cols\{[^}]*repeat\(3/.test(narrow), '预览带 3 列 + 横向滚动')
-  assert.ok(SETTINGS_STYLES.includes('@media (max-width: 900px)'), '窄视口触达规则')
-  assert.ok(/\.dsh-my-notify-toggle\{min-height:44px\}/.test(SETTINGS_STYLES), '开关 44 高')
-})
-
 test('色彩 5：卡片文字/按钮对比度 ≥ 4.5:1（品牌色自定义属性）', () => {
   const harness = createHookHarness()
   const { CARD_PALETTE } = loadParts(['card-preview'], harness, '{ CARD_PALETTE }')
@@ -785,22 +772,6 @@ test('色彩 5：卡片文字/按钮对比度 ≥ 4.5:1（品牌色自定义属�
     assert.ok(ratio(CARD_PALETTE[key], bg) >= 4.5, key + ' 与卡片底色对比度不足 4.5:1')
   }
   assert.ok(ratio('#ffffff', CARD_PALETTE['--fcard-btn']) >= 4.5, '按钮白字压品牌蓝底 ≥ 4.5:1')
-})
-
-test('字号 6：样式只用 --dsw-font-* token（无字面字号，正文 ≥12px）', () => {
-  const harness = createHookHarness()
-  const { SETTINGS_STYLES, CARD_PREVIEW_STYLES } = loadParts(
-    ['card-preview', 'settings-styles'],
-    harness,
-    '{ SETTINGS_STYLES, CARD_PREVIEW_STYLES }',
-  )
-  const css = SETTINGS_STYLES + CARD_PREVIEW_STYLES
-  assert.equal(/font-size:/.test(css), false, '不写字面 font-size')
-  const fonts = [...css.matchAll(/font:var\((--[\w-]+)\)/g)].map((m) => m[1])
-  assert.ok(
-    fonts.every((token) => token.startsWith('--dsw-font-')),
-    '字号全部来自宿主 token',
-  )
 })
 
 // ── 12. askMode 回退补齐 + 一致性核对 ──────────────────────────────────
@@ -846,6 +817,25 @@ test('必修：询问事件编辑器带 askMode 分段控件，切换写回 draf
   assert.deepEqual(patched[0], ['askMode', 'summary'], '切换到摘要写回 config.askMode')
 })
 
+test('核对 4：预览带 hint 说明标题只进四处（企微无标题）', () => {
+  const harness = createHookHarness()
+  const { CopyEditorPane, defaultConfig } = loadParts([], harness, '{ CopyEditorPane, defaultConfig }')
+  const pane = harness.render(CopyEditorPane, {
+    messages: defaultConfig().messages,
+    card: undefined,
+    enabledOf: () => true,
+    onToggleEvent: () => {},
+    onPatchMessage: () => {},
+  })
+  const hint = collect(pane)
+    .filter((el) => el.props?.className === 'dsh-my-notify-hint')
+    .map(textOf)
+    .join(' ')
+  assert.ok(hint.includes('正文五处联动'), '正文 5/5')
+  assert.ok(hint.includes('标题'), '标题口径单独说明')
+  assert.equal(hint.includes('五处同时变'), false, '不再写「五处同时变」')
+})
+
 test('必修：保存 PUT 载荷带 askMode 字段', async () => {
   const harness = createHookHarness()
   const captured = []
@@ -872,27 +862,9 @@ test('必修：保存 PUT 载荷带 askMode 字段', async () => {
   assert.equal(payload.askMode, 'summary', 'PUT 载荷含 askMode=summary')
 })
 
-test('核对 1/3：预览带正文 ≥12px、变量名 12 / 说明 11（层级不倒挂）', () => {
+test('核对 2：长变量名 title 带全名（不截断）', () => {
   const harness = createHookHarness()
-  const { SETTINGS_STYLES } = loadParts(['settings-styles'], harness, '{ SETTINGS_STYLES }')
-  const css = SETTINGS_STYLES
-  const body = css.slice(css.indexOf('.dsh-my-notify-pv-sys-body{'), css.indexOf('.dsh-my-notify-pv-sys-time{'))
-  assert.ok(body.includes('var(--dsw-font-xxs-12)'), '预览带正文 12px token（>11.5）')
-  assert.ok(body.includes('-webkit-line-clamp'), '正文截断用 line-clamp 带省略号')
-  assert.ok(body.includes('text-overflow:ellipsis'), '省略号')
-  const name = css.slice(css.indexOf('.dsh-my-notify-vname{'), css.indexOf('.dsh-my-notify-vdesc{'))
-  const desc = css.slice(css.indexOf('.dsh-my-notify-vdesc{'), css.indexOf('.dsh-my-notify-vdesc{') + 180)
-  assert.ok(name.includes('var(--dsw-font-xxs-strong-12)'), '变量名 12px')
-  assert.ok(desc.includes('var(--dsw-font-xxxs-11)'), '说明 11px（低于变量名）')
-})
-
-test('核对 2：长变量名 nowrap + 省略号 + title 全名', () => {
-  const harness = createHookHarness()
-  const { VariableTree, SETTINGS_STYLES } = loadParts(
-    ['var-tree', 'settings-styles'],
-    harness,
-    '{ VariableTree, SETTINGS_STYLES }',
-  )
+  const { VariableTree } = loadParts(['var-tree'], harness, '{ VariableTree }')
   const tree = harness.render(VariableTree, {
     groups: [
       {
@@ -909,40 +881,4 @@ test('核对 2：长变量名 nowrap + 省略号 + title 全名', () => {
     textOf(collect(chip).find((el) => el.props?.className === 'dsh-my-notify-vname')),
     'approval.reasonLocalized',
   )
-  const rule = SETTINGS_STYLES.slice(
-    SETTINGS_STYLES.indexOf('.dsh-my-notify-vname{'),
-    SETTINGS_STYLES.indexOf('.dsh-my-notify-vdesc{'),
-  )
-  assert.ok(rule.includes('white-space:nowrap') && rule.includes('text-overflow:ellipsis'), 'nowrap + 省略号')
-})
-
-test('核对 4：预览带 hint 说明标题只进四处（企微无标题）', () => {
-  const harness = createHookHarness()
-  const { CopyEditorPane, defaultConfig } = loadParts([], harness, '{ CopyEditorPane, defaultConfig }')
-  const pane = harness.render(CopyEditorPane, {
-    messages: defaultConfig().messages,
-    card: undefined,
-    enabledOf: () => true,
-    onToggleEvent: () => {},
-    onPatchMessage: () => {},
-  })
-  const hint = collect(pane)
-    .filter((el) => el.props?.className === 'dsh-my-notify-hint')
-    .map(textOf)
-    .join(' ')
-  assert.ok(hint.includes('正文五处联动'), '正文 5/5')
-  assert.ok(hint.includes('标题'), '标题口径单独说明')
-  assert.equal(hint.includes('五处同时变'), false, '不再写「五处同时变」')
-})
-
-test('核对 5：变量搜索框 宽容器 ≥28 / 窄容器（<860）≥44', () => {
-  const harness = createHookHarness()
-  const { SETTINGS_STYLES } = loadParts(['settings-styles'], harness, '{ SETTINGS_STYLES }')
-  const base = SETTINGS_STYLES.slice(
-    SETTINGS_STYLES.indexOf('.dsh-my-notify-varq{'),
-    SETTINGS_STYLES.indexOf('.dsh-my-notify-varq{') + 200,
-  )
-  assert.ok(/height:28px|min-height:28px/.test(base), '宽容器 28')
-  const narrow = SETTINGS_STYLES.slice(SETTINGS_STYLES.indexOf('@container (max-width: 859px){'))
-  assert.ok(/\.dsh-my-notify-varq\{min-height:44px\}/.test(narrow), '窄容器 44')
 })

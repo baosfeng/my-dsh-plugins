@@ -358,57 +358,55 @@ function assertPluginIntact() {
   assert.ok(logs.debug.length <= 1, `最多一条 debug 日志，实得 ${logs.debug.length}`)
 }
 
-test('entry 缺失 → 静默跳过', () => {
-  resetHarness()
-  rootEntries = []
-  assert.doesNotThrow(() => activate())
-  assert.deepEqual(setRightbarCalls, [])
-  assertPluginIntact()
-})
-
-test('slots 服务没有 entries() → 静默跳过', () => {
-  resetHarness()
-  assert.doesNotThrow(() => activate({ withEntries: false }))
-  assert.deepEqual(setRightbarCalls, [])
-  assertPluginIntact()
-})
-
-test('store 是 factory 形态 → 静默跳过（不猜调用）', () => {
-  resetHarness()
-  rootEntries = [
-    {
-      options: {},
-      children: { rightbar: { kind: 'single' } },
-      store: () => layoutEntry({ state: layoutState() }).store,
-    },
+// 契约不匹配的各式形态合并成一条矩阵用例：每一种都必须「不抛错 + 不写入 + 插件其余四件事照常」。
+// 分开写会得到六条只差 inject 形态的重复用例（C 类）。
+test('宿主 store / 席位形态不匹配时一律静默跳过（entry 缺失、无 entries、factory、无 create、create 抛错、无 setRightbar）', () => {
+  const cases = [
+    ['entry 缺失', () => {}, []],
+    ['slots 没有 entries()', () => {}, { withEntries: false }],
+    [
+      'store 是 factory 形态',
+      () => {
+        rootEntries = [
+          {
+            options: {},
+            children: { rightbar: { kind: 'single' } },
+            store: () => layoutEntry({ state: layoutState() }).store,
+          },
+        ]
+      },
+      {},
+    ],
+    [
+      'store 没有 create()',
+      () => {
+        rootEntries = [{ options: {}, children: { rightbar: { kind: 'single' } }, store: { spec: {} } }]
+      },
+      {},
+    ],
+    [
+      'create() 抛错',
+      () => {
+        rootEntries = [layoutEntry({ state: layoutState(), createThrows: true })]
+      },
+      {},
+    ],
+    [
+      '实例没有 setRightbar',
+      () => {
+        rootEntries = [layoutEntry({ state: layoutState(), withSetRightbar: false })]
+      },
+      {},
+    ],
   ]
-  assert.doesNotThrow(() => activate())
-  assert.deepEqual(setRightbarCalls, [])
-  assertPluginIntact()
-})
-
-test('store 没有 create() → 静默跳过', () => {
-  resetHarness()
-  rootEntries = [{ options: {}, children: { rightbar: { kind: 'single' } }, store: { spec: {} } }]
-  assert.doesNotThrow(() => activate())
-  assert.deepEqual(setRightbarCalls, [])
-  assertPluginIntact()
-})
-
-test('create() 抛错 → 静默跳过', () => {
-  resetHarness()
-  rootEntries = [layoutEntry({ state: layoutState(), createThrows: true })]
-  assert.doesNotThrow(() => activate())
-  assert.deepEqual(setRightbarCalls, [])
-  assertPluginIntact()
-})
-
-test('实例没有 setRightbar → 静默跳过', () => {
-  resetHarness()
-  rootEntries = [layoutEntry({ state: layoutState(), withSetRightbar: false })]
-  assert.doesNotThrow(() => activate())
-  assert.deepEqual(setRightbarCalls, [])
-  assertPluginIntact()
+  for (const [label, seed, options] of cases) {
+    resetHarness()
+    rootEntries = []
+    seed()
+    assert.doesNotThrow(() => activate(options), label)
+    assert.deepEqual(setRightbarCalls, [], label + '：不得写入宽度')
+    assertPluginIntact()
+  }
 })
 
 test('快照形状不符（无 layoutInfo / 非对象 / 抛错）→ 静默跳过', () => {

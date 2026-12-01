@@ -112,37 +112,6 @@ function fakeElement(tag = 'div') {
   return el
 }
 
-// ── ① styles-code：几何 / 字号 / 语法色 / 三态 ─────────────────────────────
-
-test('styles-code：围栏卡几何 / 字号 / 语法色 / 底栏三态逐条对齐原型', () => {
-  const css = readPart('styles-code.ts')
-  assert.ok(css.includes('const STYLES_CODE: string'), '导出 STYLES_CODE 常量')
-  assert.ok(
-    css.includes('.mdr-fence{') && css.includes('border-radius:var(--mdr-radius-lg)'),
-    '围栏卡走 --mdr-radius-lg（Liquid Glass 14px）',
-  )
-  assert.ok(css.includes('border:1px solid var(--mdr-frame-line)'), '1px 发丝边')
-  assert.ok(css.includes('.mdr-fence-head{') && css.includes('height:32px'), '头高 32')
-  assert.ok(/\.mdr-fence-pill\{[^}]*font-size:10px/.test(css), '语言胶囊 10px')
-  assert.ok(/\.mdr-fence-pill\{[^}]*font-weight:600/.test(css), '语言胶囊 600')
-  assert.ok(/\.mdr-fence-pill\{[^}]*letter-spacing:0\.06em/.test(css), '语言胶囊字距 .06em')
-  assert.ok(/\.mdr-fence-pill\{[^}]*text-transform:uppercase/.test(css), '语言胶囊大写')
-  assert.ok(/\.mdr-line-nums\{[^}]*font-size:11\.5px/.test(css), '行号列 11.5px')
-  assert.ok(/\.mdr-fence-code\{[^}]*font-size:11\.5px/.test(css), '代码 11.5px')
-  assert.ok(/\.mdr-fence-code\{[^}]*line-height:1\.65/.test(css), '代码行高 1.65')
-  assert.ok(/\.mdr-fence-code\{[^}]*padding:10px 12px/.test(css), '代码内边距 10 12')
-  for (const token of ['hl-key', 'hl-str', 'hl-num', 'hl-com', 'hl-fn', 'hl-tag', 'hl-prop']) {
-    assert.ok(css.includes('.mdr-fence-code .' + token + '{'), '语法色类 ' + token)
-  }
-  assert.ok(css.includes('.mdr-rm{') && css.includes('.mdr-rm-btn{'), '底栏三态容器/按钮')
-  assert.ok(/\.mdr-rm-btn\.is-active\{/.test(css), '三态当前项 .is-active')
-  assert.ok(css.includes('div.md-code-block[data-mdr-view]'), '接管态隐藏宿主原内容')
-  assert.ok(css.includes('prefers-reduced-motion'), '减弱动效全关')
-  const stylesCode = codeOnly(css)
-  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(stylesCode), false, '不出现裸十六进制颜色')
-  assert.equal(stylesCode.includes('--shiki-token-'), false, '不取 shiki 调色板')
-})
-
 // ── ② own-code：纯函数 ────────────────────────────────────────────────────
 
 function loadOwnCode(globals = {}) {

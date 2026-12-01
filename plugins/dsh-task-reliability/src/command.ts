@@ -163,7 +163,7 @@ function runRegister(invocation: CommandInvocation, shared: SharedContext, descr
 // ── 入口与注册 ─────────────────────────────────────────────────────────────
 
 /** 命令总入口：解析 → 分发到各子命令（复用逻辑）。 */
-export async function handleTaskCommand(invocation: CommandInvocation, shared: SharedContext): Promise<CommandResult> {
+async function handleTaskCommand(invocation: CommandInvocation, shared: SharedContext): Promise<CommandResult> {
   const command = parseTaskCommand(invocation.rawInput)
   switch (command.kind) {
     case 'status':

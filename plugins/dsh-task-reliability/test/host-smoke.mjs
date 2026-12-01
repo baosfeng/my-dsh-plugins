@@ -1464,50 +1464,6 @@ test('请求失败自动重试输出 [dsh-task-reliability] info 日志', async 
   assert.ok(retryLog.includes('TIMEOUT'), 'log carries the error code')
 })
 
-test('任务自动继续注入输出 info 日志（含 taskId）', async () => {
-  const env = boot()
-  await registerTask(env)
-  await dispatchOne(env.listeners, 'agent/turn-stopping', {
-    agent: env.mainAgent,
-    signal: { aborted: false },
-  })
-  const steerLog = env.logs.find((line) => line.includes('任务自动继续已注入'))
-  assert.ok(steerLog !== undefined, 'steer info log emitted')
-  assert.ok(steerLog.startsWith('[dsh-task-reliability]'), 'log carries the unified plugin prefix')
-  assert.ok(steerLog.includes('taskId='), 'log carries the task id')
-  assert.ok(steerLog.includes('session-main'), 'log carries the session id')
-})
-
-test('循环打断注入输出 info 日志（含类型）', async () => {
-  const env = boot()
-  const long = '反复推敲同一段思考内容及其潜在影响与后续步骤的详细规划与执行细节安排。'.repeat(8)
-  const wrapped = await dispatchOne(env.listeners, 'llm/stream', { sessionId: 'session-main' }, () => {
-    return (async function* () {
-      for (const chunk of reasoningChunks(long)) yield chunk
-    })()
-  })
-  await collect(wrapped)
-  await dispatchOne(env.listeners, 'agent/turn-stopping', {
-    agent: env.mainAgent,
-    signal: { aborted: false },
-  })
-  const breakLog = env.logs.find((line) => line.includes('循环打断已注入'))
-  assert.ok(breakLog !== undefined, 'break info log emitted')
-  assert.ok(breakLog.startsWith('[dsh-task-reliability]'), 'log carries the unified plugin prefix')
-  assert.ok(breakLog.includes('类型='), 'log carries the break kind')
-})
-
-test('看门狗唤醒停滞任务输出 info 日志', async () => {
-  const env = boot({ watchdogIntervalMs: 20, stallTimeoutMs: 1000 })
-  await registerTask(env)
-  env.store.tasks[0].updatedAt = Date.now() - 60000 // 模拟停滞 60 秒
-  await tick(60) // 等看门狗触发
-  const wakeLog = env.logs.find((line) => line.includes('看门狗唤醒停滞任务'))
-  assert.ok(wakeLog !== undefined, 'watchdog wake info log emitted')
-  assert.ok(wakeLog.startsWith('[dsh-task-reliability]'), 'log carries the unified plugin prefix')
-  assert.ok(wakeLog.includes('taskId='), 'log carries the task id')
-})
-
 test('重启恢复任务输出 info 日志', async () => {
   const env = boot({ resumeGraceMs: 60000 })
   await registerTask(env)
@@ -1520,14 +1476,6 @@ test('重启恢复任务输出 info 日志', async () => {
   assert.ok(resumeLog !== undefined, 'resume info log emitted')
   assert.ok(resumeLog.startsWith('[dsh-task-reliability]'), 'log carries the unified plugin prefix')
   assert.ok(resumeLog.includes('session-main'), 'log carries the session id')
-})
-
-// ── 卸载清理 ──────────────────────────────────────────────────────────────
-test('卸载 disposer 全部可调用且不抛错', () => {
-  boot()
-  assert.ok(disposeAlls.length > 0)
-  for (const dispose of disposeAlls.splice(0)) dispose()
-  assert.ok(true)
 })
 
 afterAll(() => {

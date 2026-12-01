@@ -52,10 +52,3 @@ test('每个 dsh-my-memory-* 类名都在 STYLES 里有定义（防「按钮退�
   const missing = [...used].filter((name) => !defined.has(name)).sort()
   assert.deepEqual(missing, [], `以下类名被使用但没有样式定义：\n${missing.join('\n')}`)
 })
-
-test('agent 记忆面板不再使用 dsh-my-memory-btn 系类名（改走 iconbtn / btn-save）', () => {
-  const used = usedClasses(source)
-  for (const legacy of ['dsh-my-memory-btn', 'dsh-my-memory-btn-danger', 'dsh-my-memory-btn-primary']) {
-    assert.ok(!used.has(legacy), `${legacy} 已废弃，应改用 dsh-my-memory-iconbtn / btn-save`)
-  }
-})

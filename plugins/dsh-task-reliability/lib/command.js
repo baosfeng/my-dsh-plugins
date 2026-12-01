@@ -135,7 +135,7 @@ function runRegister(invocation, shared, description) {
 }
 // ── 入口与注册 ─────────────────────────────────────────────────────────────
 /** 命令总入口：解析 → 分发到各子命令（复用逻辑）。 */
-export async function handleTaskCommand(invocation, shared) {
+async function handleTaskCommand(invocation, shared) {
     const command = parseTaskCommand(invocation.rawInput);
     switch (command.kind) {
         case 'status':

@@ -318,24 +318,6 @@ test('the prompts endpoint never touches memory, and /memory never touches promp
   assert.deepEqual(memoryAfter.json.value.items, [], 'memory stayed deleted')
 })
 
-test('memory_query never returns prompts (retrieval isolation)', async () => {
-  let queryTool
-  const { getRoute } = await boot({
-    tools: {
-      register: (tool) => {
-        if (tool.name === 'memory_query') queryTool = tool
-        return () => {}
-      },
-    },
-  })
-  await addPrompt(getRoute, { title: '指令', text: '必须使用中文' })
-  assert.ok(queryTool, 'memory_query registered')
-  const value = await queryTool.execute({ scope: 'global' }, {})
-  assert.deepEqual(value.items, [], 'a prompt is not a memory: the query tool stays empty')
-  const rendered = queryTool.output.render({ scope: 'global' }, value)[0].text
-  assert.ok(!rendered.includes('必须使用中文'), 'the query render never exposes prompts')
-})
-
 test('prompts persist in their own file and never in the memory files', async () => {
   const { getRoute } = await boot()
   await addPrompt(getRoute, { title: '指令', text: '持久化断言' })

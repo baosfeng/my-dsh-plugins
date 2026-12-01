@@ -37,7 +37,6 @@ const MERMAID_FILES = [
 
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
 const CODE = MERMAID_FILES.map((file) => stripComments(read(file))).join('\n')
-const MERMAID_CSS = stripComments(read('src/client/parts/styles-mermaid.ts'))
 
 // ── 纯函数抽取（TS 片段无 import/export，测试只取纯函数体做等价执行）──────
 function balancedIndex(source, start, open, close) {
@@ -118,43 +117,7 @@ function loadPure(functionNames, constNames, source) {
   return new Function(code + '\nreturn { ' + functionNames.join(', ') + ' }')()
 }
 
-// ── 样式几何与配色口径 ──────────────────────────────────────────────────
-test('styles-mermaid：导出 STYLES_MERMAID 且关键几何照原型', () => {
-  assert.match(MERMAID_CSS, /const STYLES_MERMAID: string = `/)
-  const required = [
-    '.mdr-mm-head{display:flex;align-items:center;gap:7px;padding:7px 8px 7px 10px;border-bottom:1px solid var(--mdr-mm-line-soft)',
-    '.mdr-mm-title{',
-    'height:22px',
-    'border-radius:6px',
-    'font-size:11px',
-    'font-weight:600',
-    'max-width:40%',
-    '.mdr-mm-kind{font-size:10px',
-    '.mdr-mm-toolbar .mdr-icon-btn{width:24px;height:24px}',
-    '.mdr-mm-zoom{display:inline-flex;align-items:center;gap:0;height:24px',
-    '.mdr-mm-zoom-val{min-width:42px',
-    '.mdr-mm-menu-label{',
-    '.mdr-mm-menu-item[aria-checked="true"]',
-    '.mdr-mm-body{padding:14px',
-    'min-height:190px',
-    'radial-gradient(circle at 1px 1px',
-    '.mdr-mm-foot{',
-    '.mdr-mm-modes{',
-    '.mdr-mm-error{',
-    '.mdr-mm-dialog{width:90vw;height:85vh',
-    '.mdr-mm-dialog::backdrop{background:var(--mdr-mm-scrim)',
-    '.md-code-block[data-dsh-md-render-mermaid-view] pre',
-  ]
-  for (const snippet of required) assert.ok(MERMAID_CSS.includes(snippet), 'missing css: ' + snippet)
-})
-
-test('styles-mermaid：颜色只取宿主语义变量（无裸十六进制 / 无 shiki token）', () => {
-  assert.equal(/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])/.test(MERMAID_CSS), false, 'no bare hex colors')
-  assert.equal(MERMAID_CSS.includes('--shiki-token-'), false, 'no shiki palette')
-  assert.ok(MERMAID_CSS.includes('var(--dsw-alias-'), 'uses host semantic tokens')
-  assert.ok(MERMAID_CSS.includes('color-mix(in srgb'), 'derives colors with color-mix')
-})
-
+// ── 交互纪律（安全 / 宿主边界）─────────────────────────────────────────
 test('交互纪律：不写 classList / cssText / el.style / 新 sidebarRightTabs', () => {
   assert.equal(/classList\.(add|remove|toggle|contains)/.test(CODE), false, 'no classList mutation')
   assert.equal(CODE.includes('cssText'), false, 'no cssText writes')

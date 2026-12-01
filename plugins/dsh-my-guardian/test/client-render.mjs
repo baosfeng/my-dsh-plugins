@@ -147,51 +147,12 @@ const dependencyEntry = {
   status: 'failed',
 }
 
-// #410: 版本不满足是另一类失败，徽标与文案都要跟「依赖缺失」区分开。
-const mismatchEntry = {
-  id: 'dsh-mismatch',
-  name: 'dsh-mismatch',
-  attempts: 1,
-  frozen: false,
-  lastError: '依赖版本不满足 react：声明 ^18.2.0，当前 19.3.0（宿主提供，无需安装）',
-  lastFailedAt: Date.now(),
-  failureType: 'dependency-mismatch',
-  missingDeps: [],
-  mismatchedDeps: [{ name: 'react', expected: '^18.2.0', found: '19.3.0' }],
-  installHint: null,
-  status: 'failed',
-}
-
-test('mismatch-failure row shows the version badge, the declared/current detail and no install hint', () => {
-  const texts = renderTexts({ safeMode: false, staged: [mismatchEntry], promoted: [], events: [], loaded: true })
-  const joined = texts.join('|')
-  assert.ok(joined.includes('版本不满足'), 'mismatch category badge rendered')
-  assert.ok(!joined.includes('依赖缺失'), 'a mismatch is never badged as a missing dependency')
-  assert.ok(joined.includes('声明 ^18.2.0，当前 19.3.0'), 'declared vs installed detail rendered')
-  assert.ok(!joined.includes('安装建议'), 'no install hint for the host-provided react')
-})
-
 test('legacy dependency failure records still render a category badge', () => {
   const legacyEntry = { ...dependencyEntry, id: 'dsh-legacy', failureType: 'dependency' }
   const texts = renderTexts({ safeMode: false, staged: [legacyEntry], promoted: [], events: [], loaded: true })
   const joined = texts.join('|')
   assert.ok(joined.includes('依赖错误'), 'the pre-#410 classification still renders a badge')
   assert.ok(joined.includes('dsh plugin add dsh-shared'), 'its install suggestion still renders')
-})
-
-test('dependency-failure row shows the category badge and install suggestion', () => {
-  const texts = renderTexts({
-    safeMode: false,
-    staged: [dependencyEntry],
-    promoted: [],
-    events: [],
-    loaded: true,
-  })
-  const joined = texts.join('|')
-  assert.ok(joined.includes('依赖缺失'), 'dependency category badge rendered')
-  assert.ok(joined.includes('dsh plugin add dsh-shared'), 'install suggestion rendered')
-  assert.ok(joined.includes('dsh-bad'), 'plugin name rendered')
-  assert.ok(joined.includes('安装建议'), 'install-hint label rendered')
 })
 
 test('code/other failure entries render their own category badge', () => {

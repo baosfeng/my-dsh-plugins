@@ -34,7 +34,7 @@ import { join } from 'node:path'
 import { currentProfile, extractConfig, patchFileOf } from 'dsh-shared'
 import { yieldLoop, waitFor } from '../../dsh-shared/test-kit/wait.mjs'
 import { apply } from '../lib/index.js'
-import { SETTINGS_ROUTE_PREFIX, TOKEN_MASK } from '../lib/settings.js'
+import { SETTINGS_ROUTE_PREFIX } from '../lib/settings.js'
 import { assertIsolatedPatchPath, isolatedHome } from './helpers/isolated-home.mjs'
 
 const SETTINGS_PATH = `${SETTINGS_ROUTE_PREFIX}/settings`
@@ -334,7 +334,6 @@ test('GET 契约：默认值 + apiToken 只回布尔（绝不回显完整 token�
     { apiTokenSet: false, askTimeoutMs: 0, approvalTimeoutMs: 0, webhooks: [] },
     '默认值：两个超时 0、无 webhook、未配置 token',
   )
-  assert.equal(TOKEN_MASK, '••••••••', '掩码常量固定（client 端显示「已配置」用）')
   assert.ok(!('apiToken' in res.json.value), 'GET 响应里没有 apiToken 字段（不回显完整 token）')
 
   const withToken = await boot({ apiToken: 'super-secret-token' })

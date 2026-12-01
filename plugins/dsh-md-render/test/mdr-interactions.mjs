@@ -231,14 +231,11 @@ test('think：默认展开开关关闭 → 零动作；支持 scanner 传入根�
 
 // ── ③ context：标注头 / 来源 / 哈希 ──────────────────────────────────────
 
-test('context：宿主 pre 契约 + 标注头文案 + 来源来自 [data-context-source]', () => {
+test('context：宿主 pre 契约选择器 + 来源 / 哈希纯函数', () => {
+  // 宿主契约（pre[data-context-text="true"]）是跨半边协议，不是样式：契约变了就整块失配。
   const source = codeOnly(readPart('context-markdown.ts'))
   assert.ok(source.includes('pre[data-context-text="true"]'), '宿主 pre 契约选择器')
-  assert.ok(source.includes('上下文注入'), '标注头文案')
-  assert.ok(source.includes('[data-context-source]'), '来源读取宿主 producer 标记')
-  assert.ok(source.includes("'按 markdown 渲染'"), '渲染方式徽标')
   assert.ok(source.includes('function mountMdrContext('), 'mountMdrContext 导出面')
-  assert.ok(source.includes('MDR_CONTEXT_BODY_CLASS'), 'markdown 正文容器')
 
   const { exports } = loadPart('context-markdown.ts')
   const host = { nodeType: 1, parentNode: null, querySelector: () => null, getAttribute: () => null }

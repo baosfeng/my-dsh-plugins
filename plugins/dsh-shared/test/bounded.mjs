@@ -99,7 +99,6 @@ test('boundList：items() 零拷贝 + JSON.stringify 得到普通数组（持久
 })
 
 test('boundList：默认上限有界（不传 maxSize 也不会无限增长）', () => {
-  assert.equal(Number.isInteger(DEFAULT_BOUND_LIST_SIZE) && DEFAULT_BOUND_LIST_SIZE > 0, true)
   const list = boundList()
   for (let i = 0; i < DEFAULT_BOUND_LIST_SIZE + 10; i += 1) list.push(i)
   assert.equal(list.size, DEFAULT_BOUND_LIST_SIZE, '默认上限生效')

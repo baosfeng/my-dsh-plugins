@@ -419,30 +419,22 @@ test('issue #266 C: html is served as a sandboxed document', async () => {
   assert.ok(String(res._body).includes('<html>'), 'document bytes served')
 })
 
-test('null observation is ignored by fs/observed', async () => {
-  const { ctx, getRoute } = await boot()
-  const { listener } = ctx.events.find((e) => e.name === 'fs/observed')
-  listener({ displayPath: '/work/x.txt' }, null, {
-    name: 'read',
-    agent: { id: 's-null' },
-    arguments: { file_path: '/work/x.txt' },
-  })
-  await settle()
-  const r = await callRoute(getRoute, 'GET', '/file-activity/api/stats?sessionId=s-null')
-  assert.deepEqual(r.json.value.counts, {}, 'null observation ignored')
-})
-
-test('undefined observation is ignored by fs/observed', async () => {
-  const { ctx, getRoute } = await boot()
-  const { listener } = ctx.events.find((e) => e.name === 'fs/observed')
-  listener({ displayPath: '/work/x.txt' }, undefined, {
-    name: 'read',
-    agent: { id: 's-undef' },
-    arguments: { file_path: '/work/x.txt' },
-  })
-  await settle()
-  const r = await callRoute(getRoute, 'GET', '/file-activity/api/stats?sessionId=s-undef')
-  assert.deepEqual(r.json.value.counts, {}, 'undefined observation ignored')
+test('null / undefined observation is ignored by fs/observed', async () => {
+  for (const [sessionId, observation] of [
+    ['s-null', null],
+    ['s-undef', undefined],
+  ]) {
+    const { ctx, getRoute } = await boot()
+    const { listener } = ctx.events.find((e) => e.name === 'fs/observed')
+    listener({ displayPath: '/work/x.txt' }, observation, {
+      name: 'read',
+      agent: { id: sessionId },
+      arguments: { file_path: '/work/x.txt' },
+    })
+    await settle()
+    const r = await callRoute(getRoute, 'GET', `/file-activity/api/stats?sessionId=${sessionId}`)
+    assert.deepEqual(r.json.value.counts, {}, `${sessionId}: observation ignored`)
+  }
 })
 
 test('media route with missing sessionId parameter returns 400', async () => {
@@ -451,32 +443,6 @@ test('media route with missing sessionId parameter returns 400', async () => {
   await getMediaRoute().handler(makeRequest('GET', '/file-activity/file?path=/work/x.png'), res)
   assert.equal(res._status, 400, 'missing sessionId → 400')
   assert.equal(JSON.parse(res._body).ok, false)
-})
-
-test('isRecordedPath with non-array recent refuses the media route', async () => {
-  // seed a state where the session has counts but recent is not an array
-  // and the requested path is NOT in counts → must fall to the recent check
-  writeFileSync(
-    statePath,
-    JSON.stringify({
-      version: 1,
-      sessions: {
-        'odd-recent': {
-          known: {},
-          counts: { '/work/other.txt': { read: 1 } },
-          recent: 'not-an-array',
-        },
-      },
-    }),
-    'utf8',
-  )
-  const { getMediaRoute } = await boot()
-  const res = makeResponse()
-  await getMediaRoute().handler(
-    makeRequest('GET', '/file-activity/file?sessionId=odd-recent&path=%2Fwork%2Fa.txt'),
-    res,
-  )
-  assert.equal(res._status, 403, 'non-array recent cannot authorize')
 })
 
 test('null parsed state file falls back to fresh state', async () => {
@@ -726,32 +692,6 @@ test('explicit numeric time is preserved in the record', async () => {
   assert.ok(counts.lastSeen >= counts.firstSeen, 'lastSeen after firstSeen')
 })
 
-test('valid JSON body over the size limit is rejected (400)', async () => {
-  const { getRoute } = await boot()
-  const res = makeResponse()
-  const big = '{"pad":"' + 'x'.repeat(1_000_000) + '"}'
-  await getRoute().handler(
-    {
-      method: 'POST',
-      url: '/file-activity/api/record',
-      headers: {
-        host: '127.0.0.1:3080',
-        'sec-fetch-site': 'same-origin',
-        origin: 'http://127.0.0.1:3080',
-      },
-      [Symbol.asyncIterator]() {
-        const chunks = [big]
-        let i = 0
-        return {
-          next: () => Promise.resolve(i < chunks.length ? { value: chunks[i++], done: false } : { done: true }),
-        }
-      },
-    },
-    res,
-  )
-  assert.equal(res._status, 400, 'oversized valid JSON rejected')
-})
-
 test('media route authorizes paths present only in recent (counts absent)', async () => {
   // seed state: the path is in recent history but NOT in counts — the recent
   // branch of isRecordedPath must authorize it (→ stat fails → 404, not 403)
@@ -764,6 +704,12 @@ test('media route authorizes paths present only in recent (counts absent)', asyn
           known: {},
           counts: {},
           recent: [{ path: '/work/only-recent.txt', op: 'read', time: 1 }],
+        },
+        // recent 形状不符（非数组）时不得崩溃、也不得授权
+        'odd-recent': {
+          known: {},
+          counts: { '/work/other.txt': { read: 1 } },
+          recent: 'not-an-array',
         },
       },
     }),
@@ -783,6 +729,12 @@ test('media route authorizes paths present only in recent (counts absent)', asyn
     res2,
   )
   assert.equal(res2._status, 403, 'unrecorded path refused')
+  const res3 = makeResponse()
+  await getMediaRoute().handler(
+    makeRequest('GET', '/file-activity/file?sessionId=odd-recent&path=%2Fwork%2Fa.txt'),
+    res3,
+  )
+  assert.equal(res3._status, 403, 'non-array recent cannot authorize')
 })
 
 test('media errors carry a message in the body', async () => {

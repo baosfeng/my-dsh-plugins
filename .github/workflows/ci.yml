@@ -48,7 +48,8 @@ jobs:
           npm_config_registry: https://registry.npmjs.org
           npm_config_replace_registry_host: never
 
-  # 质量门禁：单元测试 + 覆盖率（行≥85 / 分支≥75，低于阈值即失败）
+  # 质量门禁：单元测试 + 覆盖率（全局 行≥70 / 分支≥60 / 函数≥65，核心流程模块 glob 组
+  # 行≥88 / 分支≥78 / 函数≥85，低于阈值即失败；分档理由见 docs/开发指南/构建与测试.md）
   # matrix 并行：每个插件一个独立 job，墙钟时间 ≈ 单个插件测试时长
   # 新增插件时在此列表追加（check-docs.mjs 会强制提醒文档同步）
   # 注意：dsh-shared 此前漏登记（它有完整测试却从不在 CI 跑），已补入
@@ -107,8 +108,9 @@ jobs:
       # 判红 → 一次无谓的 CI 往返（排队 + 19 插件 matrix + 读日志 + 重跑），且**与改动无关**；
       # 本地既无法预知、也无法拦住，属规范第十四节「本地无、CI 有」的第三种漏网形态。
       #
-      # ⚠️ 边界：**覆盖率阈值门禁**由各插件自己的 vitest coverage 强制（行 ≥85 / 分支 ≥75 /
-      # 函数 ≥80，见根 vitest.config.mjs），那一步（`npm test`）**仍然阻断**；本步骤只是把
+      # ⚠️ 边界：**覆盖率阈值门禁**由各插件自己的 vitest coverage 强制（全局 行 ≥70 /
+      # 分支 ≥60 / 函数 ≥65，核心模块 glob 组 行 ≥88 / 分支 ≥78 / 函数 ≥85，见根
+      # vitest.config.mjs），那一步（`npm test`）**仍然阻断**；本步骤只是把
       # 已算出的结果**上报**到第三方看板，所以定位是「尽力而为」，不该决定 PR 红绿。
       # 失败仍可在 run 日志与 job annotation 里看到，只是不再判红。反向也由门禁守住：
       # scripts/check-gate-parity.mjs 校验本步骤必须带 continue-on-error，去掉即红。

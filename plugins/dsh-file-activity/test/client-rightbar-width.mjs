@@ -20,17 +20,13 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 const BUNDLE = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
 // ── react 桩（服务端渲染的极简 hook 槽）────────────────────────────────
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 let hookIndex = 0
 const hookStore = []
 const stubbedReact = {

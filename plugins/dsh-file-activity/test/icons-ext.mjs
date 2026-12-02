@@ -11,15 +11,11 @@ import { test } from 'vitest'
  * the neutral stroke file icon (no fill rect).
  */
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 /** Stub createElement mirroring React's single-child / array-child semantics. */
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 
 /** Eval the shared icons part source in a factory scope and return its internals. */
 function loadIcons() {

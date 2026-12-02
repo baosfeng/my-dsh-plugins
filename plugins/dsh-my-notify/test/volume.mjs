@@ -12,13 +12,10 @@ import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-/** Stub createElement mirroring React's single-child / array-child semantics. */
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
+
+/** React 替身：children 语义与 React 一致（单 child 直接赋值、多 child 组装数组）。 */
+const createElement = createReactStub().createElement
 
 /** In-memory localStorage stub. */
 function createStorageStub(initial = {}) {

@@ -16,15 +16,11 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 // ── react stub（单子节点 / 数组子节点语义与 React 一致）─────────────────
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 const stubbed = {
   createElement,
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],

@@ -24,15 +24,11 @@ import { test } from 'vitest'
  *   5. 旧式 visible prop 仍被接受（向后兼容，不作为主路径）。
  */
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 // ── mini react runtime（useEffect 真跑、useState 有真状态）──────────────
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 
 let hookScope = { index: 0, slots: [] }
 const resetHooks = () => {

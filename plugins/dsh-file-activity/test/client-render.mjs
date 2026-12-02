@@ -12,6 +12,7 @@ import { test } from 'vitest'
  * the preview assertions below mount THAT seat's component.
  */
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 // ── stubbed react ─────────────────────────────────────────────────────────
@@ -19,12 +20,7 @@ import fs from 'node:fs'
 // 自写最小 createElement（children 语义与 React 一致：单 child 直接赋值、
 // 多 child 组装数组、数组 child 原样保留）。CI（ubuntu runner 无 node_modules）
 // 与本机均可运行——此前 require 本机绝对路径的 react，导致远程 CI 必然失败。
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 
 // Hook slots are per RENDER SCOPE (the tab body is one component, the overlay
 // seat another): sharing one store between them would let the overlay's first

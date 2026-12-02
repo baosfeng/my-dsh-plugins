@@ -5398,7 +5398,7 @@ Object.assign(exports,{installScanner});
 // 口径：本文件只提供「设计 token / 通用控件 / 动效 / 焦点环 / 滚动条」，
 // markdown 内容样式在 styles-markdown.ts，两条路只共用这里的类名与变量。
 //
-// 颜色纪律（静态断言 test/mdr-styles.mjs 钉死）：
+// 颜色纪律（test/own-visual-language.mjs 钉死）：
 //   · 一律取宿主语义变量 --dsw-*，或用 color-mix(in srgb, …) 派生；
 //   · **不写裸十六进制**、不用 --shiki-token-*（那是官方高亮的调色板）；
 //   · 遮罩取宿主 --dsw-alias-bg-mask-3（深色态 label-primary 是近白，按比例混会得到白雾）。

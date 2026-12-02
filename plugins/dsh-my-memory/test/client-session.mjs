@@ -7,83 +7,12 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 
 // ── stubbed react (stateful hooks, per component instance) ────────────────
-let hookComponentId = null
-let hookIndex = 0
-const hookValues = new Map()
-const effectRan = new Map()
-
-function sameDeps(a, b) {
-  if (a === undefined || b === undefined) return false
-  if (a.length !== b.length) return false
-  return a.every((value, index) => Object.is(value, b[index]))
-}
-
-function withHookComponent(id, render) {
-  const outerId = hookComponentId
-  const outerIndex = hookIndex
-  hookComponentId = id
-  hookIndex = 0
-  try {
-    return render()
-  } finally {
-    hookComponentId = outerId
-    hookIndex = outerIndex
-  }
-}
-
-const componentSeen = new Map()
-
-function renderComponent(type, props) {
-  const name = typeof type.name === 'string' && type.name !== '' ? type.name : 'anon'
-  const discriminator = props !== null && typeof props === 'object' ? (props.scope ?? props.key ?? props.id ?? '') : ''
-  const seed = `${name}:${discriminator}`
-  const occurrence = componentSeen.get(seed) ?? 0
-  componentSeen.set(seed, occurrence + 1)
-  const id = `${seed}#${occurrence}`
-  return withHookComponent(id, () => type(props))
-}
-
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
-
-function hookSlot() {
-  const key = `${hookComponentId ?? 'root'}:${hookIndex}`
-  hookIndex += 1
-  return key
-}
-
-const stubbed = {
-  createElement,
-  useState: (initial) => {
-    const key = hookSlot()
-    if (!hookValues.has(key)) {
-      const value = typeof initial === 'function' ? initial() : initial
-      hookValues.set(key, [
-        value,
-        (next) => {
-          const current = hookValues.get(key)[0]
-          hookValues.set(key, [typeof next === 'function' ? next(current) : next, hookValues.get(key)[1]])
-        },
-      ])
-    }
-    return hookValues.get(key)
-  },
-  useEffect: (fn, deps) => {
-    const key = hookSlot()
-    const previous = effectRan.get(key)
-    const shouldRun = previous === undefined || deps === undefined || !sameDeps(previous.deps, deps)
-    if (shouldRun) {
-      previous?.cleanup?.()
-      effectRan.set(key, { deps, cleanup: fn() })
-    }
-  },
-}
+const react = createReactStub()
+const { createElement, useState, useEffect, renderFresh: renderComponent } = react
+const stubbed = { createElement, useState, useEffect }
 
 const uiPrimitives = {
   Button: ({ variant: _variant, size: _size, icon, className, children, ...rest }) =>
@@ -119,8 +48,7 @@ function assertRenderableTypes(node, path = 'tab[settings.plugins.tab]') {
 }
 
 function renderView() {
-  return withHookComponent('root', () => {
-    componentSeen.clear()
+  return react.withComponent('root', () => {
     const tree = capturedTab.component({})
     // 只渲染一次根组件：第二次渲染会拿到新的 hook 槽位，effect 会重复触发
     // （表现为 config 端点被请求两次）。元素类型校验复用同一棵树。

@@ -10,17 +10,13 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 import { sleepFor } from '../../dsh-shared/test-kit/wait.mjs'
 
 const read = (name) => fs.readFileSync(new URL(`../lib/parts/${name}.js`, import.meta.url), 'utf8')
 
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 
 /** hooks 桩：多次「渲染」共用状态（与 test/client-contract.mjs 同款语义）。 */
 const TEST_PARTS = [

@@ -17,15 +17,11 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 // ── minimal react stand-in (real element tree, simple hook slots) ──────────
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 let hookIndex = 0
 const hookStore = []
 const stubbedReact = {

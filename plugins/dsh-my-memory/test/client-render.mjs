@@ -14,93 +14,21 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 
 // ── stubbed react (stateful hooks, per component instance) ────────────────
 // hook 状态按「组件实例 + 序号」隔离，与 React 一致（不同组件的 hook 不共享
 // 槽位）。视图里有自持状态的子分区（提示词），因此隔离是必需的：共享槽位时
 // 子分区的 hook 会顶掉父视图的槽位，表现为「记忆列表渲染不出来」的假红。
 /** 当前正在渲染的组件实例 id（hook 槽位前缀）。 */
-let hookComponentId = null
-/** 单次组件渲染内的 hook 序号。 */
-let hookIndex = 0
-const hookValues = new Map()
-/** effect 键 → { deps, cleanup }（React 依赖数组语义）。 */
-const effectRan = new Map()
-
-/** 依赖数组浅比较（长度 + Object.is 逐项）。 */
-function sameDeps(a, b) {
-  if (a === undefined || b === undefined) return false
-  if (a.length !== b.length) return false
-  return a.every((value, index) => Object.is(value, b[index]))
-}
-
-/** 以组件实例为界跑一次渲染：独立 hook 命名空间 + 序号归零，跑完还原调用方上下文。 */
-function withHookComponent(id, render) {
-  const outerId = hookComponentId
-  const outerIndex = hookIndex
-  hookComponentId = id
-  hookIndex = 0
-  try {
-    return render()
-  } finally {
-    hookComponentId = outerId
-    hookIndex = outerIndex
-  }
-}
-
-/** 组件实例身份：类型名 + 判别键（scope / key / id），同名同键只算一个实例。 */
-const componentSeen = new Map()
-
-/** 实例身份 + hook 槽位隔离。 */
-function renderComponent(type, props) {
-  const name = typeof type.name === 'string' && type.name !== '' ? type.name : 'anon'
-  const discriminator = props !== null && typeof props === 'object' ? (props.scope ?? props.key ?? props.id ?? '') : ''
-  const seed = `${name}:${discriminator}`
-  const occurrence = componentSeen.get(seed) ?? 0
-  componentSeen.set(seed, occurrence + 1)
-  const id = `${seed}#${occurrence}`
-  return withHookComponent(id, () => type(props))
-}
-
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
-
-function hookSlot() {
-  const key = `${hookComponentId ?? 'root'}:${hookIndex}`
-  hookIndex += 1
-  return key
-}
-
-const stubbed = {
-  createElement,
-  useState: (initial) => {
-    const key = hookSlot()
-    if (!hookValues.has(key)) {
-      const value = typeof initial === 'function' ? initial() : initial
-      hookValues.set(key, [
-        value,
-        (next) => {
-          const current = hookValues.get(key)[0]
-          hookValues.set(key, [typeof next === 'function' ? next(current) : next, hookValues.get(key)[1]])
-        },
-      ])
-    }
-    return hookValues.get(key)
-  },
-  useEffect: (fn, deps) => {
-    const key = hookSlot()
-    const previous = effectRan.get(key)
-    const shouldRun = previous === undefined || deps === undefined || !sameDeps(previous.deps, deps)
-    if (shouldRun) {
-      previous?.cleanup?.()
-      effectRan.set(key, { deps, cleanup: fn() })
-    }
-  },
-}
+// 实现来自共享 test-kit（24 份重复 stub 的合并，语义见该文件头部注释）：
+//   render      同名同判别键复用槽位（React 重渲染语义）
+//   renderFresh 每次新挂载（展开元素树做报错定位时用）
+// hook 状态按「组件实例 + 序号」隔离，与 React 一致——视图里有自持状态的子分区
+// （提示词），共享槽位时子分区会顶掉父视图的槽位，表现为「列表渲染不出来」的假红。
+const react = createReactStub()
+const { createElement, useState, useEffect, renderFresh: renderComponent } = react
+const stubbed = { createElement, useState, useEffect }
 
 // ── 官方组件库 stub：只暴露宿主 0.1.7-rc.2 真实存在的导出 ────────────────
 const uiPrimitives = {
@@ -140,8 +68,7 @@ function assertRenderableTypes(node, path = 'tab[settings.plugins.tab]') {
 
 /** Render the tab component once (hooks restart at index 0 each render). */
 function renderView() {
-  return withHookComponent('root', () => {
-    componentSeen.clear()
+  return react.withComponent('root', () => {
     const tree = capturedTab.component({})
     // 只渲染一次根组件：第二次渲染会拿到新的 hook 槽位，effect 会重复触发
     // （表现为 session/config 端点被请求两次）。元素类型校验复用同一棵树。
@@ -152,9 +79,7 @@ function renderView() {
 
 /** 模拟「关闭再打开设置面板」：清空 hook 槽位后重新挂载，useEffect 重新拉数据。 */
 function remountView() {
-  hookValues.clear()
-  effectRan.clear()
-  componentSeen.clear()
+  react.reset()
   return renderView()
 }
 

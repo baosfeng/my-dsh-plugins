@@ -21,7 +21,7 @@
 // dep-resolution.mjs = 插件对 workspace 内包的解析一致性判定（node_modules 陈旧副本遮蔽源码 = 本地绿 CI 红的根因），
 // standalone-install.mjs = 插件可单独安装判定（server 面声明完整性 / peer 形态 / 离线单装入口冒烟），issue #485，
 // changelog-merge.mjs = 发版时消费 CHANGELOG 的 `## [Unreleased]` 段（手写优先 / 摘要判重 / 无段时逐字节不变），
-// 阈值与根配置同口径（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，
+// 阈值与根配置同口径：全局 行 70 / 分支 60 / 函数 65，
 // 核心模块 glob 组 行 88 / 分支 78 / 函数 85（判定发版/门禁结果的纯函数）。
 //
 // 为什么放宽 testTimeout/hookTimeout 到 60s（issue #353）：本目录大量用例 spawn 真实 CLI

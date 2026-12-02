@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import root from '../../vitest.config.mjs'
 
-// 阈值分两档（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
 // 行 88 / 分支 78 / 函数 85。核心 = 记忆落盘/恢复（store）、写入与删除工具
 // （tool / write-tools / delete-tool）、保存策略（save-policy）、HTTP 路由、
 // agent 记忆的索引与工具面。index.js 是注册胶水，scoring / text / prompt 是

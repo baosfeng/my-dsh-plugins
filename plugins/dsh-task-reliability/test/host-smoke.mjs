@@ -24,6 +24,7 @@ import { rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { dirSync } from 'tmp'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
+import { waitFor } from '../../dsh-shared/test-kit/wait.mjs'
 
 // ── mock helpers ──────────────────────────────────────────────────────────
 function mockResponse() {
@@ -209,30 +210,13 @@ function boot(config = {}, services = {}, dirOverride) {
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * 条件等待：轮询直到条件成立（issue #310）。
- *
- * 为什么不能用固定 `tick(N)`：`tick(N)` 只表达"我猜 N 毫秒够了"，不表达任何条件。
- * 重启恢复路径是 `setTimeout(resumeGraceMs)` → `await agents.resume()` → `save()`
- * （即使 saveDebounceMs=0，也要等定时器 + 串行写盘链跑完），CI 高负载下这一串可能
- * 远超 30ms，于是断言读到**中间态**（`calls.resume` 还是 0，或 `resumeAt` 尚未落盘）
- * → flaky。复现见 #310：把写盘延迟注入成 60ms，「幂等」用例稳定报
- * `AssertionError: resumeAt 已存在则不恢复`，与 CI 的失败签名逐字一致。
- *
- * 语义与 `storeOf()`（先 `drainSaves()` 再读盘）一致：**等条件，不等时间**。
- */
-async function waitFor(predicate, { timeoutMs = 2000, stepMs = 5, what = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await tick(stepMs)
-  }
-  assert.fail(`等待超时（${timeoutMs}ms）：${what}`)
-}
+/** 条件等待走仓库统一 test-kit（issue #335）：语义与本地旧实现一致——
+ *  轮询直到条件成立；超时抛出**带条件描述**的错误（信息用 `message` 传）。
+ *  不复用本地 `tick`：test-kit 自带轮询间隔，避免两套等待语义漂移。 */
 
 /** 重启恢复的确定性就绪信号：先恢复副作用发生，再等状态落盘（issue #310）。 */
 async function waitResumeSettled(env, expectedCalls) {
-  await waitFor(() => env.calls.resume.length >= expectedCalls, { what: `resume 调用数达到 ${expectedCalls}` })
+  await waitFor(() => env.calls.resume.length >= expectedCalls, { message: `resume 调用数达到 ${expectedCalls}` })
   await env.drainSaves()
 }
 
@@ -1471,7 +1455,7 @@ test('重启恢复任务输出 info 日志', async () => {
   env.disposeAll()
   const env2 = boot({ resumeGraceMs: 0 }, {}, env.dir)
   // 等条件（issue #310）：日志是恢复副作用的产物，同样不该用固定 30ms 猜
-  await waitFor(() => env2.logs.some((line) => line.includes('重启恢复任务')), { what: '重启恢复日志出现' })
+  await waitFor(() => env2.logs.some((line) => line.includes('重启恢复任务')), { message: '重启恢复日志出现' })
   const resumeLog = env2.logs.find((line) => line.includes('重启恢复任务'))
   assert.ok(resumeLog !== undefined, 'resume info log emitted')
   assert.ok(resumeLog.startsWith('[dsh-task-reliability]'), 'log carries the unified plugin prefix')

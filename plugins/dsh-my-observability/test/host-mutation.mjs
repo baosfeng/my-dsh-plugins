@@ -21,6 +21,7 @@ import {
   jsonOf,
   topAgent,
   dispatchEvent,
+  storeReady,
 } from './lib/helpers.mjs'
 
 const disposeAlls = []
@@ -29,8 +30,6 @@ afterAll(() => {
   for (const disposeAll of disposeAlls.splice(0)) disposeAll()
   for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
 
 function boot(config, opts) {
   const handle = bootPlugin(config, opts)
@@ -87,7 +86,6 @@ test('git routes: status/diff/commit via API on a real repo', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({})
-  await settle()
 
   // GET /git/status
   const statusRes = mockResponse()
@@ -166,7 +164,6 @@ test('git routes: staged diff and review staged flag', async () => {
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   git(repo, 'add', 'src/a.js')
   const { api } = boot({})
-  await settle()
   const diffRes = mockResponse()
   await invoke(
     api,
@@ -181,7 +178,6 @@ test('git routes: staged diff and review staged flag', async () => {
 
 test('oversized request body yields 400 with a message', async () => {
   const { api } = boot({})
-  await settle()
   const big = `{"repoPath":"${'x'.repeat(1_100_000)}"}`
   const res = mockResponse()
   await invoke(api, mockRequest({ url: '/observability/api/git/commit', method: 'POST', body: big }), res)
@@ -191,7 +187,6 @@ test('oversized request body yields 400 with a message', async () => {
 
 test('malformed JSON body yields 400 from the error path', async () => {
   const { api } = boot({})
-  await settle()
   const res = mockResponse()
   await invoke(api, mockRequest({ url: '/observability/api/git/commit', method: 'POST', body: '{nope' }), res)
   assert.equal(res.writeHeadStatus, 400)
@@ -215,7 +210,7 @@ test('store filters structurally invalid events on load', async () => {
     writeFileSync(join(home, 'observability', 'audit.json'), JSON.stringify(state), 'utf8')
     const second = bootPlugin({}, { home })
     disposeAlls.push(second.disposeAll)
-    await settle()
+    await storeReady(second.api)
     const good = mockResponse()
     await invoke(second.api, mockRequest({ url: '/observability/api/events?sessionId=good-session' }), good)
     assert.equal(jsonOf(good).value.length, 1, 'valid events survive')
@@ -229,7 +224,7 @@ test('store filters structurally invalid events on load', async () => {
 
 test('store global cap evicts oldest sessions', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   // 两个会话各塞满到全局上限触发轮转淘汰：先写 s1 大量事件，再写 s2，
   // 超限后最早活动的 s1 整桶被淘汰
   for (let i = 0; i < 100; i += 1) {
@@ -245,7 +240,7 @@ test('store global cap evicts oldest sessions', async () => {
 
 test('audit ignores null agents and null args', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   await dispatchEvent(listeners, 'agent/status', { agent: null, status: 'idle' })
   await dispatchEvent(listeners, 'tools/pre-execute', { name: 'bash', agent: null }, async () => {})
   await dispatchEvent(
@@ -263,7 +258,7 @@ test('audit ignores null agents and null args', async () => {
 
 test('audit marks unknown agent type without session header', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   await dispatchEvent(listeners, 'agent/status', { agent: { id: 'strange' }, status: 'idle' })
   const events = jsonOf(
     await invoke(api, mockRequest({ url: '/observability/api/events?sessionId=strange' }), mockResponse()),
@@ -273,7 +268,7 @@ test('audit marks unknown agent type without session header', async () => {
 
 test('tool_result flags object errors and tolerates non-objects', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   await dispatchEvent(listeners, 'tools/execute', { name: 'bash', agent: topAgent('s1') }, async () => null)
   await dispatchEvent(listeners, 'tools/execute', { name: 'bash', agent: topAgent('s1') }, async () => ({ error: {} }))
   const events = jsonOf(
@@ -286,7 +281,7 @@ test('tool_result flags object errors and tolerates non-objects', async () => {
 
 test('tool_call summary picks the first known text key', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   await dispatchEvent(
     listeners,
     'tools/pre-execute',
@@ -318,7 +313,6 @@ test('AI timeout degrades with a note', async () => {
     }),
   }
   const { api } = boot({ aiTimeoutMs: 300 }, { agents })
-  await settle()
   const res = mockResponse()
   await invoke(
     api,
@@ -356,7 +350,7 @@ test('jsonlFile falls back to ~/.dsh without DSH_HOME', async () => {
 
 test('per-session cap boundary: exactly 2000 kept, 2001 trims one', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   for (let i = 0; i < 2000; i += 1) {
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('edge'), status: `s${i}` })
   }
@@ -375,7 +369,7 @@ test('per-session cap boundary: exactly 2000 kept, 2001 trims one', async () => 
 
 test('store global cap evicts oldest sessions at 20000', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   // 11 个会话 × 2000 = 22000 条，触发全局上限轮转淘汰
   for (let s = 0; s < 11; s += 1) {
     const id = `gcap-${s}`
@@ -392,7 +386,7 @@ test('store global cap evicts oldest sessions at 20000', async () => {
 
 test('events query tolerates null type and odd limits', async () => {
   const { listeners, api } = boot({})
-  await settle()
+  await storeReady(api)
   await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'running' })
   await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'idle' })
   const all = jsonOf(
@@ -420,7 +414,7 @@ test('store treats structurally invalid JSON root as empty', async () => {
     writeFileSync(join(home, 'observability', 'audit.json'), JSON.stringify({ foo: 1 }), 'utf8')
     const second = bootPlugin({}, { home })
     disposeAlls.push(second.disposeAll)
-    await settle()
+    await storeReady(second.api)
     const res = mockResponse()
     await invoke(second.api, mockRequest({ url: '/observability/api/status' }), res)
     assert.equal(jsonOf(res).value.auditCount, 0, 'invalid root yields empty state')
@@ -505,7 +499,6 @@ test('AI unavailable when agents is null or create is not a function', async () 
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   for (const agents of [null, { create: 'nope' }]) {
     const { api } = boot({}, { agents })
-    await settle()
     const value = await reviewWith(api, repo)
     assert.equal(value.ai.failed, true, 'degraded for malformed agents service')
     assert.ok(value.ai.note.includes('unavailable'), 'unavailable noted')
@@ -527,7 +520,6 @@ test('AI prompt truncates oversized diffs', async () => {
       }),
     },
   )
-  await settle()
   const value = await reviewWith(api, repo)
   assert.equal(value.ai.verdict, 'approve')
   assert.ok(promptText.includes('截断'), 'truncation marker present')
@@ -551,7 +543,6 @@ test('AI prompt handles empty rule issues', async () => {
       }),
     },
   )
-  await settle()
   const value = await reviewWith(api, repo)
   assert.equal(value.ai.verdict, 'approve')
   assert.ok(promptText.includes('（无）'), 'empty rules marker')
@@ -565,7 +556,6 @@ test('AI conclusion rejects non-object JSON', async () => {
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   for (const sessionText of ['[1,2]', 'null', '42']) {
     const { api } = boot({}, { agents: aiAgents(sessionText) })
-    await settle()
     const value = await reviewWith(api, repo)
     assert.equal(value.ai.failed, true, `non-object JSON ${sessionText} degrades`)
   }
@@ -578,7 +568,6 @@ test('AI conclusion normalizes odd summary/topIssues shapes', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({}, { agents: aiAgents('{"verdict":"approve","summary":42,"topIssues":"nope"}') })
-  await settle()
   const value = await reviewWith(api, repo)
   assert.equal(value.ai.summary, '', 'non-string summary normalized')
   assert.deepEqual(value.ai.topIssues, [], 'non-array topIssues normalized')
@@ -591,7 +580,6 @@ test('AI conclusion with empty session text degrades', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({}, { agents: aiAgents('') })
-  await settle()
   const value = await reviewWith(api, repo)
   assert.equal(value.ai.failed, true, 'empty session text degrades')
 })
@@ -620,7 +608,7 @@ test('fence: bare loopback and trusted host with port', () => {
 test('routes tolerate malformed webRuntime', async () => {
   for (const webRuntime of [null, { trustedHosts: 'nope' }]) {
     const { api } = boot({}, { webRuntime })
-    await settle()
+    await storeReady(api)
     const res = mockResponse()
     await invoke(api, mockRequest({ url: '/observability/api/status' }), res)
     assert.equal(res.writeHeadStatus, 200, 'status still served with malformed webRuntime')
@@ -629,7 +617,7 @@ test('routes tolerate malformed webRuntime', async () => {
 
 test('apply with undefined config keeps defaults', async () => {
   const { api } = boot(undefined)
-  await settle()
+  await storeReady(api)
   const res = mockResponse()
   await invoke(api, mockRequest({ url: '/observability/api/status' }), res)
   const value = jsonOf(res).value

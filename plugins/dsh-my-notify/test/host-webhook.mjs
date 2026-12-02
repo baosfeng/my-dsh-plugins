@@ -19,6 +19,7 @@ import { apply } from '../lib/index.js'
 import { createFailureLog, createWebhookStore, FAILURE_LOG_LIMIT } from '../lib/webhook-store.js'
 import { RETRY_MAX } from '../lib/webhook/pusher.js'
 import { patchFileOf } from 'dsh-shared'
+import { waitFor } from '../../dsh-shared/test-kit/wait.mjs'
 
 const tmpDirs = []
 const disposeAlls = []
@@ -150,9 +151,11 @@ const topAgent = (id) => ({
   session: { header: { cwd: '/work/alpha' }, __title: `标题-${id}` },
 })
 
-/** 等待异步 webhook 推送完成（fire-and-forget 成功路径）。 */
-function flush() {
-  return new Promise((resolve) => setTimeout(resolve, 20))
+/** 等异步 webhook 推送**已发起**（fire-and-forget 成功路径）：判据是 mock fetch
+ *  真的被调用过，不是「我猜 20ms 够了」（issue #335）。推送内部是否写完由各用例
+ *  后续的 body 断言把关，等待不放宽任何判据。 */
+function flush(mock) {
+  return waitFor(() => mock.calls.length > 0, { message: 'webhook 推送已发起（fetch 被调用）' })
 }
 
 /**
@@ -173,27 +176,9 @@ function yieldLoop() {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-/**
- * 等待条件成立（轮询间隔为递增的动态延时），超时抛出**带诊断**的错误。
- *
- * 判据是「条件成立」而非墙钟：`timeoutMs` 只是停机保护。超时信息里带上进度
- * 诊断，让下一次红能一眼区分「环境把进程饿死了（链没走完）」与「链路缺陷
- * （链走完了但没留痕）」——后者会以断言失败呈现，而不是超时。
- */
-async function waitFor(condition, { timeoutMs, label, diagnose }) {
-  const started = Date.now()
-  const deadline = started + timeoutMs
-  let interval = 1
-  for (;;) {
-    if (condition()) return
-    if (Date.now() >= deadline) {
-      const progress = diagnose === undefined ? '' : `（${diagnose()}）`
-      throw new Error(`等待超时 ${timeoutMs}ms：${label}${progress}，已等待 ${Date.now() - started}ms`)
-    }
-    await new Promise((resolve) => setTimeout(resolve, interval))
-    interval = Math.min(interval * 2, 100)
-  }
-}
+/* 条件等待统一走仓库 test-kit（issue #335）：`timeoutMs` 只是停机保护，判据是
+ * 「条件成立」；超时抛出带条件描述的错（诊断信息拼进 `message`）。
+ * test-kit 用固定轮询间隔（默认 10ms），比旧实现的 1→2→4…100ms 递增更快收敛。 */
 
 /** 覆盖 global fetch 的 mock（记录调用，返回固定响应）。 */
 function installFetch(handler) {
@@ -242,7 +227,7 @@ test(
         const mock = installFetch(() => ({ ok: true }))
         try {
           await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'idle' })
-          await flush()
+          await flush(mock)
           assert.equal(mock.calls.length, 1, 'only the end-matching webhook is pushed')
           assert.equal(urlHost(mock.calls[0].url), 'qyapi.weixin.qq.com', 'wecom URL used')
           const body = JSON.parse(mock.calls[0].options.body)
@@ -275,7 +260,7 @@ test(
             { name: 'ask_user_question', agent: topAgent('a1'), arguments: { questions: [{ header: '确认部署' }] } },
             async () => {},
           )
-          await flush()
+          await flush(mock)
           assert.equal(mock.calls.length, 1, 'ask event pushed')
           const body = JSON.parse(mock.calls[0].options.body)
           assert.equal(body.msg_type, 'text')
@@ -312,7 +297,7 @@ test(
             res,
           )
           assert.equal(res.writeHeadStatus, 200, 'trigger accepted')
-          await flush()
+          await flush(mock)
           assert.equal(mock.calls.length, 1, 'remote event pushed to generic webhook')
           const body = JSON.parse(mock.calls[0].options.body)
           assert.equal(body.kind, 'remote')
@@ -345,7 +330,7 @@ test(
             { type: 'assistant/message', data: { usage: { inputTokens: 100, outputTokens: 50 } } },
           )
           await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'idle' })
-          await flush()
+          await flush(mock)
           assert.equal(mock.calls.length, 1, 'end webhook pushed')
           const body = JSON.parse(mock.calls[0].options.body)
           assert.ok(body.text.content.includes('标题-s1'), 'carries the session title')
@@ -388,7 +373,7 @@ test(
           const mock = installFetch(() => ({ ok: true }))
           try {
             await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'idle' })
-            await flush()
+            await flush(mock)
             assert.equal(mock.calls.length, 1, `webBaseUrl=${JSON.stringify(webBaseUrl)} pushes end webhook`)
             const body = JSON.parse(mock.calls[0].options.body)
             assert.equal(body.sessionUrl, expected, `webBaseUrl=${JSON.stringify(webBaseUrl)} produces sessionUrl`)
@@ -423,7 +408,7 @@ test(
             },
             async () => {},
           )
-          await flush()
+          await flush(mock)
           assert.equal(mock.calls.length, 1, 'ask webhook pushed via template')
           const body = JSON.parse(mock.calls[0].options.body)
           assert.equal(body.msgtype, 'text', 'template channel renders as text')
@@ -564,11 +549,18 @@ test(
           // 等的是**链终结这一条件**——第 RETRY_MAX+1 次尝试已发生即代表链已走到末尾，
           // 不再猜「1s+2s+4s ≈ 7s」这种墙钟时长：进程被暂停/节流时链的墙钟会膨胀，
           // 旧写法（固定 12s deadline）会在链完成前放弃轮询，报出误导性的 0 !== 1。
-          await waitFor(() => mock.calls.length >= RETRY_MAX + 1, {
-            timeoutMs: FAILURE_WAIT_MS,
-            label: 'webhook 重试链未终结',
-            diagnose: () => `已 fetch ${mock.calls.length}/${RETRY_MAX + 1} 次`,
-          })
+          // 诊断价值不丢：链没走完 → 这里的 waitFor 超时（并补上已 fetch 次数）；
+          // 链走完但没留痕 → 下面的断言失败。两者仍一眼可分。
+          try {
+            await waitFor(() => mock.calls.length >= RETRY_MAX + 1, {
+              timeout: FAILURE_WAIT_MS,
+              message: `webhook 重试链未终结（需 fetch ${RETRY_MAX + 1} 次）`,
+            })
+          } catch (error) {
+            throw new Error(`${error.message}；实际已 fetch ${mock.calls.length}/${RETRY_MAX + 1} 次`, {
+              cause: error,
+            })
+          }
           // 链终结后 onFailure 已同步调用；让出到 check 阶段确保 microtask 收尾
           await yieldLoop()
           const res = mockResponse()

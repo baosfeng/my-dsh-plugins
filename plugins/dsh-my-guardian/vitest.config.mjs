@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import root from '../../vitest.config.mjs'
 
-// 阈值分两档（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
 // 行 88 / 分支 78 / 函数 85。核心 = 宿主/依赖巡检的状态机与权限面（state / events /
 // mount / api / startup-check / host-inventory / dep-version / dep-precheck）。
 // index.js 是注册胶水，dep-hints 是文案，留在全局档。

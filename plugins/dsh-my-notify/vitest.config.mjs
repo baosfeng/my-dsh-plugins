@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import root from '../../vitest.config.mjs'
 
-// 阈值分两档（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
 // 行 88 / 分支 78 / 函数 85。核心 = 投递主流程（模板渲染 / 卡片组装 / 渠道配置 /
 // webhook 推送）、HTTP 路由、会话事件与监听。index.js 是注册胶水，defaults 是默认值表，
 // token-meter 是薄计量，留在全局档。

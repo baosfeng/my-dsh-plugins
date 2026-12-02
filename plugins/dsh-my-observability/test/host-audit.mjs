@@ -16,6 +16,7 @@ import {
   dispatchEvent,
   invoke,
   jsonOf,
+  storeReady,
 } from './lib/helpers.mjs'
 import { waitForFile } from '../../dsh-shared/test-kit/wait.mjs'
 
@@ -60,10 +61,9 @@ afterAll(() => {
   for (const disposeAll of disposeAlls.splice(0)) disposeAll()
 })
 
-/** 让出事件循环 / 等 store 异步加载折返（与负载无关的短等待）。
- *  ⚠️ **不要用它等落盘**：落盘等待只走 `await disposeAll()` + `waitPersisted(...)` 两个
- *  确定性信号。固定墙钟赌 IO 完成正是 CI run #35411633023「0 !== 3」的根因。 */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
+/* 等待一律走可观测条件（issue #335）：启动就绪 → test/lib/helpers.mjs 的 `storeReady`；
+ *  落盘等待只走 `await disposeAll()` + `waitPersisted(...)` 两个确定性信号。
+ *  固定墙钟赌 IO 完成正是 CI run #35411633023「0 !== 3」的根因。 */
 
 /** 审计 jsonl 中某会话的事件行数（不可读 → 0，便于在轮询里表达「还没落盘」）。 */
 function persistedCount(text, sessionId) {
@@ -124,7 +124,7 @@ test('audit suite', async () => {
   // ── 2. agent/status → agent_status 事件（含顶层/子代理标记）──────────
   {
     const { listeners, api } = boot({})
-    await settle()
+    await storeReady(api)
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'running' })
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'idle' })
     const events = await eventsOf(api, '?sessionId=s1')
@@ -140,7 +140,7 @@ test('audit suite', async () => {
   // ── 3. 子代理标记（origin/delegationDepth/subagentDepth）──────────────
   {
     const { listeners, api } = boot({})
-    await settle()
+    await storeReady(api)
     await dispatchEvent(listeners, 'agent/status', {
       agent: { id: 'sub1', session: { header: { origin: 'subagent' } } },
       status: 'idle',
@@ -158,7 +158,6 @@ test('audit suite', async () => {
   // ── 4. llm/stream：包装流透传全部 chunk + start/end 统计 ─────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     const chunks = [
       { type: 'reasoning-delta', index: 0, text: 'hello ' },
       { type: 'reasoning-delta', index: 0, text: 'world' },
@@ -188,7 +187,6 @@ test('audit suite', async () => {
   // ── 5. llm/stream 错误：error 事件 + 错误向上传播 ────────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     async function* failingStream() {
       yield { type: 'text-delta', index: 0, text: 'a' }
       throw new Error('boom')
@@ -208,7 +206,6 @@ test('audit suite', async () => {
   // ── 6. llm/stream 无 sessionId：不记录，原样返回 next() 流 ───────────
   {
     const { listeners, api } = boot({})
-    await settle()
     async function* plain() {
       yield 'raw'
     }
@@ -223,7 +220,6 @@ test('audit suite', async () => {
   // ── 7. tools/pre-execute → tool_call + next() 透传 ───────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     let nextCalled = false
     await dispatchEvent(
       listeners,
@@ -244,7 +240,6 @@ test('audit suite', async () => {
   // ── 8. 参数摘要：长文本截断 + 换行取首行 ─────────────────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     const long = `${'x'.repeat(300)}\nsecond line`
     await dispatchEvent(
       listeners,
@@ -261,7 +256,6 @@ test('audit suite', async () => {
   // ── 9. tools/execute → tool_result + next() 结果透传 ─────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     let nextCalled = false
     const result = await dispatchEvent(
       listeners,
@@ -284,7 +278,6 @@ test('audit suite', async () => {
   // ── 10. tools/execute 失败结果 → ok: false ───────────────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(listeners, 'tools/execute', { name: 'bash', agent: topAgent('s1') }, async () => ({
       error: { message: 'failed' },
     }))
@@ -295,7 +288,6 @@ test('audit suite', async () => {
   // ── 11. tools/* 无 agent 时：pre-execute 不记录但 next 照常 ──────────
   {
     const { listeners, api } = boot({})
-    await settle()
     let nextCalled = false
     await dispatchEvent(listeners, 'tools/pre-execute', { name: 'bash' }, async () => {
       nextCalled = true
@@ -308,7 +300,6 @@ test('audit suite', async () => {
   // ── 12. 会话隔离：不同会话事件互不可见 ───────────────────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('sA'), status: 'idle' })
     await new Promise((resolve) => setTimeout(resolve, 5))
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('sB'), status: 'idle' })
@@ -332,7 +323,6 @@ test('audit suite', async () => {
   // ── 12b. user/message → user_message 事件 + 会话标题 ─────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(
       listeners,
       'session/event',
@@ -365,7 +355,6 @@ test('audit suite', async () => {
   // ── 13. type 过滤 + limit ────────────────────────────────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'running' })
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('s1'), status: 'idle' })
     const onlyRunning = await eventsOf(api, '?sessionId=s1&type=agent_status&limit=1')
@@ -378,7 +367,7 @@ test('audit suite', async () => {
     const sharedHome = createTempHome()
     try {
       const first = bootPlugin({}, { home: sharedHome })
-      await settle()
+      await storeReady(first.api)
       await recordThreeEvents(first.listeners, 'persist-1')
       // 落盘等待只认两个确定性信号，不认墙钟：
       //   ① await disposeAll() —— store.dispose() 返回落盘链（写完成即 resolve）；
@@ -406,7 +395,6 @@ test('audit suite', async () => {
   // ── 15. 每会话上限：FIFO 截断到 MAX_EVENTS_PER_SESSION ───────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     for (let i = 0; i < 2050; i += 1) {
       await dispatchEvent(listeners, 'agent/status', { agent: topAgent('cap-1'), status: `s${i}` })
     }
@@ -419,7 +407,6 @@ test('audit suite', async () => {
   // ── 16. 路由 fence：跨域/非 loopback 拒绝 ────────────────────────────
   {
     const { api } = boot({})
-    await settle()
     const evil = mockResponse()
     await invoke(api, mockRequest({ url: '/observability/api/status', host: 'evil.example.com' }), evil)
     assert.equal(evil.writeHeadStatus, 403, 'cross-authority rejected')
@@ -439,7 +426,6 @@ test('audit suite', async () => {
   // ── 17. 未知方法 → 404 ───────────────────────────────────────────────
   {
     const { api } = boot({})
-    await settle()
     const res = mockResponse()
     await invoke(api, mockRequest({ url: '/observability/api/nope' }), res)
     assert.equal(res.writeHeadStatus, 404)
@@ -448,7 +434,6 @@ test('audit suite', async () => {
   // ── 18. sessionId='*'：全部会话合并（导出范围「全部会话」用）──────────
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('sa'), status: 'idle' })
     await dispatchEvent(listeners, 'agent/status', { agent: topAgent('sb'), status: 'running' })
     const all = await eventsOf(api, '?sessionId=*')
@@ -466,7 +451,6 @@ test('audit suite', async () => {
   // ── 19. 插件事件采集（issue #154）：task-reliability/* → plugin_event ──
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(listeners, 'task-reliability/intervention', {
       sessionId: 's1',
       action: 'repeat-break',
@@ -504,7 +488,6 @@ test('audit suite', async () => {
   // ── 20. 插件事件：无 sessionId 不记录；参数长文本截断 ────────────────
   {
     const { listeners, api } = boot({})
-    await settle()
     await dispatchEvent(listeners, 'task-reliability/rescue', { action: 'wake-stalled' })
     const longReason = `${'x'.repeat(300)} tail`
     await dispatchEvent(listeners, 'task-reliability/verify', {
@@ -523,7 +506,7 @@ test('audit suite', async () => {
     const sharedHome = createTempHome()
     try {
       const first = bootPlugin({}, { home: sharedHome })
-      await settle()
+      await storeReady(first.api)
       await dispatchEvent(first.listeners, 'task-reliability/intervention', {
         sessionId: 'persist-plugin',
         action: 'steer-continue',
@@ -553,7 +536,7 @@ test('audit suite', async () => {
     const sharedHome = createTempHome()
     try {
       const first = bootPlugin({}, { home: sharedHome })
-      await settle()
+      await storeReady(first.api)
       await dispatchEvent(first.listeners, 'task-reliability/intervention', {
         sessionId: 'zero-wait',
         action: 'steer-continue',
@@ -576,7 +559,6 @@ test('audit suite', async () => {
   // ── 23. 插件事件受每会话上限约束（与现有事件同一 FIFO 桶）───────────
   {
     const { listeners, api } = boot({})
-    await settle()
     for (let i = 0; i < 2050; i += 1) {
       await dispatchEvent(listeners, 'task-reliability/intervention', {
         sessionId: 'cap-plugin',
@@ -604,7 +586,7 @@ test('audit suite', async () => {
     const sharedHome = createTempHome()
     try {
       const first = bootPlugin({}, { home: sharedHome })
-      await settle()
+      await storeReady(first.api)
       await recordThreeEvents(first.listeners, 'slow-io-1')
       await first.disposeAll()
       await waitPersisted(sharedHome, 'slow-io-1', 3)

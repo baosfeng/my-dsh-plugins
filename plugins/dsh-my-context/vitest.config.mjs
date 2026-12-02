@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import root from '../../vitest.config.mjs'
 
-// 阈值分两档（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
 // 行 88 / 分支 78 / 函数 85。核心 = 上下文计量的持久化与状态（store / persist /
 // state）、事件流（events）与 HTTP 路由。meter / budget / overflow 是纯计算，
 // constants 是常量表，留在全局档。

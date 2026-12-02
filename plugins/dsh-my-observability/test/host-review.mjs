@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { dirSync } from 'tmp'
 import { parseDiff, isTestFile, isSourceFile } from '../lib/diff.js'
 import { reviewRules, LARGE_DIFF_LINES } from '../lib/review.js'
-import { bootPlugin, mockRequest, mockResponse, invoke, jsonOf } from './lib/helpers.mjs'
+import { bootPlugin, mockRequest, mockResponse, invoke, jsonOf, storeReady } from './lib/helpers.mjs'
 
 const tmpDirs = []
 const disposeAlls = []
@@ -19,8 +19,6 @@ afterAll(() => {
   for (const disposeAll of disposeAlls.splice(0)) disposeAll()
   for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
 
 function createRepo() {
   const dir = dirSync({ unsafeCleanup: true, prefix: 'dsh-obs-review-' }).name
@@ -221,7 +219,7 @@ test('POST /review returns a rule report for a real repo', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconsole.log("debug")\n')
   const { api } = boot({})
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, {
     repoPath: repo,
     staged: false,
@@ -238,7 +236,6 @@ test('POST /review returns a rule report for a real repo', async () => {
 
 test('POST /review validates repoPath', async () => {
   const { api } = boot({})
-  await settle()
   const missing = await postReview(api, {})
   assert.equal(missing.status, 400)
   const notRepo = await postReview(api, { repoPath: '/nonexistent-path-xyz' })
@@ -306,7 +303,7 @@ test('POST /review with aiReview merges the AI conclusion', async () => {
       }),
     },
   )
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, { repoPath: repo, aiReview: true })
   assert.equal(status, 200)
   assert.ok(/^obs-review-\d+-[0-9a-f]{6}$/.test(createdSessionId), 'sessionId uses crypto random hex suffix')
@@ -327,7 +324,7 @@ test('AI failure degrades without breaking the rule report', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({}, { agents: agentsMock({ createThrows: true }) })
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, { repoPath: repo })
   assert.equal(status, 200)
   assert.equal(value.value.ai.enabled, true)
@@ -344,7 +341,7 @@ test('AI 审查上下文：snapshotEvents 优先（新 API，issue #165）', asy
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconsole.log("debug")\n')
   const { api } = boot({}, { agents: agentsMock({ sessionMode: 'snapshot' }) })
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, { repoPath: repo, aiReview: true })
   assert.equal(status, 200)
   assert.equal(value.value.ai.enabled, true)
@@ -358,7 +355,7 @@ test('AI 审查上下文：events 兜底（旧 API，issue #165）', async () =>
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconsole.log("debug")\n')
   const { api } = boot({}, { agents: agentsMock({ sessionMode: 'events' }) })
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, { repoPath: repo, aiReview: true })
   assert.equal(status, 200)
   assert.equal(value.value.ai.verdict, 'changes', 'events 提供会话快照 → AI 结论解析成功')
@@ -371,7 +368,7 @@ test('AI 审查上下文：都没有 → 降级不崩溃（issue #165）', async
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconsole.log("debug")\n')
   const { api } = boot({}, { agents: agentsMock({ sessionMode: 'none' }) })
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, { repoPath: repo, aiReview: true })
   assert.equal(status, 200)
   assert.equal(value.value.ai.enabled, true)
@@ -386,7 +383,7 @@ test('AI unavailable (no agents service) degrades gracefully', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({})
-  await settle()
+  await storeReady(api)
   const { status, value } = await postReview(api, { repoPath: repo })
   assert.equal(status, 200)
   assert.equal(value.value.ai.failed, true)
@@ -400,7 +397,7 @@ test('unparseable AI output degrades with a parse note', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({}, { agents: agentsMock({ sessionText: 'not json at all' }) })
-  await settle()
+  await storeReady(api)
   const { value } = await postReview(api, { repoPath: repo })
   assert.equal(value.value.ai.failed, true)
   assert.ok(value.value.ai.note.includes('解析失败'), 'parse failure noted')
@@ -420,7 +417,7 @@ test('AI conclusion inside a markdown fence is parsed', async () => {
       }),
     },
   )
-  await settle()
+  await storeReady(api)
   const { value } = await postReview(api, { repoPath: repo })
   assert.equal(value.value.ai.verdict, 'approve', 'fenced JSON parsed')
 })
@@ -432,14 +429,14 @@ test('config aiReview: false disables AI even when agents exist', async () => {
   git(repo, 'commit', '-m', 'chore: seed')
   writeFileSync(join(repo, 'src/a.js'), 'const x = 1\nconst y = 2\n')
   const { api } = boot({ aiReview: false }, { agents: agentsMock() })
-  await settle()
+  await storeReady(api)
   const { value } = await postReview(api, { repoPath: repo })
   assert.equal(value.value.ai.enabled, false, 'config gate honored')
 })
 
 test('GET /status exposes audit stats and aiReview flag', async () => {
   const { api } = boot({})
-  await settle()
+  await storeReady(api)
   const res = mockResponse()
   await invoke(api, mockRequest({ url: '/observability/api/status' }), res)
   const value = jsonOf(res).value
@@ -465,7 +462,7 @@ test('aiProvider/aiModel/aiCwd options are forwarded to agents.create', async ()
       }),
     },
   )
-  await settle()
+  await storeReady(api)
   await postReview(api, { repoPath: repo })
   assert.equal(capturedOpts.agentOptions.provider, 'deepseek')
   assert.equal(capturedOpts.agentOptions.model, 'deepseek-flash')

@@ -3,7 +3,7 @@
 // 清单必须与 lib/ 下真实存在的 .js 产物一致（历史上曾引用已删除的 lib/fence.js，
 // 导致覆盖率统计静默漏项——见 CHANGELOG 的 TS 迁移条目）。
 //
-// 阈值分两档（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
 // 行 88 / 分支 78 / 函数 85。核心 = 任务状态存储与上报（store / events / api）、
 // 循环与重试（loop / repeat）、失败救援（rescue）、校验（verify）、命令执行与
 // 事件发射（command / emit）、提问交互（ask）。index.js 是注册胶水，constants 是

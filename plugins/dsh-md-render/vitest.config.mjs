@@ -7,7 +7,7 @@ import root from '../../vitest.config.mjs'
 // 浏览器功能级验证由用户本人人工自测（清单 verification/README.md），不在本仓
 // 自动化；server 端（index.js + routes.js，配置 API）纳入覆盖率门禁。
 //
-// 阈值分两档（2026-12 改革）：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
 // 行 88 / 分支 78 / 函数 85。核心 = 配置模型 / 语言围栏索引 / 会话文本提取 /
 // 资产与语言查询路由（宿主可见的 HTTP 面）。
 export default defineConfig({

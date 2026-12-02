@@ -14,82 +14,15 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 
 // ── stubbed react（stateful hooks，按组件实例隔离）────────────────────────
-let hookComponentId = null
-let hookIndex = 0
-const hookValues = new Map()
-const effectRan = new Map()
-
-function sameDeps(a, b) {
-  if (a === undefined || b === undefined) return false
-  if (a.length !== b.length) return false
-  return a.every((value, index) => Object.is(value, b[index]))
-}
-
-function withHookComponent(id, render) {
-  const outerId = hookComponentId
-  const outerIndex = hookIndex
-  hookComponentId = id
-  hookIndex = 0
-  try {
-    return render()
-  } finally {
-    hookComponentId = outerId
-    hookIndex = outerIndex
-  }
-}
-
-const componentSeen = new Map()
-
-function renderComponent(type, props) {
-  const name = typeof type.name === 'string' && type.name !== '' ? type.name : 'anon'
-  const discriminator = props !== null && typeof props === 'object' ? (props.scope ?? props.key ?? props.id ?? '') : ''
-  const seed = `${name}:${discriminator}`
-  const occurrence = componentSeen.get(seed) ?? 0
-  componentSeen.set(seed, occurrence + 1)
-  return withHookComponent(`${seed}#${occurrence}`, () => type(props))
-}
-
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
-
-function hookSlot() {
-  const key = `${hookComponentId ?? 'root'}:${hookIndex}`
-  hookIndex += 1
-  return key
-}
-
-const stubbed = {
-  createElement,
-  useState: (initial) => {
-    const key = hookSlot()
-    if (!hookValues.has(key)) {
-      const value = typeof initial === 'function' ? initial() : initial
-      hookValues.set(key, [
-        value,
-        (next) => {
-          const current = hookValues.get(key)[0]
-          hookValues.set(key, [typeof next === 'function' ? next(current) : next, hookValues.get(key)[1]])
-        },
-      ])
-    }
-    return hookValues.get(key)
-  },
-  useEffect: (fn, deps) => {
-    const key = hookSlot()
-    const previous = effectRan.get(key)
-    const shouldRun = previous === undefined || deps === undefined || !sameDeps(previous.deps, deps)
-    if (shouldRun) {
-      previous?.cleanup?.()
-      effectRan.set(key, { deps, cleanup: fn() })
-    }
-  },
-}
+// 实现来自共享 test-kit（原本 24 份重复 stub 的合并，语义见该文件头部注释）：
+//   render      同名同判别键复用槽位（React 重渲染语义）
+//   renderFresh 每次新挂载（展开元素树做报错定位时用）
+const react = createReactStub()
+const { createElement, useState, useEffect, renderFresh: renderComponent } = react
+const stubbed = { createElement, useState, useEffect }
 
 // ── 官方组件库 stub：只暴露用到的那几个导出 ─────────────────────────────────
 const uiPrimitives = {
@@ -267,10 +200,9 @@ assert.ok(capturedTab, 'settings tab registered')
 
 // ── render helpers ─────────────────────────────────────────────────────────
 function renderView() {
-  return withHookComponent('root', () => {
-    componentSeen.clear()
-    return capturedTab.component({})
-  })
+  // withComponent 的等价物：以固定实例 'root' 跑一次渲染，hook 序号归零但槽位保留
+  // （React 重渲染语义——状态要跨重渲染保留）。
+  return react.withComponent('root', () => capturedTab.component({}))
 }
 
 /** 展开函数组件后收集所有原生 <button> 节点（className + 文本 + onClick）。 */
@@ -338,9 +270,7 @@ function collectByClass(node, className, out = []) {
 
 /** 模拟「重新打开设置面板」：清空 hook 槽位与组件实例表后重新挂载。 */
 function resetPanel() {
-  hookValues.clear()
-  effectRan.clear()
-  componentSeen.clear()
+  react.reset()
 }
 
 /** 点击 Agent 记忆 tab，返回渲染结果。 */

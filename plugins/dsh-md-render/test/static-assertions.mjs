@@ -60,20 +60,12 @@ test('client bundle：不对官方元素写 style / class / aria（状态只走 
   }
   // 官方 pre 的隐藏由自有 CSS 完成，不写 el.style.display。
   assert.equal(CODE.includes('style.display'), false, 'official <pre> is hidden by plugin CSS')
-  // 接管态必须隐藏**官方全部直接子元素**，只留自有容器；且不得用直接子 <pre> 选择器。
+  // 接管态必须隐藏**官方全部直接子元素**，只留自有容器（写 `[data-mdr-view] > pre` 会漏掉 banner）。
   assert.ok(
     CODE.includes('div.md-code-block[data-mdr-view] > :not(.mdr-block){display:none !important}'),
     '接管态隐藏官方全部直接子元素（只留 .mdr-block）',
   )
   assert.equal(/\[data-mdr-view\]\s*>\s*pre/.test(CODE), false, 'must not target a direct-child <pre>')
-  // 缩放锚点：变换层 flex 居中 + 程序性缩放后显式居中补偿（两个引擎的锚点都是变换层中心）。
-  assert.ok(
-    CODE.includes('.mdr-mm-canvas{display:flex;align-items:center;justify-content:center'),
-    'the zoom transform layer centers the svg',
-  )
-  assert.ok(CODE.includes('function zoomCenterInFrame('), 'center compensation exists')
-  assert.ok(CODE.includes('translateInScaledSpace'), 'compensation factor follows engine transform order')
-  assert.equal(/data-mdr-mm-fs[^{]*\{[^}]*position:absolute/.test(CODE), false, 'transform layer stays in flow')
 })
 
 test('client bundle：单 MutationObserver（合并前两路观察收敛为一路）', () => {
@@ -86,9 +78,9 @@ test('client bundle：不含自绘助手节点 / 自绘思考块 / 旧包名', (
   for (const banned of ['ThinkBlock', 'AssistantStepView', 'stripControlTags', 'renderBlocks', 'dsh-think-zh-expand']) {
     assert.equal(CODE.includes(banned), false, 'must not contain ' + banned)
   }
-  assert.equal(CODE.includes('applyThinkExpand'), true, 'think expand is present')
-  assert.ok(CODE.includes('.click'), 'think expand dispatches a real click')
-  assert.equal(CODE.includes('applyThinkExpand(el)'), true, 'the scanner calls the think expander')
+  // think 展开的行为（派发真实 click / 幂等 / 开关）由 merged-core-behaviors.mjs 与
+  // mdr-interactions.mjs 的运行时用例覆盖；这里只要求产物里确有该能力。
+  assert.equal(CODE.includes('function applyThinkExpand('), true, 'think expand is present')
 })
 
 test('client bundle：不内联 mermaid 引擎（走 assets 静态路由）', () => {
@@ -97,14 +89,13 @@ test('client bundle：不内联 mermaid 引擎（走 assets 静态路由）', ()
 
 test('client bundle：内容渲染完全用插件自己的实现（不碰官方 MarkdownText / CodeBlock）', () => {
   assert.equal(CODE.includes('@deepseek-ai/dsh-client-ui-primitives'), false, '官方 UI 组件库不再被 require')
-  for (const needed of [
-    'function markdownNodes(',
-    'function MdrCodeBlock(',
-    'function MdrMarkdown(',
-    'function mountMdrBlock(',
-    'function ensureRenderAsset(',
-  ]) {
-    assert.ok(CODE.includes(needed), needed + ' 必须在产物里（片段静默丢失是这类构建最典型的故障模式）')
+  // 片段静默丢失是这类构建最典型的故障模式：自研渲染器必须真的**导出**。
+  const exported = [...CODE.matchAll(/Object\.assign\(exports,\{([^}]*)\}\)/g)].map((match) => match[1]).join(',')
+  for (const needed of ['markdownNodes', 'MdrCodeBlock', 'MdrMarkdown', 'mountMdrBlock', 'ensureRenderAsset']) {
+    assert.ok(
+      new RegExp('(^|[,{\\s])' + needed + '(,|})').test(exported),
+      needed + ' 必须由产物导出（片段静默丢失是这类构建最典型的故障模式）',
+    )
   }
   for (const url of ['/md-render/assets/marked-18.1.0.umd.js', '/md-render/assets/highlightjs-11.12.0.min.js']) {
     assert.equal(CODE.includes(url), true, url + ' 走 assets 懒加载')
@@ -119,5 +110,5 @@ test('自研 markdown / 代码渲染器不用 innerHTML（模型输出永不被�
   // 产物里唯一允许的 HTML 字符串消费点是 mermaid 引擎产出的 SVG（两处：卡片 / 全屏体）。
   const consumers = [...CODE.matchAll(/dangerouslySetInnerHTML/g)].length
   assert.equal(consumers, 2, 'only the mermaid svg canvases (card + fullscreen)')
-  assert.equal(CODE.includes('__html: props.svg'), true, 'the consumer is the mermaid svg card')
+  assert.ok(/__html:\s*props\.svg/.test(CODE), 'the consumer is the mermaid svg card')
 })

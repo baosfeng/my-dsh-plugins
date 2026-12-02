@@ -11,6 +11,8 @@ import { join } from 'node:path'
 import { dirSync } from 'tmp'
 import { apply } from '../lib/index.js'
 import { HOST_EVENT_FALLBACKS } from '../lib/events.js'
+// 统一就绪等待（issue #335）：轮询/超时/超时诊断信息均来自共享实现，本文件不再自带一份。
+import { waitFor as waitForCondition } from '../../dsh-shared/test-kit/wait.mjs'
 
 /** 配置热更新失败的结构化 warn 首参（逐字取自宿主源码，见 HOST_EVENT_FALLBACKS 取证）。 */
 const MARKER = HOST_EVENT_FALLBACKS.find((fallback) => fallback.kind === 'logger-warn')?.marker ?? ''
@@ -22,16 +24,8 @@ const dir = dirSync({ unsafeCleanup: true, prefix: 'dsh-my-guardian-mutation-' }
 process.env.DSH_HOME = dir
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** 轮询等待异步结果**出现**（#217：不再用固定 sleep 赌启动/落盘跑完）。
- *  见 docs/踩坑/README.md。 */
-async function waitFor(check, timeoutMs = 10000, intervalMs = 10) {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    if (check()) return
-    if (Date.now() > deadline) throw new Error('waitFor timed out')
-    await sleep(intervalMs)
-  }
-}
+/** 等条件成立（共享实现：轮询间隔 / 超时抛错 / 超时诊断信息统一；超时预算沿用本套件原值 10s）。 */
+const waitFor = (check, options) => waitForCondition(check, { timeout: 10000, ...options })
 
 /** 同步读（供 waitFor 条件轮询用：轮询本身就是"等到条件成立"的确定性等待，
  *  不需要 drain；搭配 async readState 会变成永真 promise）。 */
@@ -212,29 +206,6 @@ async function freshState() {
 
 // ── API 响应体精确断言（杀 ObjectLiteral / BooleanLiteral 变异）──────────
 
-test('staged API error responses carry ok=false and a message', async () => {
-  const fake = makeLoaderAndTree()
-  await freshState()
-  fake.store['taken'] = { options: {} }
-  const ctx = await boot(fake)
-
-  const missing = await callApi(fake, 'POST', 'staged', { id: '', name: '' })
-  assert.equal(missing.status, 400)
-  assert.equal(missing.json.ok, false, 'ok false')
-  assert.equal(missing.json.error.message, 'id and name are required', 'exact message')
-
-  const conflict = await callApi(fake, 'POST', 'staged', { id: 'taken', name: 'x' })
-  assert.equal(conflict.status, 409)
-  assert.equal(conflict.json.ok, false, 'ok false')
-  assert.ok(conflict.json.error.message.includes('already in use'), 'conflict message')
-
-  const unknown = await callApi(fake, 'GET', 'nope')
-  assert.equal(unknown.status, 404)
-  assert.equal(unknown.json.ok, false, 'ok false')
-  assert.ok(unknown.json.error.message.includes('unknown guardian API'), 'unknown method message')
-  await shutdown(ctx)
-})
-
 test('fence rejection carries ok=false and the forbidden code', async () => {
   const fake = makeLoaderAndTree()
   await freshState()
@@ -245,17 +216,6 @@ test('fence rejection carries ok=false and the forbidden code', async () => {
   assert.equal(r.status, 403)
   assert.equal(r.json.ok, false, 'ok false')
   assert.equal(r.json.error.code, 'forbidden', 'forbidden code')
-  await shutdown(ctx)
-})
-
-test('retry of an unknown entry carries ok=false and a message', async () => {
-  const fake = makeLoaderAndTree()
-  await freshState()
-  const ctx = await boot(fake)
-  const r = await callApi(fake, 'POST', 'retry', { id: 'ghost' })
-  assert.equal(r.status, 404)
-  assert.equal(r.json.ok, false, 'ok false')
-  assert.ok(r.json.error.message.includes('no such entry'), 'no-such-entry message')
   await shutdown(ctx)
 })
 

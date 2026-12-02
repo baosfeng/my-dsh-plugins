@@ -25,6 +25,8 @@ import {
 } from '../lib/dep-precheck.js'
 import { apply } from '../lib/index.js'
 import { EMPTY_HOST_INVENTORY, loadHostInventory, resetHostInventoryCache } from '../lib/host-inventory.js'
+// 统一就绪等待（issue #335）：轮询/超时/超时诊断信息均来自共享实现，本文件不再自带一份。
+import { waitFor as waitForCondition } from '../../dsh-shared/test-kit/wait.mjs'
 
 const createdDirs = []
 function freshDir() {
@@ -286,17 +288,8 @@ const readStateOrNull = (dir) => {
   }
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** 轮询等待异步结果**出现**（#217：不再用固定 sleep 赌启动/落盘跑完）。 */
-async function waitFor(check, timeoutMs = 10000, intervalMs = 10) {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    if (check()) return
-    if (Date.now() > deadline) throw new Error('waitFor timed out')
-    await sleep(intervalMs)
-  }
-}
+/** 等条件成立（共享实现：轮询间隔 / 超时抛错 / 超时诊断信息统一；超时预算沿用本套件原值 10s）。 */
+const waitFor = (check, options) => waitForCondition(check, { timeout: 10000, ...options })
 
 test('mount is skipped and quarantine records a dependency failure', async () => {
   const dir = freshDir()

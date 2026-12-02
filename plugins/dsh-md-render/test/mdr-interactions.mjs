@@ -18,6 +18,7 @@ import vm from 'node:vm'
 
 import { transformSync } from '@babel/core'
 import presetTypescript from '@babel/preset-typescript'
+import { makeElement } from './support/fake-dom.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const partsDir = join(here, '..', 'src', 'client', 'parts')
@@ -203,8 +204,15 @@ test('think：只对折叠行派发一次 click，已展开行与重复调用都
     renderOptions: { thinking: { defaultExpanded: true } },
     document: { querySelectorAll: () => rows },
   })
-  assert.ok(exports.THINK_ROW_SELECTOR.includes('[data-disclosure-row][aria-expanded]'), '官方折叠行选择器')
-  assert.ok(exports.THINK_ROW_SELECTOR.includes('[data-variant="think"]'), '思考块作用域')
+  // 选择器是跨半边契约：直接拿产物导出的选择器去匹配/不匹配真实形状（而不是比对字符串文本）。
+  const scope = makeElement('div', { 'data-variant': 'think' })
+  const hostRow = makeElement('div', { 'data-disclosure-row': 'true', 'aria-expanded': 'false' })
+  scope.appendChild(hostRow)
+  const foreign = makeElement('div')
+  const plainRow = makeElement('div', { 'data-disclosure-row': 'true', 'aria-expanded': 'false' })
+  foreign.appendChild(plainRow)
+  assert.deepEqual(scope.querySelectorAll(exports.THINK_ROW_SELECTOR), [hostRow], '命中思考块内的折叠行')
+  assert.deepEqual(foreign.querySelectorAll(exports.THINK_ROW_SELECTOR), [], '不命中思考块外的同形行')
   exports.applyThinkExpand()
   assert.equal(folded.clicks, 1, '折叠行派发一次官方 click')
   assert.equal(opened.clicks, 0, '已展开行不碰')
@@ -231,16 +239,11 @@ test('think：默认展开开关关闭 → 零动作；支持 scanner 传入根�
 
 // ── ③ context：标注头 / 来源 / 哈希 ──────────────────────────────────────
 
-test('context：宿主 pre 契约 + 标注头文案 + 来源来自 [data-context-source]', () => {
-  const source = codeOnly(readPart('context-markdown.ts'))
-  assert.ok(source.includes('pre[data-context-text="true"]'), '宿主 pre 契约选择器')
-  assert.ok(source.includes('上下文注入'), '标注头文案')
-  assert.ok(source.includes('[data-context-source]'), '来源读取宿主 producer 标记')
-  assert.ok(source.includes("'按 markdown 渲染'"), '渲染方式徽标')
-  assert.ok(source.includes('function mountMdrContext('), 'mountMdrContext 导出面')
-  assert.ok(source.includes('MDR_CONTEXT_BODY_CLASS'), 'markdown 正文容器')
-
+test('context：宿主 pre 契约选择器 + 来源 / 哈希纯函数', () => {
   const { exports } = loadPart('context-markdown.ts')
+  // 宿主契约（pre[data-context-text="true"]）是跨半边协议：直接执行真实代码断言选择器。
+  assert.equal(exports.CONTEXT_TEXT_SELECTOR, 'pre[data-context-text="true"]', '宿主 pre 契约选择器')
+  assert.equal(typeof exports.mountMdrContext, 'function', 'mountMdrContext 导出面')
   const host = { nodeType: 1, parentNode: null, querySelector: () => null, getAttribute: () => null }
   const ancestor = { nodeType: 1, parentNode: null, querySelector: () => ({ textContent: ' code-reviewer ' }) }
   host.parentNode = ancestor

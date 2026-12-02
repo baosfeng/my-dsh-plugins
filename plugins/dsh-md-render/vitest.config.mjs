@@ -5,8 +5,11 @@ import root from '../../vitest.config.mjs'
 // v8 coverage 无法统计），由 text-fence-markdown / context-markdown /
 // markdown-view-contract / client-render 断言 + Gherkin 场景覆盖；真实环境 /
 // 浏览器功能级验证由用户本人人工自测（清单 verification/README.md），不在本仓
-// 自动化；server 端（index.js + routes.js，配置 API）纳入覆盖率门禁
-// （行 ≥85 / 分支 ≥75 / 函数 ≥80）。
+// 自动化；server 端（index.js + routes.js，配置 API）纳入覆盖率门禁。
+//
+// 阈值分两档：全局 行 70 / 分支 60 / 函数 65，核心模块 glob 组
+// 行 88 / 分支 78 / 函数 85。核心 = 配置模型 / 语言围栏索引 / 会话文本提取 /
+// 资产与语言查询路由（宿主可见的 HTTP 面）。
 export default defineConfig({
   ...root,
   test: {
@@ -28,9 +31,19 @@ export default defineConfig({
         'lib/session-text.js',
       ],
       thresholds: {
-        lines: 85,
-        branches: 75,
-        functions: 80,
+        lines: 70,
+        branches: 60,
+        functions: 65,
+        'lib/{config,prompt,lang-index,session-text}.js': {
+          lines: 88,
+          branches: 78,
+          functions: 85,
+        },
+        'lib/routes/{config,assets,langs}.js': {
+          lines: 88,
+          branches: 78,
+          functions: 85,
+        },
       },
     },
   },

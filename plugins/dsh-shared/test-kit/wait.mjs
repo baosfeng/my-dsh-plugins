@@ -25,6 +25,16 @@
  * 事实写在代码里，评审时能直接看到。裸 `setTimeout(300)` 由
  * `scripts/check-test-sleeps.mjs` 在 CI 拦截（新增点必须带 `// sleep-ok: 理由`）。
  *
+ * ## 清理临时目录（`afterAll` / `after` 里删测试目录）
+ *
+ * 清理一律写成
+ * `rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })`，
+ * 不要裸删：被测代码常带 fire-and-forget 写链（防抖 timer → 异步 writeFile/rename），
+ * 写链没结清就删会撞 ENOTEMPTY/EBUSY，表现为 CI 高负载下的假红。Node 内置重试覆盖
+ * EBUSY / EMFILE / ENFILE / ENOTEMPTY / EPERM，不要自己再写重试循环（手写版通常只认前两个）。
+ * ⚠️ POSIX 上 retryDelay 按整数秒生效（`sleep(i * retryDelay / 1000)`，即 `sleep()` 的秒参数），
+ * <1000ms 的 retryDelay 前几轮等于不睡——重试次数才是兜底，别指望 50ms 是"退避"。
+ *
  * ## 为什么不是一个更长的 sleep
  *
  * 固定等待有两个坏处：快了不省（大多数用例几十毫秒就落定），慢了假失败

@@ -234,9 +234,7 @@ test('设置页样式走共享 installStyles，类名前缀与宿主变量（不
   const settingsStyle = styleTags.slice(before).find((s) => s.attrs['data-dsh-my-remote-settings'] === 'styles')
   assert.ok(settingsStyle, '注入 data-dsh-my-remote-settings="styles" 样式表')
   assert.ok(settingsStyle.textContent.includes('.dsh-my-remote-settings'), '样式类名前缀为 dsh-my-remote-settings')
-  assert.ok(settingsStyle.textContent.includes('--dsw-'), '颜色/字号走宿主 --dsw-* 变量')
   assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(settingsStyle.textContent), '不硬编码十六进制色值（主题自适应）')
-  assert.ok(settingsStyle.textContent.includes('.dsh-my-remote-toggle'), '布尔项用开关样式')
 })
 
 test('拿不到 slots 服务 / ctx.get（极简 ctx、老宿主）时静默降级，样式照旧注入', () => {

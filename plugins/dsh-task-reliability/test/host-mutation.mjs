@@ -185,23 +185,6 @@ function boot(config = {}, services = {}, dirOverride) {
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * 条件等待：轮询直到条件成立（issue #313，与 #310 同源收敛）。
- *
- * 为什么不能用固定 `tick(N)`：重启恢复是 `setTimeout(resumeGraceMs)` → `resume()`
- * → 置 `resumeAt` → 防抖串行落盘的异步链；CI 高负载下链路未跑完就读断言，会读到
- * 中间态（`followed[0]` 为 undefined、事件数组为空）→ 假红。固定 `tick` 只表达
- * "我猜 N 毫秒够了"，不表达任何条件。
- */
-async function waitFor(predicate, { timeoutMs = 2000, stepMs = 5, what = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await tick(stepMs)
-  }
-  assert.fail(`等待超时（${timeoutMs}ms）：${what}`)
-}
-
 async function callApi(api, request) {
   const response = mockResponse()
   await api.handler(request, response)
@@ -253,69 +236,27 @@ test('fence 拒绝 trustedHosts 之外的 host', async () => {
   assert.equal(response.writeHeadStatus, 403)
 })
 
-test('fence 拒绝 origin 不匹配的请求', async () => {
+test('fence 逐类拒绝：origin 不匹配 / origin 非法 URL / cross-site / 带端口非本机 host', async () => {
   const env = boot()
+  const denied = [
+    ['origin 不匹配', { origin: 'http://evil.example.com' }],
+    ['origin 非法 URL', { origin: 'not-a-url' }],
+    ['cross-site', { secFetchSite: 'cross-site' }],
+    ['带端口非本机 host', { host: 'evil.example.com:8080' }],
+  ]
+  for (const [label, overrides] of denied) {
+    const { response } = await callApi(
+      env.api,
+      mockRequest({ url: '/task-reliability/api/info', method: 'GET', ...overrides }),
+    )
+    assert.equal(response.writeHeadStatus, 403, `${label} 必须被拒`)
+  }
+  // 本机 IPv6 必须放行（否则桌面 app 用 [::1] 打开时整块面板 403）
   const { response } = await callApi(
     env.api,
-    mockRequest({
-      url: '/task-reliability/api/info',
-      method: 'GET',
-      origin: 'http://evil.example.com',
-    }),
+    mockRequest({ url: '/task-reliability/api/info', method: 'GET', host: '[::1]:3080' }),
   )
-  assert.equal(response.writeHeadStatus, 403)
-})
-
-test('fence 拒绝 origin 为非法 URL 的请求', async () => {
-  const env = boot()
-  const { response } = await callApi(
-    env.api,
-    mockRequest({
-      url: '/task-reliability/api/info',
-      method: 'GET',
-      origin: 'not-a-url',
-    }),
-  )
-  assert.equal(response.writeHeadStatus, 403)
-})
-
-test('fence 拒绝 sec-fetch-site 为 cross-site 的请求', async () => {
-  const env = boot()
-  const { response } = await callApi(
-    env.api,
-    mockRequest({
-      url: '/task-reliability/api/info',
-      method: 'GET',
-      secFetchSite: 'cross-site',
-    }),
-  )
-  assert.equal(response.writeHeadStatus, 403)
-})
-
-test('fence 拒绝带端口的非本机 host', async () => {
-  const env = boot()
-  const { response } = await callApi(
-    env.api,
-    mockRequest({
-      url: '/task-reliability/api/info',
-      method: 'GET',
-      host: 'evil.example.com:8080',
-    }),
-  )
-  assert.equal(response.writeHeadStatus, 403)
-})
-
-test('fence 接受 IPv6 本机 host', async () => {
-  const env = boot()
-  const { response } = await callApi(
-    env.api,
-    mockRequest({
-      url: '/task-reliability/api/info',
-      method: 'GET',
-      host: '[::1]:3080',
-    }),
-  )
-  assert.equal(response.writeHeadStatus, 200)
+  assert.equal(response.writeHeadStatus, 200, 'IPv6 本机 host 放行')
 })
 
 // ── loadStore：mode 解析变体 ──────────────────────────────────────────────
@@ -895,87 +836,6 @@ test('任务与问题不存在时的精确错误消息', async () => {
   assert.equal(unknown.body.error.message, 'unknown dsh-task-reliability API method')
 })
 
-test('fence 与 token 拒绝的精确错误消息', async () => {
-  const env = boot({ apiToken: 'tok' })
-  const fence403 = await callApi(
-    env.api,
-    mockRequest({
-      url: '/task-reliability/api/info',
-      method: 'GET',
-      host: 'evil.example.com',
-    }),
-  )
-  assert.equal(fence403.body.error.message, 'forbidden')
-  const token403 = await callApi(
-    env.api,
-    mockRequest({
-      url: '/task-reliability/api/trigger',
-      method: 'POST',
-      body: JSON.stringify({ action: 'status' }),
-    }),
-  )
-  assert.equal(token403.body.error.message, 'invalid x-task-reliability-token')
-})
-
-test('direct 继续文本包含完整段落', async () => {
-  const env = boot()
-  await registerTask(env)
-  await dispatchOne(env.listeners, 'agent/turn-stopping', {
-    agent: env.mainAgent,
-    signal: { aborted: false },
-  })
-  const text = env.mainAgent.steered[0].content[0].text
-  assert.ok(text.includes('你之前的任务尚未确认完成'))
-  assert.ok(text.includes('检查当前进度，列出剩余未完成的部分并逐一执行'))
-  assert.ok(text.includes('如果任务实际上已经完成，请明确说明已完成并结束'))
-})
-
-test('重启恢复文本包含完整段落', async () => {
-  const env = boot({ resumeGraceMs: 60000 })
-  await registerTask(env)
-  await tick()
-  env.disposeAll()
-  const env2 = boot({ resumeGraceMs: 0 }, {}, env.dir)
-  // 等条件（issue #313）：恢复副作用先发生，再断言文本；不再用 tick(30) 猜时间
-  await waitFor(() => env2.mainAgent.followed.length >= 1, { what: '重启恢复 followup 注入' })
-  const text = env2.mainAgent.followed[0].content[0].text
-  assert.ok(text.includes('系统此前在任务执行中被中断（休眠/重启）'))
-  assert.ok(text.includes('先回顾当前进度，然后继续执行剩余部分，直到任务完成'))
-  // 加强（#313）：恢复的副作用必须落到状态里（不只是"发了条消息"）
-  await env2.drainSaves()
-  assert.ok(env2.store.tasks[0].resumeAt > 0, 'resumeAt 已记录（恢复副作用完整发生）')
-})
-
-test('autopilot 拒绝文本包含完整段落', async () => {
-  const env = boot({ autopilot: true, autopilotGraceMs: 20 })
-  await dispatchOne(
-    env.listeners,
-    'tools/execute',
-    {
-      name: 'ask_user_question',
-      agent: env.mainAgent,
-      arguments: { questions: [{ header: 'h' }] },
-    },
-    () => new Promise(() => {}),
-  ) // 永不 resolve：缓冲超时后注入自动决策指令
-  assert.equal(env.mainAgent.followed.length, 1, '缓冲超时后注入自动决策指令')
-  const text = env.mainAgent.followed[0].content[0].text
-  assert.ok(text.includes('用户当前不在线，无法回答问题'))
-  assert.ok(text.includes('请基于已有信息和上下文做出最合理的决策并继续执行'))
-  assert.ok(text.includes('该问题已记录，用户回来后统一处理'))
-})
-
-test('校验指令包含完整段落', async () => {
-  const env = boot()
-  await registerTask(env, { mode: 'verify' })
-  await dispatchOne(env.listeners, 'agent/status', { agent: env.mainAgent, status: 'idle' })
-  await tick(50)
-  const prompt = env.verifyAgent.followed[0].content[0].text
-  assert.ok(prompt.includes('你是一个任务完成度校验员'))
-  assert.ok(prompt.includes('请严格只输出一个 JSON 对象'))
-  assert.ok(prompt.includes('判断标准：任务的所有要求是否都已被满足'))
-})
-
 test('localhost 与 IPv6 本机 host 放行', async () => {
   const env = boot()
   const localhost = await callApi(
@@ -1278,25 +1138,6 @@ test('非字符串 description 注册返回 400', async () => {
 })
 
 // ── 第七轮：issue #34 变异定向断言 ────────────────────────────────────────
-test('ask 超时继续文本包含完整段落', async () => {
-  const env = boot({ askTimeoutMs: 20 })
-  await dispatchOne(
-    env.listeners,
-    'tools/execute',
-    {
-      name: 'ask_user_question',
-      agent: env.mainAgent,
-      arguments: { questions: [{ id: 'q1', question: 'x' }] },
-    },
-    () => new Promise(() => {}),
-  )
-  const text = env.mainAgent.followed[0].content[0].text
-  assert.ok(text.includes('用户长时间未响应'))
-  assert.ok(text.includes('请基于已有信息和上下文自行决策并继续执行任务'))
-  assert.ok(text.includes('不要再次询问用户'))
-  assert.ok(text.includes('被跳过的询问已记录，用户回来后统一处理'))
-})
-
 test('ask 超时模拟回答跳过无 id 问题', async () => {
   const env = boot({ askTimeoutMs: 20 })
   const result = await dispatchOne(

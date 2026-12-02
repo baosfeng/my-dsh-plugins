@@ -528,13 +528,6 @@ test('未知子命令返回错误', async () => {
 })
 
 // ── 与 HTTP API 逻辑复用断言（无重复实现） ────────────────────────────────
-test('复用：command.js 直接复用现有 store/API 函数（无重复实现）', () => {
-  const source = readFileSync(new URL('../lib/command.js', import.meta.url), 'utf8')
-  assert.ok(source.includes("import { activeTaskOf, answerQuestion, registerTask } from './store.js'"))
-  assert.ok(source.includes("import { wakeStalledTask } from './verify.js'"))
-  assert.ok(source.includes("import { applyMode } from './api.js'"))
-})
-
 test('复用：autopilot 子命令与 HTTP API mode 动作效果一致（同一 applyMode）', async () => {
   const env = boot()
   await runCommand(env, 'autopilot on')

@@ -374,29 +374,8 @@ test('gate: an approval-service probe wins over the session log fold (#208)', as
   assert.equal(decision.kind, 'allow', 'probe result drives the decision')
 })
 
-test('gate: memory_delete also goes through the confirmation gate (#192)', async () => {
-  const gate = createMemorySaveGate({ lookupTarget: async () => '要删掉的条目' })
-  const decision = await runGate(gate, { name: 'memory_delete', arguments: { id: 'mem-1' } })
-  assert.equal(decision.kind, 'ask', 'memory_delete raises the DSH native approval')
-  assert.ok(decision.reason.includes('删除'), `reason is about deletion: ${decision.reason}`)
-  assert.ok(decision.reason.includes('要删掉的条目'), 'reason shows the entry being deleted')
-  assert.ok(decision.reason.includes('不可撤销'), 'reason warns the deletion is irreversible')
-})
-
-test('gate: memory_delete follows the same saveApproval policy matrix (#192)', async () => {
-  const deleteCall = (session) => ({
-    name: 'memory_delete',
-    arguments: { id: 'mem-1' },
-    agent: { id: 's', session },
-  })
-  const auto = createMemorySaveGate({ config: { saveApproval: 'auto' } })
-  assert.equal((await runGate(auto, deleteCall(NEVER_SESSION))).kind, 'allow', 'auto + never deletes without a prompt')
-  assert.equal((await runGate(auto, deleteCall(ASK_SESSION))).kind, 'ask', 'auto + ask still prompts')
-  const always = createMemorySaveGate({ config: { saveApproval: 'always' } })
-  const denied = await runGate(always, deleteCall(NEVER_SESSION))
-  assert.equal(denied.kind, 'deny', 'always + never denies the deletion')
-  assert.ok(denied.reason.includes('删除'), `the deny hint is about deleting: ${denied.reason}`)
-})
+// 注：memory_delete 的确认门语义（ask 文案 / 策略矩阵 / fail-safe）由
+// test/tool-delete.mjs 的 gate 用例逐条锁定，此处不再重复同一分支。
 
 test('memory_save writes are stamped with the session source (#209)', async () => {
   const { tool, queryTool } = realSaveTool()

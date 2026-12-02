@@ -6,7 +6,7 @@
  * （createElement / ensureRenderAsset / MARKED_ASSET / normalizeTables）后求值。
  * 这样测的是**真实实现**：vdom 结构、任务项只读、表格先归一、raw HTML 当字面文本。
  *
- * 静态断言：禁 innerHTML / dangerouslySetInnerHTML；marked 未就绪时真降级。
+ * 静态断言只有一条安全纪律：禁 innerHTML / dangerouslySetInnerHTML（运行时看不见「没拼 HTML」）。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -239,13 +239,8 @@ test('MdrMarkdown：根节点契约（mdr-root/mdr-md、data-streaming、解析�
   assert.equal(textOf(plain), '原始 **文本**')
 })
 
-test('静态断言：走 marked.lexer + normalizeTables，状态只走 setAttribute 白名单语义', () => {
-  const src = ownSource()
-  const code = codeOf(src)
-  assert.match(code, /ensureRenderAsset\(MARKED_ASSET\)/)
-  assert.match(code, /\.lexer/)
-  assert.match(code, /normalizeTables\(source\)/)
-  assert.match(code, /function MdrMarkdown\(props: \{ text: string; streaming\?: boolean \}\)/)
+test('自研 markdown 渲染器不写 classList / cssText / el.style（几何与状态全走样式表与 data 属性）', () => {
+  const code = codeOf(ownSource())
   assert.doesNotMatch(code, /classList|cssText|\.style\./)
 })
 

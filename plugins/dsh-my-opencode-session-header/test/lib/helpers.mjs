@@ -82,7 +82,7 @@ function recordOf(input, init) {
 }
 
 /** 请求头三种形态（Headers / 数组 / 普通对象）→ 小写键普通对象。 */
-export function headersToObject(headers) {
+function headersToObject(headers) {
   const out = {}
   if (headers === undefined || headers === null) return out
   if (Array.isArray(headers)) {

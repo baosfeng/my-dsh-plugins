@@ -9,7 +9,7 @@
  * 写入、无定时器、内存上界 = 缓冲上限条数。
  */
 /** 默认审计缓冲上限。 */
-export const AUDIT_LIMIT = 100;
+const AUDIT_LIMIT = 100;
 /** 创建审计缓冲。 */
 export function createAuditLog(limit = AUDIT_LIMIT) {
     const entries = [];

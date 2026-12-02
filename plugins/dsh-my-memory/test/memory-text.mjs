@@ -60,10 +60,6 @@ test('isOverEntryLimit flags text beyond the cap and allows a custom cap', () =>
   assert.equal(isOverEntryLimit('', 50), false)
 })
 
-test('DEFAULT_MAX_ENTRY_LENGTH is 50 as suggested by issue #105', () => {
-  assert.equal(DEFAULT_MAX_ENTRY_LENGTH, 50)
-})
-
 // ── 注入专用摘要：只给结论，不给解释（渐进式注入）────────────────────
 
 test('summarizeForInjection 剥掉长括号（解释性举例），保留短括号（命令/简称）', async () => {

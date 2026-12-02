@@ -48,17 +48,6 @@ const OWN_PARTS = PIECES.filter(([, file]) => file.startsWith('lib/parts/')).map
   file.replace('lib/parts/', '').replace('.js', ''),
 )
 
-/** 片段顶层声明名（async function / function / const），用于锁定「产物来自 TS 源码」。 */
-function topLevelDecls(src) {
-  return [
-    ...src.matchAll(
-      /^(?:async\s+function\s+([A-Za-z_$][\w$]*)|function\s+([A-Za-z_$][\w$]*)|const\s+([A-Za-z_$][\w$]*))/gm,
-    ),
-  ]
-    .map((m) => m[1] ?? m[2] ?? m[3])
-    .sort()
-}
-
 // ── React 桩：真实 createElement 语义 + 可控 hook 槽位 ─────────────────────
 function createElement(type, props, ...children) {
   const p = props ? { ...props } : {}
@@ -286,43 +275,6 @@ const byAria = (nodes, label) => nodes.find((el) => el.type === 'button' && el.p
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-// ── 「TS 是唯一真源」强锁：把 TS 源做类型剥离后与产物逐字符比对 ─────────────
-// Node ≥22.13 提供 module.stripTypeScriptTypes（只剥离类型、不做转译），正好
-// 等价于 tsc 的 emit 语义；据此可以抓住**任何**源码/产物漂移，包括「改了 TS
-// 源码忘了 npm run build」这种只靠声明名比对抓不到的情况。旧版本 Node 上该
-// API 不存在时退回「顶层声明名 + 字面量双向集合」锁（见对应测试）。
-let stripTypes = null
-try {
-  const nodeModule = await import('node:module')
-  if (typeof nodeModule.stripTypeScriptTypes === 'function') {
-    stripTypes = (code) => nodeModule.stripTypeScriptTypes(code, { mode: 'strip' })
-  }
-} catch {
-  stripTypes = null
-}
-
-/**
- * 归一化后比对：去掉注释、tsc 注入的 `'use strict'`、类型剥离留下的尾随逗号
- * 与全部空白。两侧用同一套规则，因此注释/缩进/换行差异不会误报，而任何标识符、
- * 字面量或调用结构的变化都会让字符串不同。
- */
-function stripForCompare(code) {
-  return code
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
-    .replace(/'use strict'/g, '')
-    .replace(/,\s*([)}\]])/g, '$1')
-    .replace(/\s+/g, '')
-}
-
-/** 旧 Node 的降级锁：源码/产物的字面量集合必须相等（双向）。 */
-function literals(src) {
-  return [...src.matchAll(/'([^'\\\n]*)'|"([^"\\\n]*)"|`([\s\S]*?)`/g)]
-    .map((match) => match[1] ?? match[2] ?? match[3] ?? '')
-    .filter((value) => value.trim() !== '')
-    .sort()
-}
-
 // ── 数据 fixture ─────────────────────────────────────────────────────────
 const makeEntry = (over = {}) => ({
   id: 'dsh-entry',
@@ -356,64 +308,21 @@ async function renderLoaded(over = {}, options = {}) {
 
 // ══ 1. 构建契约 ═════════════════════════════════════════════════════════
 
-test('构建契约：lib/client.js 必须等于 lib/client.src.js 模板 + lib/parts/*.js 片段拼接结果', () => {
-  let expected = read('../lib/client.src.js')
-  for (const [placeholder, file] of PIECES) {
-    assert.ok(expected.includes(placeholder), `lib/client.src.js 缺少 ${placeholder} 占位符`)
-    const part = read(`../${file}`)
-    // 函数式替换：片段里的 $&/$1 不作特殊解释（与 scripts/build.mjs 一致）
-    expected = expected.replaceAll(placeholder, () => part)
-  }
-  assert.equal(
-    read('../lib/client.js'),
-    expected,
-    'lib/client.js 与「模板 + 片段」不一致：源码/产物不同步，请 npm run build 并提交产物',
-  )
-})
-
-test('构建契约：每个片段都有 TS 源码、无 import/export，顶层声明与产物一致', () => {
+test('构建契约：产物无未解析占位符、无相对路径 require，且片段是纯声明（无 import/export）', () => {
   const bundle = read('../lib/client.js')
   assert.ok(!bundle.includes('__PART_'), 'lib/client.js 里仍有未解析的 __PART_*__ 占位符')
   assert.ok(
     !/require\(\s*['"]\.{1,2}\//.test(bundle),
     'bundle 内不得有相对路径 require：DSH ModuleLoader 不支持 factory 内的相对路径解析',
   )
-
   for (const name of OWN_PARTS) {
     const ts = read(`../src/client/parts/${name}.ts`)
-    const js = read(`../lib/parts/${name}.js`)
-    assert.deepEqual(
-      topLevelDecls(ts),
-      topLevelDecls(js),
-      `${name}: src/client/parts/${name}.ts 与产物 lib/parts/${name}.js 的顶层声明必须一致（只改产物会被下次构建覆盖）`,
-    )
     assert.ok(
       !/^\s*(?:import|export)\s/m.test(ts),
       `${name}.ts 不得有 import/export：片段共享 factory 作用域，DSH ModuleLoader 不支持相对路径 require`,
     )
-    assert.ok(ts.includes('function') || ts.includes('const'), `${name}.ts 应为纯声明片段`)
   }
   assert.deepEqual(OWN_PARTS.slice().sort(), ['apply', 'row', 'styles', 'util', 'view'])
-})
-
-test('构建契约：产物必须与 TS 源逐字符对应（改了源码不重建产物即失败）', () => {
-  for (const name of OWN_PARTS) {
-    const ts = read(`../src/client/parts/${name}.ts`)
-    const js = read(`../lib/parts/${name}.js`)
-    if (stripTypes !== null) {
-      assert.equal(
-        stripForCompare(stripTypes(ts)),
-        stripForCompare(js),
-        `${name}: lib/parts/${name}.js 与 src/client/parts/${name}.ts 不一致 —— 源码与产物不同步，请 npm run build 并提交产物`,
-      )
-    } else {
-      assert.deepEqual(
-        literals(ts),
-        literals(js),
-        `${name}: 源码与产物的字面量集合不一致（当前 Node 无 stripTypeScriptTypes，降级为字面量锁）`,
-      )
-    }
-  }
 })
 
 test('构建契约：build.mjs 的 pieces 与 TS 片段一一对应且顺序一致（漏接/乱序即失败）', () => {

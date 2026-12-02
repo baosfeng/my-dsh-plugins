@@ -20,6 +20,7 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 import fs from 'node:fs'
 
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -69,12 +70,7 @@ function topLevelDecls(src) {
 }
 
 // ── React / DOM 桩（与 test/client-parts.mjs 同款语义）──────────────────
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
+const createElement = createReactStub().createElement
 
 /** 最小 hooks 桩：支持多次「渲染」（每次渲染重置 hook 游标）。 */
 function createHookHarness() {

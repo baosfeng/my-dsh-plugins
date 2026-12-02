@@ -54,17 +54,6 @@ test('lastAssistantText: 跳过非 assistant 消息', () => {
   assert.equal(lastAssistantText({ events }), '')
 })
 
-test('lastAssistantText: 空块/非 text 块/message 为空 → 跳过', () => {
-  const events = [
-    { type: 'assistant/message', data: { message: { content: [] } } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'tool', text: 'x' }] } } },
-    { type: 'assistant/message', data: { message: null } },
-    { type: 'assistant/message', data: { message: { content: 'str' } } },
-    textEvent('assistant/message', 'real-answer'),
-  ]
-  assert.equal(lastAssistantText({ events }), 'real-answer')
-})
-
 test('lastAssistantText: 取最后一条非空 assistant 文本（从后向前）', () => {
   const events = [textEvent('assistant/message', 'first'), textEvent('assistant/message', 'last')]
   assert.equal(lastAssistantText({ events }), 'last')

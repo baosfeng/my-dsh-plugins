@@ -14,6 +14,7 @@ import { rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirSync } from 'tmp'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
+import { waitFor } from '../../dsh-shared/test-kit/wait.mjs'
 import { pruneQuestions, addQuestion } from '../lib/store.js'
 import { MAX_QUESTIONS, QUESTION_TTL_MS } from '../lib/constants.js'
 
@@ -168,22 +169,7 @@ function boot(config = {}, services = {}, dirOverride, emitBroken = false) {
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * 条件等待：轮询直到条件成立（issue #313，与 #310 同源收敛）。
- *
- * 为什么不能用固定 `tick(N)`：重启恢复是 `setTimeout(resumeGraceMs)` → `resume()`
- * → 置 `resumeAt` → 防抖串行落盘的异步链；CI 高负载下链路未跑完就读断言，会读到
- * 中间态（`followed[0]` 为 undefined、事件数组为空）→ 假红。固定 `tick` 只表达
- * "我猜 N 毫秒够了"，不表达任何条件。
- */
-async function waitFor(predicate, { timeoutMs = 2000, stepMs = 5, what = 'condition' } = {}) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await tick(stepMs)
-  }
-  assert.fail(`等待超时（${timeoutMs}ms）：${what}`)
-}
+/** 条件等待走仓库统一 test-kit（issue #335）：轮询直到条件成立，超时抛带条件描述的错。 */
 
 async function callApi(api, request) {
   const response = mockResponse()
@@ -536,7 +522,7 @@ test('重启恢复任务发出 resume 事件（resume-task）', async () => {
   env.disposeAll()
   const env2 = boot({ resumeGraceMs: 0 }, {}, env.dir)
   // 等条件（issue #313）：等 resume 事件真的发出，再断言其内容；不再用 tick(30) 猜时间
-  await waitFor(() => eventsOf(env2, 'task-reliability/resume').length >= 1, { what: 'resume 事件发出' })
+  await waitFor(() => eventsOf(env2, 'task-reliability/resume').length >= 1, { message: 'resume 事件发出' })
   const events = eventsOf(env2, 'task-reliability/resume')
   assert.equal(events.length, 1)
   assert.equal(events[0].action, 'resume-task')

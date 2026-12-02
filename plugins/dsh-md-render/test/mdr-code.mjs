@@ -112,37 +112,6 @@ function fakeElement(tag = 'div') {
   return el
 }
 
-// ── ① styles-code：几何 / 字号 / 语法色 / 三态 ─────────────────────────────
-
-test('styles-code：围栏卡几何 / 字号 / 语法色 / 底栏三态逐条对齐原型', () => {
-  const css = readPart('styles-code.ts')
-  assert.ok(css.includes('const STYLES_CODE: string'), '导出 STYLES_CODE 常量')
-  assert.ok(
-    css.includes('.mdr-fence{') && css.includes('border-radius:var(--mdr-radius-lg)'),
-    '围栏卡走 --mdr-radius-lg（Liquid Glass 14px）',
-  )
-  assert.ok(css.includes('border:1px solid var(--mdr-frame-line)'), '1px 发丝边')
-  assert.ok(css.includes('.mdr-fence-head{') && css.includes('height:32px'), '头高 32')
-  assert.ok(/\.mdr-fence-pill\{[^}]*font-size:10px/.test(css), '语言胶囊 10px')
-  assert.ok(/\.mdr-fence-pill\{[^}]*font-weight:600/.test(css), '语言胶囊 600')
-  assert.ok(/\.mdr-fence-pill\{[^}]*letter-spacing:0\.06em/.test(css), '语言胶囊字距 .06em')
-  assert.ok(/\.mdr-fence-pill\{[^}]*text-transform:uppercase/.test(css), '语言胶囊大写')
-  assert.ok(/\.mdr-line-nums\{[^}]*font-size:11\.5px/.test(css), '行号列 11.5px')
-  assert.ok(/\.mdr-fence-code\{[^}]*font-size:11\.5px/.test(css), '代码 11.5px')
-  assert.ok(/\.mdr-fence-code\{[^}]*line-height:1\.65/.test(css), '代码行高 1.65')
-  assert.ok(/\.mdr-fence-code\{[^}]*padding:10px 12px/.test(css), '代码内边距 10 12')
-  for (const token of ['hl-key', 'hl-str', 'hl-num', 'hl-com', 'hl-fn', 'hl-tag', 'hl-prop']) {
-    assert.ok(css.includes('.mdr-fence-code .' + token + '{'), '语法色类 ' + token)
-  }
-  assert.ok(css.includes('.mdr-rm{') && css.includes('.mdr-rm-btn{'), '底栏三态容器/按钮')
-  assert.ok(/\.mdr-rm-btn\.is-active\{/.test(css), '三态当前项 .is-active')
-  assert.ok(css.includes('div.md-code-block[data-mdr-view]'), '接管态隐藏宿主原内容')
-  assert.ok(css.includes('prefers-reduced-motion'), '减弱动效全关')
-  const stylesCode = codeOnly(css)
-  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(stylesCode), false, '不出现裸十六进制颜色')
-  assert.equal(stylesCode.includes('--shiki-token-'), false, '不取 shiki 调色板')
-})
-
 // ── ② own-code：纯函数 ────────────────────────────────────────────────────
 
 function loadOwnCode(globals = {}) {
@@ -222,13 +191,12 @@ test('own-code：语言位为空 → 胶囊留空 + aria-hidden，不编造语�
   assert.equal(block.children[2].children[0].children[0], '1 行 · 未标注语言', '底栏如实说明')
 })
 
-test('own-code 静态：不 innerHTML / 不 classList / 不 el.style；复制与三态走组件契约', () => {
+test('own-code 静态：不拼 HTML / 不写 classList·cssText·style', () => {
+  // 复制按钮 / 底栏三态 / data-mdr-lines·wrap 的接线由运行时用例守
+  // （block-render.mjs 的复制按钮、lang-switch.mjs 的三态、code-wrap-toggle.mjs 的状态翻转）。
   const code = codeOnly(readPart('own-code.ts'))
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(code), false, '不拼 HTML')
   assert.equal(/classList|cssText|\.style\./.test(code), false, '不写 classList / cssText / el.style')
-  assert.ok(code.includes('MdrCopyButton'), '复制复用 copy.ts 的 MdrCopyButton')
-  assert.ok(code.includes('MdrLangSwitchFrom('), '底栏三态复用 lang-switch.ts')
-  assert.ok(code.includes("'data-mdr-lines'") && code.includes("'data-mdr-wrap'"), '状态写 data 属性')
 })
 
 // ── ③ block-render：宿主契约 / 三视图 / 幂等 ─────────────────────────────
@@ -263,14 +231,12 @@ function loadBlockRender(overrides = {}) {
   })
 }
 
-test('block-render 静态：接 div.md-code-block 契约 + mountMdrBlock 导出 + 三视图属性', () => {
+test('block-render 静态：不拼 HTML / 不写 classList·cssText·style', () => {
+  // 宿主选择器 / mountMdrBlock / data-mdr-view / mdr-lang-switch 的接线由下面三条运行时用例守，
+  // 不在这里镜像源码文本（改写法即红、抓不到真 bug）。
   const code = codeOnly(readPart('block-render.ts'))
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(code), false, '不拼 HTML')
   assert.equal(/classList|cssText|\.style\./.test(code), false, '不写 classList / cssText / el.style')
-  assert.ok(code.includes("'div.md-code-block'"), '宿主围栏选择器')
-  assert.ok(code.includes('function mountMdrBlock('), 'mountMdrBlock 导出面')
-  assert.ok(code.includes("BLOCK_VIEW_ATTR = 'data-mdr-view'"), '视图状态写在块上')
-  assert.ok(code.includes("BLOCK_SWITCH_EVENT = 'mdr-lang-switch'"), '三态事件契约')
 })
 
 test('block-render：mountMdrBlock 三视图 + 幂等 + source 移除自有容器', () => {

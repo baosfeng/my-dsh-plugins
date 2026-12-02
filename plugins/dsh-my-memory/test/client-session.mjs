@@ -2,88 +2,25 @@
  * Client mount test (issue #104 的替代契约)：面板打开时只读两个端点——
  * GET /my-memory/api/config（字数提示）与 GET /my-memory/api/memory?scope=global。
  * 项目记忆已整体移除，因此既不再有 GET /my-memory/api/session（会话 cwd 解析），
- * 也不再有 scope=project / cwd 参数，tab 只剩三个。
+ * 也不再有 scope=project / cwd 参数。
+ *
+ * 本文件只保留**独有**的「请求面」契约（挂载几次、请求几条、带什么参数）。
+ * tab 注册 / 三个 tab 标签 / 只请求 global scope / 不请求 /session /
+ * 不请求 candidates / 不解析 cwd 这些断言与 test/client-render.mjs 客观重复，
+ * 按去重规则只在 client-render.mjs 保留一份（见该文件同名用例）。
+ *
+ * 结构：夹具（react stub / browser globals / bundle 加载器）在模块顶层且不含
+ * 断言，断言全部落在 test 体内；fetch 记录与响应队列由 beforeEach 重置。
  */
-import { test } from 'vitest'
+import { test, beforeEach } from 'vitest'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createReactStub } from 'dsh-shared/test-kit/react-stub.mjs'
 
 // ── stubbed react (stateful hooks, per component instance) ────────────────
-let hookComponentId = null
-let hookIndex = 0
-const hookValues = new Map()
-const effectRan = new Map()
-
-function sameDeps(a, b) {
-  if (a === undefined || b === undefined) return false
-  if (a.length !== b.length) return false
-  return a.every((value, index) => Object.is(value, b[index]))
-}
-
-function withHookComponent(id, render) {
-  const outerId = hookComponentId
-  const outerIndex = hookIndex
-  hookComponentId = id
-  hookIndex = 0
-  try {
-    return render()
-  } finally {
-    hookComponentId = outerId
-    hookIndex = outerIndex
-  }
-}
-
-const componentSeen = new Map()
-
-function renderComponent(type, props) {
-  const name = typeof type.name === 'string' && type.name !== '' ? type.name : 'anon'
-  const discriminator = props !== null && typeof props === 'object' ? (props.scope ?? props.key ?? props.id ?? '') : ''
-  const seed = `${name}:${discriminator}`
-  const occurrence = componentSeen.get(seed) ?? 0
-  componentSeen.set(seed, occurrence + 1)
-  const id = `${seed}#${occurrence}`
-  return withHookComponent(id, () => type(props))
-}
-
-function createElement(type, props, ...children) {
-  const p = props ? { ...props } : {}
-  if (children.length === 1) p.children = children[0]
-  else if (children.length > 1) p.children = children
-  return { type, props: p }
-}
-
-function hookSlot() {
-  const key = `${hookComponentId ?? 'root'}:${hookIndex}`
-  hookIndex += 1
-  return key
-}
-
-const stubbed = {
-  createElement,
-  useState: (initial) => {
-    const key = hookSlot()
-    if (!hookValues.has(key)) {
-      const value = typeof initial === 'function' ? initial() : initial
-      hookValues.set(key, [
-        value,
-        (next) => {
-          const current = hookValues.get(key)[0]
-          hookValues.set(key, [typeof next === 'function' ? next(current) : next, hookValues.get(key)[1]])
-        },
-      ])
-    }
-    return hookValues.get(key)
-  },
-  useEffect: (fn, deps) => {
-    const key = hookSlot()
-    const previous = effectRan.get(key)
-    const shouldRun = previous === undefined || deps === undefined || !sameDeps(previous.deps, deps)
-    if (shouldRun) {
-      previous?.cleanup?.()
-      effectRan.set(key, { deps, cleanup: fn() })
-    }
-  },
-}
+const react = createReactStub()
+const { createElement, useState, useEffect, renderFresh: renderComponent } = react
+const stubbed = { createElement, useState, useEffect }
 
 const uiPrimitives = {
   Button: ({ variant: _variant, size: _size, icon, className, children, ...rest }) =>
@@ -100,173 +37,38 @@ function assertRenderableTypes(node, path = 'tab[settings.plugins.tab]') {
   if (node === null || node === undefined || typeof node === 'boolean') return
   if (typeof node === 'string' || typeof node === 'number') return
   if (Array.isArray(node)) {
-    node.forEach((child, i) => assertRenderableTypes(child, `${path}[${i}]`))
+    node.forEach((child, i) => assertRenderableTypes(child, path + '[' + i + ']'))
     return
   }
   const type = node.type
   if (type === undefined || type === null) {
-    throw new Error(`React error #130: Element type is invalid at ${path} (got: ${String(type)})`)
+    throw new Error('React error #130: Element type is invalid at ' + path + ' (got: ' + String(type) + ')')
   }
   if (typeof type === 'string') {
-    assertRenderableTypes(node.props?.children, `${path}<${type}>`)
+    assertRenderableTypes(node.props?.children, path + '<' + type + '>')
     return
   }
   if (typeof type === 'function') {
-    assertRenderableTypes(renderComponent(type, node.props ?? {}), `${path}<${type.name || 'anonymous'}>`)
+    assertRenderableTypes(renderComponent(type, node.props ?? {}), path + '<' + (type.name || 'anonymous') + '>')
     return
   }
-  throw new Error(`React error #130: Element type is invalid at ${path} (got: ${typeof type})`)
-}
-
-function renderView() {
-  return withHookComponent('root', () => {
-    componentSeen.clear()
-    const tree = capturedTab.component({})
-    // 只渲染一次根组件：第二次渲染会拿到新的 hook 槽位，effect 会重复触发
-    // （表现为 config 端点被请求两次）。元素类型校验复用同一棵树。
-    assertRenderableTypes(tree)
-    return tree
-  })
+  throw new Error('React error #130: Element type is invalid at ' + path + ' (got: ' + typeof type + ')')
 }
 
 // ── browser globals：仍给出会话 id，用于证明面板即使能读到它也不再解析 cwd ──
 let registered = null
-global.window = {
-  __ModuleLoader__: {
-    load: (registration) => {
-      registered = registration
-    },
-  },
-  location: { href: 'http://127.0.0.1:3080/app', search: '' },
-}
-global.localStorage = { getItem: () => JSON.stringify({ sessionId: 's1' }) }
+// 无当前会话（no-session）场景：面板不依赖会话 id 也能拉到全局记忆（项目记忆已移除）
+global.localStorage = { getItem: () => null }
 Object.defineProperty(global, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
 
-const fetchCalls = []
-let cannedResponses = []
+const BUNDLE_SOURCE = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+
 const PROMPTS_RESPONSE = {
   ok: true,
   value: { items: [{ id: 'gp-seed', title: '中文思考', text: '中文思考。', enabled: true, order: 10 }] },
 }
 const CONFIG_RESPONSE = { ok: true, value: { maxEntryLength: 50 } }
-global.fetch = (url, options) => {
-  const target = String(url)
-  fetchCalls.push({ url: target, options })
-  const fixed =
-    options !== undefined
-      ? null
-      : target === '/my-memory/api/prompts'
-        ? PROMPTS_RESPONSE
-        : target === '/my-memory/api/config'
-          ? CONFIG_RESPONSE
-          : target === '/my-memory/api/agent-memory'
-            ? // agent 记忆面板挂载即拉一次（issue #502）：固定空响应，不占 FIFO
-              { ok: true, value: { items: [] } }
-            : null
-  const canned = fixed ??
-    cannedResponses.shift() ?? {
-      ok: true,
-      value: { scope: 'global', cwd: '', projectRoot: '', items: [] },
-    }
-  return Promise.resolve({ json: () => Promise.resolve(canned) })
-}
-
-// ── load bundle ────────────────────────────────────────────────────────────
-eval(fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'))
-assert.ok(registered, 'bundle registered')
-const exportsObj = registered.factory((spec) => {
-  if (spec === 'react') return stubbed
-  if (spec === '@deepseek-ai/dsh-client-ui-primitives') return uiPrimitives
-  throw new Error('unexpected require: ' + spec)
-})
-assert.equal(typeof exportsObj.apply, 'function')
-
-// ── mock slots service + context ───────────────────────────────────────────
-let capturedTab = null
-const mockSlots = {
-  inject: (name, register) => {
-    const registeredTab = register()
-    if (name === 'settings.plugins.tab') capturedTab = registeredTab
-    return () => {}
-  },
-  register: (options, component) => ({ options, component }),
-}
-const ctx = {
-  get: (name, strict = true) => (name === 'slots' ? (strict ? undefined : mockSlots) : undefined),
-  effect: (fn) => fn(),
-}
-exportsObj.apply(ctx)
-assert.ok(capturedTab, 'settings tab registered')
-assert.equal(capturedTab.options.id, 'my-memory')
-
-// ── helpers ────────────────────────────────────────────────────────────────
-function walkText(node, out) {
-  if (node === null || node === undefined || typeof node === 'boolean') return
-  if (typeof node === 'string' || typeof node === 'number') {
-    out.push(String(node))
-    return
-  }
-  if (Array.isArray(node)) {
-    for (const child of node) walkText(child, out)
-    return
-  }
-  if (typeof node.type === 'function') {
-    walkText(renderComponent(node.type, node.props), out)
-    return
-  }
-  walkText(node.props.children, out)
-}
-
-function joinedText(tree) {
-  const out = []
-  walkText(tree, out)
-  return out.join('|')
-}
-
-function collectInputs(node, out) {
-  if (node === null || node === undefined || typeof node !== 'object') return
-  if (Array.isArray(node)) {
-    for (const c of node) collectInputs(c, out)
-    return
-  }
-  if (typeof node.type === 'function') {
-    collectInputs(renderComponent(node.type, node.props), out)
-    return
-  }
-  const props = node.props ?? {}
-  if (node.type === 'textarea') {
-    out.push({ ...props, tag: 'textarea' })
-    return
-  }
-  const cls = props.className
-  if (typeof cls === 'string' && cls.includes('dsh-my-memory-add-input')) {
-    const kids = Array.isArray(props.children) ? props.children : [props.children]
-    const inner = kids.find((c) => c !== null && typeof c === 'object' && c.type === 'input')
-    out.push(inner ? { ...inner.props, wrapperClass: cls } : { ...props, wrapperClass: cls })
-    return
-  }
-  collectInputs(props.children, out)
-}
-
-function collectButtons(node, out) {
-  if (node === null || node === undefined || typeof node !== 'object') return
-  const props = node.props ?? {}
-  if (typeof props.onClick === 'function' && typeof props['aria-label'] === 'string') {
-    out.push({ label: props['aria-label'], onClick: props.onClick, role: props.role })
-  }
-  if (Array.isArray(node)) {
-    for (const c of node) collectButtons(c, out)
-    return
-  }
-  if (typeof node.type === 'function') {
-    collectButtons(renderComponent(node.type, node.props), out)
-    return
-  }
-  collectButtons(props.children, out)
-}
-
-// ── mount：只请求 config + 全局记忆，不解析会话 cwd（项目记忆已整体移除）──
-const globalValue = {
+const GLOBAL_VALUE = {
   ok: true,
   value: {
     scope: 'global',
@@ -275,51 +77,136 @@ const globalValue = {
     items: [{ id: 'g1', desc: '回复使用中文', createdAt: 1, updatedAt: 2 }],
   },
 }
-cannedResponses.push(globalValue)
 
-const loadingTree = renderView()
-assert.ok(joinedText(loadingTree).includes('加载中'), 'initial render shows the loading state')
+/**
+ * 取一份干净的产物 + 受控的 fetch 队列（夹具，无断言）。
+ *
+ * agent 记忆面板挂载即拉一次（issue #502）：给固定空响应，不占 FIFO。
+ */
+function createHarness() {
+  const fetchCalls = []
+  const cannedResponses = []
+  global.fetch = (url, options) => {
+    const target = String(url)
+    fetchCalls.push({ url: target, options })
+    const fixed =
+      options !== undefined
+        ? null
+        : target === '/my-memory/api/prompts'
+          ? PROMPTS_RESPONSE
+          : target === '/my-memory/api/config'
+            ? CONFIG_RESPONSE
+            : target === '/my-memory/api/agent-memory'
+              ? { ok: true, value: { items: [] } }
+              : null
+    const canned = fixed ??
+      cannedResponses.shift() ?? {
+        ok: true,
+        value: { scope: 'global', cwd: '', projectRoot: '', items: [] },
+      }
+    return Promise.resolve({ json: () => Promise.resolve(canned) })
+  }
+  global.window = {
+    __ModuleLoader__: {
+      load: (registration) => {
+        registered = registration
+      },
+    },
+    location: { href: 'http://127.0.0.1:3080/app', search: '' },
+  }
+  eval(BUNDLE_SOURCE)
+  const exportsObj = registered.factory((spec) => {
+    if (spec === 'react') return stubbed
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return uiPrimitives
+    throw new Error('unexpected require: ' + spec)
+  })
+  // ── mock slots service + context ───────────────────────────────────────────
+  let capturedTab = null
+  const mockSlots = {
+    inject: (name, register) => {
+      const registeredTab = register()
+      if (name === 'settings.plugins.tab') capturedTab = registeredTab
+      return () => {}
+    },
+    register: (options, component) => ({ options, component }),
+  }
+  const ctx = {
+    get: (name, strict = true) => (name === 'slots' ? (strict ? undefined : mockSlots) : undefined),
+    effect: (fn) => fn(),
+  }
+  exportsObj.apply(ctx)
+  return { exportsObj, capturedTab, fetchCalls, cannedResponses }
+}
 
-await new Promise((resolve) => setTimeout(resolve, 0))
+/** 渲染一次面板；每次都校验元素类型合法（React error #130 防回归）。 */
+function renderView(capturedTab) {
+  return react.withComponent('root', () => {
+    const tree = capturedTab.component({})
+    // 只渲染一次根组件：第二次渲染会拿到新的 hook 槽位，effect 会重复触发
+    // （表现为 config 端点被请求两次）。元素类型校验复用同一棵树。
+    assertRenderableTypes(tree)
+    return tree
+  })
+}
 
-const tree2 = renderView()
-const joined = joinedText(tree2)
-assert.ok(joined.includes('回复使用中文'), 'global memory desc rendered on the default tab')
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-// tab 只剩三个：全局记忆 / 全局提示词 / Agent 记忆（项目记忆 tab 已删除）
-const buttons = []
-collectButtons(tree2, buttons)
-const tabLabels = buttons.filter((b) => b.role === 'tab').map((b) => b.label)
-assert.deepEqual(tabLabels, ['全局记忆', '全局提示词', 'Agent 记忆'], 'exactly three tabs, no project tab')
-assert.ok(!buttons.some((b) => b.label === '项目记忆'), 'project tab is gone')
+/** 挂载面板并把首屏数据拉完（夹具）。 */
+async function boot(capturedTab, cannedResponses) {
+  cannedResponses.push(GLOBAL_VALUE)
+  renderView(capturedTab)
+  await tick()
+  return renderView(capturedTab)
+}
 
-// 切到 Agent 记忆（原先项目 tab 的位置）：分区正常渲染，不触发记忆端点
-const agentTab = buttons.find((b) => b.role === 'tab' && b.label === 'Agent 记忆')
-assert.ok(agentTab, 'agent memory tab rendered')
-agentTab.onClick()
-const tree3 = renderView()
-const joined3 = joinedText(tree3)
-assert.ok(joined3.includes('agent 自主维护的跨会话记忆'), 'agent memory section present')
+beforeEach(() => {
+  react.reset()
+})
 
-// 不再有项目路径输入框
-const inputs = []
-collectInputs(tree3, inputs)
-assert.ok(!inputs.some((i) => (i.wrapperClass ?? i.className ?? '').includes('path')), 'no project path input anymore')
+// ── 请求面：只有 /config + /memory?scope=global；/session 端点已删除、不请求 cwd ──
 
-// 请求面：只有 /config + /memory?scope=global；/session 端点已删除、不请求 cwd
-const sessionCalls = fetchCalls.filter((c) => c.url.includes('/session'))
-assert.equal(sessionCalls.length, 0, 'panel never requests /my-memory/api/session (endpoint removed)')
-const memoryCalls = fetchCalls.filter((c) => c.url.startsWith('/my-memory/api/memory'))
-assert.equal(memoryCalls.length, 1, 'panel fetches memory exactly once on mount')
-assert.ok(memoryCalls[0].url.includes('scope=global'), 'memory fetch is scoped to global')
-assert.ok(!memoryCalls[0].url.includes('cwd='), 'memory fetch carries no cwd parameter')
-const projectCalls = fetchCalls.filter((c) => c.url.includes('scope=project'))
-assert.equal(projectCalls.length, 0, 'project scope is never requested')
-const configCalls = fetchCalls.filter((c) => c.url === '/my-memory/api/config')
-assert.equal(configCalls.length, 1, 'panel reads the entry-length config once')
-const candidateCalls = fetchCalls.filter((c) => c.url.includes('/candidates'))
-assert.equal(candidateCalls.length, 0, 'candidate endpoint removed from the client')
+test('the panel never requests the removed /my-memory/api/session endpoint', async () => {
+  const { capturedTab, fetchCalls, cannedResponses } = createHarness()
+  await boot(capturedTab, cannedResponses)
+  const sessionCalls = fetchCalls.filter((c) => c.url.includes('/session'))
+  assert.equal(sessionCalls.length, 0, 'panel never requests /my-memory/api/session (endpoint removed)')
+})
 
-console.log('ALL MY-MEMORY CLIENT MOUNT (GLOBAL-ONLY) TESTS PASSED')
+test('the panel reads the entry-length config exactly once per mount', async () => {
+  const { capturedTab, fetchCalls, cannedResponses } = createHarness()
+  await boot(capturedTab, cannedResponses)
+  const configCalls = fetchCalls.filter((c) => c.url === '/my-memory/api/config')
+  assert.equal(configCalls.length, 1, 'panel reads the entry-length config once')
+  // 项目 scope 与候选端点同属「已整体移除」的请求面：正例（config）之外不得再出现。
+  const projectCalls = fetchCalls.filter((c) => c.url.includes('scope=project'))
+  assert.equal(projectCalls.length, 0, 'project scope is never requested')
+  const candidateCalls = fetchCalls.filter((c) => c.url.includes('/candidates'))
+  assert.equal(candidateCalls.length, 0, 'candidate endpoint removed from the client')
+})
 
-test('script-style suite (assertions ran at module load)', () => {})
+test('re-rendering the mounted panel does not re-issue the mount reads', async () => {
+  const { capturedTab, fetchCalls, cannedResponses } = createHarness()
+  await boot(capturedTab, cannedResponses)
+  const memoryAfterBoot = fetchCalls.filter((c) => c.url.startsWith('/my-memory/api/memory')).length
+  const configAfterBoot = fetchCalls.filter((c) => c.url === '/my-memory/api/config').length
+  // 重复渲染（面板重绘 / 切 tab）不得重新触发挂载期请求：单体挂载只读一次。
+  for (let i = 0; i < 3; i += 1) renderView(capturedTab)
+  await tick()
+  assert.equal(
+    fetchCalls.filter((c) => c.url.startsWith('/my-memory/api/memory')).length,
+    memoryAfterBoot,
+    're-rendering does not re-fetch memory',
+  )
+  assert.equal(
+    fetchCalls.filter((c) => c.url === '/my-memory/api/config').length,
+    configAfterBoot,
+    're-rendering does not re-read the entry-length config',
+  )
+  assert.equal(
+    fetchCalls.filter((c) => c.url.includes('/session')).length,
+    0,
+    'no /session request appears after re-rendering either',
+  )
+  // 全局记忆是唯一的数据面：任何请求都不带 cwd 参数（项目记忆已整体移除）。
+  assert.ok(!fetchCalls.some((c) => c.url.includes('cwd=')), 'no request ever carries a cwd parameter')
+})

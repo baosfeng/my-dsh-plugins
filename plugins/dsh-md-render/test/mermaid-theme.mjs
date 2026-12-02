@@ -15,7 +15,6 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 const ENGINE = read('src/client/parts/mermaid-engine.ts')
-const CSS = read('src/client/parts/styles-mermaid.ts')
 
 /** 从脚本模式片段里抽一个无参函数的源码（只用于纯函数测试）。 */
 function extractFn(source, name) {
@@ -80,12 +79,4 @@ test('每次渲染前置 init 指令；源码自带 init 时原样尊重', () =>
   assert.match(ENGINE, /if \(source\.indexOf\('%%\{init'\) >= 0\) return source/)
   assert.match(ENGINE, /engine\.render\(entryId, decorateSource\(source, mermaidSchemeOf\(\)\), host\)/)
   assert.match(ENGINE, /engine\.initialize\(\{ \.\.\.MERMAID_INIT, theme: mermaidThemeOf\(mermaidSchemeOf\(\)\) \}\)/)
-})
-
-test('图表卡套用 Liquid Glass：材质 / 统一阴影 / 新圆角', () => {
-  assert.match(CSS, /\.mdr-mm-card\{[^}]*border-radius:var\(--mdr-radius-lg,10px\)/)
-  assert.match(CSS, /\.mdr-mm-card\{[^}]*backdrop-filter:var\(--mdr-material,none\)/)
-  assert.match(CSS, /\.mdr-mm-card\{[^}]*box-shadow:var\(--mdr-card-shadow,var\(--mdr-mm-shadow\)\)/)
-  assert.match(CSS, /--mdr-mm-surface:var\(--mdr-surface,var\(--dsw-alias-markdown-code-block\)\);/)
-  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(CSS.replace(/\/\*[\s\S]*?\*\//g, '')), false, '不得出现裸十六进制')
 })

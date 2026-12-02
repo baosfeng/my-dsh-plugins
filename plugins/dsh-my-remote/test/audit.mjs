@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 /**
  * dsh-my-remote — 操作审计单测（环形缓冲 / 字段规整 / 快照拷贝）。
  */
-import { createAuditLog, AUDIT_LIMIT } from '../lib/audit.js'
+import { createAuditLog } from '../lib/audit.js'
 
 describe('audit log', () => {
   it('records entries newest-first with normalized fields', () => {
@@ -40,9 +40,5 @@ describe('audit log', () => {
     const A = log.list()
     A[0].detail = 'tampered'
     expect(log.list()[0].detail).toBe('')
-  })
-
-  it('default limit is 100', () => {
-    expect(AUDIT_LIMIT).toBe(100)
   })
 })

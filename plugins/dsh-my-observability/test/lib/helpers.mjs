@@ -8,6 +8,7 @@
 import { rmSync } from 'node:fs'
 import { dirSync } from 'tmp'
 import { apply } from '../../lib/index.js'
+import { waitFor } from '../../../dsh-shared/test-kit/wait.mjs'
 
 /** 临时 DSH_HOME 目录（配合 cleanupHome 使用）。 */
 export function createTempHome(prefix = 'dsh-observability-test-') {
@@ -126,6 +127,27 @@ export function bootPlugin(config, opts = {}) {
       if (ownsHome) cleanupHome(home)
     },
   }
+}
+
+/**
+ * 等「插件已启动完成」这一**可观测条件**：store 的异步加载链（读盘 → 合并缓冲事件 →
+ * markReady）走完。替代 `settle()` 这种 40ms 墙钟猜测——CI 高负载 / 注入慢 IO 时，
+ * 固定墙钟与真实就绪时刻无关。
+ *
+ * 判据来源：`createStore()` 自身暴露的就绪信号 `store.whenReady()`（见
+ * lib/store.js: store.whenReady = () => handle.readyPromise），不新造等待语义。
+ * 查询类断言还有第二重保险：路由 handler 同样 `await store.whenReady()`（lib/routes.js）。
+ */
+export async function storeReady(target, { timeoutMs = 5000 } = {}) {
+  const api = target.api ?? target
+  await waitFor(
+    async () => {
+      const res = mockResponse()
+      await invoke(api, mockRequest({ url: '/observability/api/status' }), res)
+      return res.writeHeadStatus === 200
+    },
+    { timeout: timeoutMs, message: 'observability store 异步加载完成（路由 handler 先 await store.whenReady）' },
+  )
 }
 
 /** 派发事件到所有监听器（模拟 cordis 派发）；返回最后一个 handler 的返回值。 */

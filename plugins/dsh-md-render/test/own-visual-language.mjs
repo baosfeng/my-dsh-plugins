@@ -1,9 +1,14 @@
 /**
  * 自研**视觉语言**静态断言（重构 v2）—— 用户口径（最高优先级）：「全部使用我们自己的，外观也是」。
  *
- * 判据：样式按职责拆在 5 个 part，但**颜色只取宿主语义变量 / color-mix 派生**，
- * 不写裸十六进制、不用官方 shiki 调色板；控件形态与状态语言是插件自己的
- * （.mdr-* 类名 + data-mdr-* 标记 + aria 状态）。产物与源码不漂移。
+ * 只钉两类「改样式不容易误伤、改坏了是真事故」的约束：
+ *   · 颜色纪律：只取宿主语义变量 / color-mix 派生，不写裸十六进制、不用官方 shiki 调色板；
+ *   · 无障碍与状态语言：自有控件都有可见 focus 环，开关状态走 aria。
+ *
+ * 判据（相对本轮「清理源码文本镜像」）：颜色与无障碍这两类**只能**用源码扫描检查——
+ * 运行时看不见「没写裸色值」「有 focus 环」「靠 aria 而不是 class 表达选中态」。
+ * 具体字号 / 圆角 / 间距取值不镜像源码文本（那类断言改样式就红，抓不到真 bug）；
+ * focus 环只认**选择器存在**，不认它后面跟了哪几条声明（改间距 / 改描边颜色不该红）。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -17,7 +22,6 @@ const FILES = ['styles-base.ts', 'styles-markdown.ts', 'styles-code.ts', 'styles
 const strip = (source) => source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
 const CSS = FILES.map((name) => ({ name, css: strip(read(name)) }))
 const ALL = CSS.map((entry) => entry.css).join('\n')
-const ARTIFACT = strip(readFileSync(join(HERE, '..', 'lib', 'client.js'), 'utf8'))
 
 test('外观取色只走宿主语义变量：无裸十六进制 / 无官方 shiki 调色板', () => {
   for (const { name, css } of CSS) {
@@ -29,91 +33,28 @@ test('外观取色只走宿主语义变量：无裸十六进制 / 无官方 shik
   assert.ok(ALL.includes('var(--dsw-alias-'), '颜色取宿主 --dsw-alias-* 语义变量')
 })
 
-test('自有设计 token：色彩 / 圆角 / 字号 / 间距 / 动效都是插件自己的尺度', () => {
-  for (const token of [
-    '--mdr-accent:',
-    '--mdr-surface:',
-    '--mdr-text:',
-    '--mdr-border:',
-    '--mdr-radius-sm:',
-    '--mdr-radius-md:',
-    '--mdr-radius-pill:',
-    '--mdr-motion-fast:',
-    '--mdr-ease:',
-  ]) {
-    assert.ok(ALL.includes(token), '缺少自有设计 token ' + token)
-  }
-  // 语法色由插件自己的语义映射给出（hl-key / hl-str / hl-num / hl-com / hl-fn / hl-tag / hl-prop）。
-  for (const scope of ['hl-key', 'hl-str', 'hl-num', 'hl-com', 'hl-fn', 'hl-tag', 'hl-prop']) {
-    assert.ok(ALL.includes('.' + scope), '缺少自有语法色类 ' + scope)
-  }
-  for (const token of ['--mdr-frame-hl-key:', '--mdr-frame-hl-str:', '--mdr-frame-hl-num:']) {
-    assert.ok(ALL.includes(token), '缺少语法色 token ' + token)
-  }
-  for (const { name, css } of CSS.filter((entry) => entry.name === 'styles-code.ts')) {
-    const decls = [...css.matchAll(/--mdr-frame-hl-[a-z]+:[^;\n]+/g)].map((m) => m[0])
-    assert.ok(decls.length >= 7, name + ': 语法色定义齐全')
-    for (const decl of decls) {
-      assert.ok(
-        decl.includes('var(--dsw-alias-') || decl.includes('color-mix(in srgb,var(--dsw-alias-'),
-        '语法色必须由宿主语义色取或派生：' + decl,
-      )
-    }
-  }
-})
-
-test('代码卡辨识点：语言胶囊 + 24px 图标按钮 + 复制三路浮现 + 属性驱动的换行 / 行号态', () => {
-  assert.ok(ALL.includes('.mdr-fence-pill'), '语言名做成胶囊标签')
-  assert.ok(/\.mdr-fence-pill\{[^}]*text-transform:uppercase/.test(ALL), '语言胶囊大写')
-  assert.ok(/\.mdr-icon-btn\{[^}]*width:24px/.test(ALL), '工具按钮 24×24')
-  assert.ok(/\.mdr-fence-copy\{[^}]*opacity:0/.test(ALL), '复制按钮默认隐形')
-  assert.ok(ALL.includes('.mdr-fence:hover .mdr-fence-copy'), 'hover 浮现复制')
-  assert.ok(ALL.includes('.mdr-fence:focus-within .mdr-fence-copy'), '键盘 focus 浮现复制')
-  assert.ok(ALL.includes('@media (hover:none)'), '触屏常显')
-  assert.ok(ALL.includes('[data-mdr-wrap="on"]'), '换行态走属性')
-  assert.ok(ALL.includes('[data-mdr-lines="on"]'), '行号态走属性')
-})
-
-test('统一设计系统：代码卡 / markdown 卡 / 图表卡同一套边框 · 圆角 · 层次', () => {
-  assert.ok(/\.mdr-fence\{[^}]*border:1px solid var\(--mdr-frame-line\)/.test(ALL), '代码卡边框')
-  assert.ok(/\.mdr-fence\{[^}]*border-radius:var\(--mdr-radius-lg\)/.test(ALL), '代码卡圆角')
-  assert.ok(ALL.includes('.mdr-block-md'), 'markdown 卡自有类')
-  assert.ok(ALL.includes('.mdr-mm-card'), '图表卡自有类')
-  assert.ok(ALL.includes('--mdr-shadow'), '统一阴影 token')
-})
-
 test('无障碍：自有控件都有可见 focus 环（宿主指针模态下官方描边会被抹掉）', () => {
-  for (const selector of [
-    ':is(.mdr-btn,.mdr-icon-btn,.mdr-seg-btn,.mdr-switch):focus-visible',
-    '.mdr-fence-action:focus-visible',
-    '.mdr-fence-copy:focus-visible',
-    '.mdr-md-copy:focus-visible',
-    '.mdr-rm-btn:focus-visible',
+  // 判据 = 该控件族出现在某条 :focus-visible 选择器里（只认「有没有环」，不认环的颜色 / 宽度）。
+  const focusSelectors = [...ALL.matchAll(/([^{}]+):focus-visible[^{]*\{/g)].map((m) => m[1])
+  assert.ok(focusSelectors.length > 0, '样式表里有 :focus-visible 规则')
+  for (const control of [
+    '.mdr-btn',
+    '.mdr-icon-btn',
+    '.mdr-seg-btn',
+    '.mdr-switch',
+    '.mdr-fence-action',
+    '.mdr-fence-copy',
+    '.mdr-md-copy',
+    '.mdr-rm-btn',
   ]) {
-    assert.ok(ALL.includes(selector), '缺少 focus 可见样式：' + selector)
+    assert.ok(
+      focusSelectors.some((selector) => selector.includes(control)),
+      '缺少 focus 可见样式：' + control,
+    )
   }
   assert.ok(ALL.includes('--mdr-focus-ring'), '焦点语言统一为强调色光晕')
 })
 
-test('控件文字走悬停浮层（零布局位移）；状态走 aria / 语义类', () => {
-  assert.ok(ALL.includes('[data-mdr-tip]::after{'), '浮层伪元素存在')
-  assert.ok(ALL.includes('content:attr(data-mdr-tip)'), '浮层文字来自 data-mdr-tip')
-  assert.ok(ALL.includes('position:absolute'), '浮层 absolute（零布局位移）')
-  assert.ok(ALL.includes('.is-on') && ALL.includes('.is-active') && ALL.includes('.is-copied'), '语义状态类')
+test('开关状态走 aria-checked（不靠 class 表达选中态）', () => {
   assert.ok(ALL.includes("aria-checked='true'") || ALL.includes('aria-checked="true"'), '开关状态走 aria-checked')
-  assert.equal(/\.mdr-[^{]*\{[^}]*cursor:pointer[^}]*\}/.test(ALL), true, '可点击控件有指针手势')
-})
-
-test('构建产物里也是这套外观（源码与产物不漂移）', () => {
-  for (const marker of [
-    '--mdr-radius-pill:980px',
-    '.mdr-fence-pill{',
-    '.mdr-md{',
-    '.mdr-mm-card',
-    '.mdr-set-tabs',
-    '[data-mdr-tip]::after{',
-  ]) {
-    assert.ok(ARTIFACT.includes(marker), '产物缺少自有外观标记：' + marker)
-  }
-  assert.equal(ARTIFACT.includes('--shiki-token-'), false, '产物里不得残留官方 shiki 调色板')
 })

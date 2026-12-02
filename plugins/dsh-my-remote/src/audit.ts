@@ -10,7 +10,7 @@
  */
 
 /** 默认审计缓冲上限。 */
-export const AUDIT_LIMIT = 100
+const AUDIT_LIMIT = 100
 
 /** 审计条目。 */
 export interface AuditEntry {

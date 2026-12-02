@@ -22,11 +22,13 @@
       "default": "./lib/index.js"
     },
     "./test-kit/wait.mjs": "./test-kit/wait.mjs",
+    "./test-kit/react-stub.mjs": "./test-kit/react-stub.mjs",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "test-kit/wait.mjs",
+    "test-kit/react-stub.mjs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

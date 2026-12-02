@@ -200,8 +200,11 @@ function makeRequest(method, url, body) {
 
 setWorldConstructor(World)
 
+// 落盘是 fire-and-forget 的（防抖 timer → 异步 writeFile+rename 串行链），写链没结清就
+// 删除会撞 ENOTEMPTY。交给 Node 内置重试（覆盖 EBUSY/EMFILE/ENFILE/ENOTEMPTY/EPERM，
+// 比手写循环只认 ENOTEMPTY/EBUSY 更全），约定见 dsh-shared/test-kit/wait.mjs「清理临时目录」。
 After(function () {
-  rmSync(this.dir, { recursive: true, force: true })
+  rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 // ── 场景 1：写操作必须携带用户同意标记 ──────────────────────────────────

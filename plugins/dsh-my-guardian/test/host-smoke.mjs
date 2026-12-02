@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dirSync } from 'tmp'
+// 统一就绪等待（issue #335）：轮询/超时/诊断信息都来自共享实现，本文件不再自带一份。
+import { waitFor as waitForCondition } from '../../dsh-shared/test-kit/wait.mjs'
 import { apply } from '../lib/index.js'
 
 const dir = dirSync({ unsafeCleanup: true, prefix: 'dsh-my-guardian-test-' }).name
@@ -47,21 +49,18 @@ const readStateOrNull = () => {
 
 /** 轮询等待异步持久化结果**出现**（返回该真值）。
  *
- *  guardian 的状态写入是异步 promise 链，固定 sleep 在慢 CI 上会赌输——
- *  实测：boot 后立即读 state.json 时文件都还不存在（t0=ENOENT，t100 才有）。
- *  见 docs/踩坑/README.md。
- *  仅在「等真实时间语义」或「断言某事没有发生」时才保留 sleep。 */
-async function waitFor(check, timeoutMs = 10000, intervalMs = 25) {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    // 每轮先推一次落盘：调度器防抖窗口（500ms）内也立即写，条件很快成立，
-    // 不必等 500ms × N 次轮询（那会让整套 smoke 超过 testTimeout）。
-    await flushPersist()
-    if (check()) return
-    if (Date.now() > deadline) throw new Error('waitFor timed out')
-    await sleep(intervalMs)
-  }
-}
+ *  轮询 / 超时 / 超时诊断信息统一来自 dsh-shared/test-kit/wait.mjs；本文件只多一层适配：
+ *  **每轮先推一次落盘**（persistSoon 经 createWriteScheduler 防抖合并后，"写盘完成"
+ *  不再紧随变更，读盘断言必须先 drain；否则 500ms 防抖窗口内条件不会成立，
+ *  整套 smoke 会撞 testTimeout）。超时预算保留本套件原值 10s（共享默认 5s）。 */
+const waitFor = (check, options) =>
+  waitForCondition(
+    async () => {
+      await flushPersist()
+      return check()
+    },
+    { timeout: 10000, ...options },
+  )
 
 // ── helpers ────────────────────────────────────────────────────────────────
 

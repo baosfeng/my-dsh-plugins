@@ -20,16 +20,17 @@ import {
   jsonOf,
   topAgent,
   dispatchEvent,
+  storeReady,
 } from './lib/helpers.mjs'
 import { createStore } from '../lib/store.js'
 import { waitFileLines, waitUntil } from './lib/wait.mjs'
+import { sleepFor } from '../../dsh-shared/test-kit/wait.mjs'
 
 const disposeAlls = []
 afterAll(() => {
   for (const disposeAll of disposeAlls.splice(0)) disposeAll()
 })
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** 轮询 API 直到事件数达到期望（替代「固定等 store 异步加载完成」）：
@@ -84,7 +85,6 @@ test('store: 高频事件下持久化为增量追加（无全量重写写放大�
   const handle = bootPlugin({})
   disposeAlls.push(handle.disposeAll)
   const home = handle.home
-  await settle()
 
   // 4 批 × 50 事件，批间隔 >500ms 防抖窗口：每批触发一次持久化
   const batches = 4
@@ -119,7 +119,7 @@ test('store: 高频事件下持久化为增量追加（无全量重写写放大�
     await sleep(700)
   }
   const written = await tracker
-  await settle()
+  await storeReady(handle.api)
 
   const events = await eventsOf(handle.api, '?sessionId=amp-1')
   assert.equal(events.length, batches * per, 'all events recorded')
@@ -136,7 +136,6 @@ test('store: compact 产生完整快照且随后恢复增量追加', async () =>
   const handle = bootPlugin({})
   disposeAlls.push(handle.disposeAll)
   const home = handle.home
-  await settle()
 
   // 3 个会话 × 1700 = 5100 事件，超过紧凑阈值（5000 行）触发 compact
   for (const sid of ['c1', 'c2', 'c3']) {
@@ -187,7 +186,7 @@ test('store: 旧格式 audit.json 迁移为 audit.jsonl 且事件恢复', async 
     )
     const handle = bootPlugin({}, { home })
     disposeAlls.push(handle.disposeAll)
-    await settle()
+    await storeReady(handle.api)
     const events = await eventsOf(handle.api, '?sessionId=m1')
     assert.equal(events.length, 2, 'legacy events recovered')
     await waitUntil(() => existsSync(jsonlFile(home)) && !existsSync(legacyFile(home))) // 等迁移完成（原固定 1500ms）
@@ -206,7 +205,7 @@ test('store: jsonl 解析跳过非法/截断行', async () => {
     writeFileSync(jsonlFile(home), `${good}\nnot-json-line\n{"time":"bad"}\n${good.slice(0, 30)}\n`, 'utf8')
     const handle = bootPlugin({}, { home })
     disposeAlls.push(handle.disposeAll)
-    await settle()
+    await storeReady(handle.api)
     const events = await eventsOf(handle.api, '?sessionId=good')
     assert.equal(events.length, 1, 'only valid line restored')
   } finally {
@@ -295,7 +294,15 @@ test('store: setPersistEnabled 降级停落盘 / 恢复全量快照补齐（资�
     // 降级：停落盘；再记录 50 事件只入内存不写盘
     store.setPersistEnabled(false)
     recordN(50, 'degrade')
-    await sleep(900) // 若 flush 仍在写会增长；应保持不变
+    // 负向断言（断言「没有」写盘）无法用条件表达：只能开一个观察窗，窗口内
+    // 反复核验行数没变化——比一次性醒来瞄一眼更能抓住「中途仍写了一次」。
+    const observeUntil = Date.now() + 900
+    let stable = true
+    while (Date.now() < observeUntil) {
+      await sleepFor('降级窗口内反复核验未写盘（负向断言，无法用条件等待表达）', 100)
+      stable = stable && countLines() === linesNormal
+    }
+    assert.ok(stable, 'degrade phase: no disk writes (observed across the whole window)')
     assert.equal(countLines(), linesNormal, 'degrade phase: no disk writes')
 
     // 事件仍可查询（内存有界，不丢）

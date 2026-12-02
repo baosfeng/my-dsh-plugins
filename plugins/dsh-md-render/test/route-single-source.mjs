@@ -127,19 +127,6 @@ test('路径**声明**在 src/ 下唯一（只有 routes/paths.ts 可以写常�
   assert.deepEqual([...new Set(declarations)], ['src/routes/paths.ts'], '前缀字面量只能由 paths.ts 声明')
 })
 
-test('host 两个路由文件通过 import 复用真源（不是各写一份字面量）', () => {
-  const configSrc = readFileSync(join(ROOT, 'src', 'routes', 'config.ts'), 'utf8')
-  const assetsSrc = readFileSync(join(ROOT, 'src', 'routes', 'assets.ts'), 'utf8')
-  assert.ok(
-    /import\s*\{[^}]*CONFIG_API_PREFIX[^}]*\}\s*from\s*'\.\/paths\.js'/.test(configSrc),
-    'config 路由从 paths.js import 前缀',
-  )
-  assert.ok(
-    /import\s*\{[^}]*ASSETS_PREFIX[^}]*\}\s*from\s*'\.\/paths\.js'/.test(assetsSrc),
-    'assets 路由从 paths.js import 前缀',
-  )
-})
-
 test('构建脚本把真源常量注入产物（改真源 → 产物随之改变）', () => {
   const build = readFileSync(join(ROOT, 'scripts', 'build.mjs'), 'utf8')
   assert.ok(build.includes('clientRouteDeclarations()'), '构建期调用真源的派生函数')

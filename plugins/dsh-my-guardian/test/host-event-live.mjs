@@ -23,6 +23,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { attachEventListeners } from '../lib/events.js'
 import { installedHostDir, versionOf } from '../scripts/host-events.mjs'
+// 统一就绪等待（issue #335）：轮询/超时/超时诊断信息均来自共享实现。
+// interval: 0 —— 本套件原实现每轮就是 setTimeout(0)（让出事件循环，与负载无关），
+// 换成共享默认的 10ms 会改变真实 loader 场景的采样节奏，故显式保留原值。
+import { waitFor as waitForCondition } from '../../dsh-shared/test-kit/wait.mjs'
 
 const hostDir = installedHostDir()
 const live = hostDir === null ? test.skip : test
@@ -31,16 +35,8 @@ if (hostDir === null) {
   console.log('skip: 已装宿主不在场（本套件用真实 loader 取证，CI 无宿主安装）')
 }
 
-/** 条件轮询：不赌墙钟。setTimeout(0) 只让出事件循环，见 scripts/lib/test-sleeps.mjs 分类表。 */
-async function waitFor(check, timeoutMs = 10000) {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    const value = check()
-    if (value) return value
-    if (Date.now() > deadline) throw new Error('waitFor timed out')
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
-}
+/** 等条件成立（共享实现 + 本套件原预算：10s / 每轮让出事件循环）。 */
+const waitFor = (check, options) => waitForCondition(check, { timeout: 10000, interval: 0, ...options })
 
 /** 真实 cordis Context + 真实 Loader 服务（模块从已装宿主解析，与 dsh 启动同一份代码）。 */
 async function bootLoader() {

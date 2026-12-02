@@ -5,13 +5,12 @@
  * （docs/原型重构/dsh-md-render.html 3203–3361 / 3811–3841 / CSS 1617–1937）。
  *
  * 覆盖：
- *  · STYLES_MERMAID 的关键几何（卡头 7/8/7/10、标题胶囊 22/6/11/600/40%、kind 10px、
- *    工具条 24×24、缩放分段、菜单分组标签与勾、卡体 14/190/点阵、全屏 90vw×85vh + 遮罩、
- *    失败态），且颜色只走宿主变量（无裸十六进制、无 --shiki-token-*）；
+ *  · STYLES_MERMAID 的颜色纪律由 own-visual-language.mjs 统一守；本文件守的是
+ *    结构契约里**运行时看不到**的那一条：解析层懒加载（mermaid / panzoom 走 assets，不进 bundle）；
  *  · 交互纪律：不写 classList / cssText / el.style，不新增 sidebarRightTabs；
- *  · 契约签名 MdrMermaidCard({source,kind,title})、原生 <dialog> 全屏、底栏三态常显；
- *  · 解析层懒加载（mermaid / panzoom 都不进 bundle）；
  *  · 纯函数：类型 / 标题提取、导出文件名、缩放夹逼、降级引擎尺寸。
+ * 卡片 / 工具条 / 扫描器的接线由 test/features 的 Gherkin 与 mermaid-*.mjs 的运行时用例覆盖，
+ * 不在这里镜像源码文本（改写法即红、抓不到真 bug）。
  * 不依赖 lib/client.js（共享工作树里有他路中间态）。
  */
 import { test } from 'vitest'
@@ -19,6 +18,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  createRenderStack,
+  createPage,
+  createReactStub,
+  installGlobals,
+  loadBundle,
+  makeCodeBlock,
+  makeElement,
+} from './support/fake-dom.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
@@ -135,43 +143,14 @@ test('交互纪律：不写 classList / cssText / el.style / 新 sidebarRightTab
   }
 })
 
-test('卡片契约：MdrMermaidCard({source,kind,title}) 与原生 dialog 全屏', () => {
-  const card = read('src/client/parts/mermaid-card.ts')
-  assert.ok(card.includes('function MdrMermaidCard(props: { source: string; kind: string; title: string }): unknown'))
-  assert.ok(card.includes('exports.MdrMermaidCard = MdrMermaidCard'))
-  assert.ok(card.includes("createElement(\n    'dialog'") || card.includes("'dialog'"), 'native dialog element')
-  assert.ok(card.includes('showModal'), 'uses native modal dialog')
-  assert.ok(card.includes("aria-label': 'mermaid 全屏'"), 'dialog labelled')
-  // 底栏三态常显（图表 / Markdown / 源码）+ 「渲染为…」标签
-  const toolbar = read('src/client/parts/mermaid-toolbar.ts')
-  for (const label of ["'渲染为…'", "'图表'", "'Markdown'", "'源码'"]) {
-    assert.ok(toolbar.includes(label), 'mode label missing: ' + label)
-  }
-  assert.ok(toolbar.includes("aria-pressed': props.view === value"), 'mode buttons expose pressed state')
-  assert.ok(toolbar.includes("'缩放模式'"), 'menu group label 缩放模式')
-  assert.ok(toolbar.includes("role: 'menuitemradio'"), 'zoom fit items are menuitemradio')
-})
-
-test('解析层懒加载：mermaid / panzoom 走运行时脚本，不进 bundle', () => {
-  const engine = read('src/client/parts/mermaid-engine.ts')
-  assert.ok(engine.includes('ensureRenderAsset(MERMAID_ASSET)'), 'prefers render-assets channel')
-  assert.ok(engine.includes('fetch(MERMAID_ENGINE_URL)'), 'fetches vendored engine lazily')
-  assert.equal(/require\(['"]mermaid['"]\)/.test(engine), false, 'no bundled mermaid')
-  const zoom = read('src/client/parts/mermaid-zoom.ts')
-  assert.ok(zoom.includes('fetch(PANZOOM_SCRIPT_URL)'), 'fetches panzoom lazily')
-  assert.equal(/require\(['"]panzoom['"]\)/.test(zoom), false, 'no bundled panzoom')
-  // 离屏渲染失败容器（12.2.0 的失败输出也只会落在离屏容器里）
-  assert.ok(engine.includes('function renderSvg(') && engine.includes('dropOffscreen'))
-})
-
-test('流式稳定窗口与扫描导出保持（scanner 契约）', () => {
-  const scan = read('src/client/parts/mermaid-scan.ts')
-  assert.ok(scan.includes('const STREAM_SETTLE_MS = 400'))
-  assert.ok(scan.includes('exports.scanMermaidBlocks = scanMermaidBlocks'))
-  assert.ok(scan.includes('exports.teardownMermaid = teardownMermaid'))
-  assert.ok(
-    scan.includes('createElement(MdrMermaidCard, { source: source, kind: kind, title: mermaidTitleOf(source, kind) })'),
-  )
+test('解析层懒加载：mermaid / panzoom 走 assets 路由，不打进 bundle（安全 / 启动预算纪律）', () => {
+  // 运行时看不见「没内联」：bundle 里没有引擎字节、也没有 require 官方包，只能扫产物。
+  const bundle = read('lib/client.js')
+  assert.equal(/require\(['"]mermaid['"]\)/.test(bundle), false, 'no bundled mermaid')
+  assert.equal(/require\(['"]panzoom['"]\)/.test(bundle), false, 'no bundled panzoom')
+  assert.equal(bundle.includes('mermaidAPI'), false, '引擎字节不在 bundle 里')
+  // 「按需 fetch 资产」的执行路径由 merged-core-behaviors.mjs（真引擎桩 → SVG）与
+  // route-single-source.mjs（URL 来自 host 半真源）覆盖。
 })
 
 // ── 纯函数 ─────────────────────────────────────────────────────────────
@@ -224,9 +203,8 @@ test('纯函数：导出文件名按作用域 id 取序号', () => {
 
 test('纯函数：缩放夹逼 50–200%（步进 25%）', () => {
   const math = read('src/client/parts/zoom-math.ts')
-  assert.ok(math.includes('const ZOOM_MIN = 0.5'))
-  assert.ok(math.includes('const ZOOM_MAX = 2'))
-  assert.ok(math.includes('const ZOOM_STEP = 1.25'))
+  // 夹逼上下界由下面三条运行时断言守（0.2→0.5 / 3→2 / 1.25 不变）；
+  // 步进 1.25 由 mermaid-zoom.mjs 的 zoomEntry 用例守，不再镜像常量字面量。
   const api = loadPure(['zoomClamp'], ['ZOOM_MIN', 'ZOOM_MAX'], math)
   assert.equal(api.zoomClamp(0.2), 0.5)
   assert.equal(api.zoomClamp(3), 2)
@@ -238,4 +216,168 @@ test('纯函数：降级引擎按比例缩放 SVG 尺寸', () => {
   assert.deepEqual(api.fallbackSvgSize({ w: 600, h: 250 }, 1.5), { w: 900, h: 375 })
   assert.deepEqual(api.fallbackSvgSize({ w: 100, h: 50 }, 0), { w: 100, h: 50 })
   assert.deepEqual(api.fallbackSvgSize({ w: 10, h: 10 }, 0.5), { w: 5, h: 5 })
+})
+
+// ── 卡片 / 工具条 / 全屏：运行时接线（原「源码文本镜像」断言的替代）──────────
+/** 带真实 mermaid 引擎桩的装配：卡片能进 ready 态（否则工具条一半按钮是 disabled）。 */
+function bootCard({ mermaidStub = true } = {}) {
+  const scroll = makeElement('div', { 'data-conversation-scroll': 'true' })
+  const page = installGlobals(createPage(scroll))
+  if (mermaidStub) {
+    page.window.mermaid = {
+      initialize() {},
+      render() {
+        return Promise.resolve({ svg: '<svg class="mdr-diagram-svg" viewBox="0 0 600 300"></svg>' })
+      },
+    }
+  }
+  const react = createReactStub()
+  const stack = createRenderStack(page, react)
+  const loaded = loadBundle({ page, react, reactDom: stack.reactDom })
+  loaded.exports.apply({ effect: (fn) => fn() })
+  return { page, loaded, scroll }
+}
+
+const settleCard = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+test('卡片契约：MdrMermaidCard({source,kind,title}) 渲出卡头 / 类型 / 全屏原生 <dialog>', async () => {
+  const { loaded, scroll } = bootCard()
+  const block = makeCodeBlock({ lang: 'mermaid', code: 'flowchart TD\n  A --> B', fiber: false })
+  block.querySelector('code').className = 'language-mermaid'
+  scroll.appendChild(block)
+  loaded.exports.apply({ effect: (fn) => fn() })
+  await settleCard()
+  await settleCard()
+
+  const card = block.querySelector('div.mdr-mm-card')
+  assert.ok(card, '卡片已挂上')
+  assert.equal(card.getAttribute('data-mdr-mermaid'), 'true', '图表标记（其它注入点据此跳过三态控件）')
+  assert.ok(card.querySelector('.mdr-mm-head'), '卡头已渲染')
+  assert.equal(card.querySelector('.mdr-mm-title').textContent.includes('flowchart'), true, '标题胶囊取源码真值')
+  assert.equal(card.querySelector('.mdr-mm-kind').textContent, 'flowchart', '类型 = 首个有效语句关键字')
+
+  // 全屏 = 原生 <dialog>（页面内模态，不用浏览器 Fullscreen API），且带可读名。
+  const dialog = card.querySelector('dialog')
+  assert.ok(dialog, '全屏容器是原生 <dialog>')
+  assert.equal(dialog.getAttribute('aria-label'), 'mermaid 全屏', 'dialog 有可读名')
+  assert.equal(typeof dialog.showModal, 'function', '用原生模态打开（showModal）')
+})
+
+test('工具条：视图三段 + 「渲染为…」底栏三态 + 更多菜单（含缩放模式分组）', async () => {
+  const { loaded, scroll } = bootCard()
+  const block = makeCodeBlock({ lang: 'mermaid', code: 'flowchart TD\n  A --> B', fiber: false })
+  block.querySelector('code').className = 'language-mermaid'
+  scroll.appendChild(block)
+  loaded.exports.apply({ effect: (fn) => fn() })
+  await settleCard()
+  await settleCard()
+
+  const card = block.querySelector('div.mdr-mm-card')
+  assert.ok(card, '卡片已挂上')
+  const modeBar = card.querySelector('.mdr-mm-foot')
+  assert.ok(modeBar, '底栏已渲染')
+  assert.equal(modeBar.textContent.includes('渲染为…'), true, '「渲染为…」标签常显')
+  const modes = card.querySelectorAll('.mdr-mm-mode')
+  assert.deepEqual(
+    modes.map((btn) => btn.textContent.trim()),
+    ['图表', 'Markdown', '源码'],
+    '底栏三态：图表 / Markdown / 源码',
+  )
+  assert.equal(modes[0].getAttribute('aria-pressed'), 'true', '图表态默认选中（aria-pressed）')
+
+  const menu = card.querySelector('.mdr-mm-menu')
+  assert.ok(menu, '「更多」菜单已渲染')
+  const labels = menu.querySelectorAll('.mdr-mm-menu-label').map((node) => node.textContent)
+  assert.deepEqual(labels, ['缩放模式'], '菜单里有「缩放模式」分组标签（且只有这一组）')
+  const radios = menu.querySelectorAll('[role=menuitemradio]')
+  assert.equal(radios.length, 2, '缩放模式两个单选项（适应容器 / 适应宽度）')
+  assert.equal(radios[0].getAttribute('aria-checked'), 'true', '当前项 aria-checked=true')
+})
+
+test('扫描器契约：scanMermaidBlocks / teardownMermaid 由产物导出，稳定窗口可读', () => {
+  const { loaded } = bootCard({ mermaidStub: false })
+  assert.equal(typeof loaded.exports.scanMermaidBlocks, 'function', 'scanMermaidBlocks 导出')
+  assert.equal(typeof loaded.exports.teardownMermaid, 'function', 'teardownMermaid 导出')
+  assert.equal(typeof loaded.exports.STREAM_SETTLE_MS, 'number', '流式稳定窗口可读')
+  assert.ok(loaded.exports.STREAM_SETTLE_MS > 0, '窗口是正数毫秒')
+})
+
+// ── 缩放锚点：程序性缩放后的居中补偿（运行时；原 static-assertions 的函数名镜像替代）──
+/** panzoom 桩：只记录调用。 */
+function panzoomRecorder() {
+  const made = []
+  function Panzoom(element, options) {
+    const api = {
+      element,
+      options,
+      scale: 1,
+      calls: [],
+      zoom(scale, opts) {
+        api.calls.push(['zoom', scale, opts])
+        api.scale = scale
+        return scale
+      },
+      pan(x, y, opts) {
+        api.calls.push(['pan', x, y, opts])
+        return { x, y }
+      },
+      getScale: () => api.scale,
+      destroy() {},
+    }
+    made.push(api)
+    return api
+  }
+  Panzoom.made = made
+  return Panzoom
+}
+
+test('缩放锚点：程序性缩放后把变换层垂直居中（竖向长图不被锚点甩出可视区）', async () => {
+  // 夹具：卡片 > 裁剪容器(600×300) > 变换层 > svg（固有 300×200，长于容器才需补偿）。
+  const scroll = makeElement('div', { 'data-conversation-scroll': 'true' })
+  const root = makeElement('div', { className: 'mdr-mm-card mdr-root', 'data-mdr-mm': 'mdr-mm-9' })
+  const frame = makeElement('div', { className: 'mdr-mm-body mdr-mm-frame' })
+  frame.offsetWidth = 600
+  frame.offsetHeight = 300
+  const box = makeElement('div', { className: 'mdr-mm-canvas' })
+  box.offsetWidth = 600
+  box.offsetHeight = 300
+  const svg = makeElement('svg')
+  svg.viewBox = { baseVal: { width: 600, height: 400 } }
+  svg._rect = { width: 300, height: 200 }
+  box.appendChild(svg)
+  frame.appendChild(box)
+  root.appendChild(frame)
+  scroll.appendChild(root)
+
+  const page = installGlobals(createPage(scroll))
+  const react = createReactStub()
+  const stack = createRenderStack(page, react)
+  const loaded = loadBundle({ page, react, reactDom: stack.reactDom })
+  const Panzoom = panzoomRecorder()
+  page.window.Panzoom = Panzoom
+  try {
+    loaded.exports.zoomEntry('mdr-mm-9', 'in')
+    for (let i = 0; i < 5; i += 1) await settleCard()
+    const api = Panzoom.made[0]
+    assert.ok(api, '引擎已绑定')
+    const pans = api.calls.filter((call) => call[0] === 'pan')
+    assert.ok(pans.length >= 1, '缩放过一次就补偿一次（否则锚点落在容器外）')
+    // 补偿量 = ((容器高 - 图高) / 2) × (引擎的坐标系系数)，其中图高与系数都取**补偿那一刻**的缩放比
+    // （补偿紧跟在 zoom 之后，而不是本轮最终缩放比）。
+    const panIndex = api.calls.lastIndexOf(pans.at(-1))
+    const zoomBefore = api.calls
+      .slice(0, panIndex)
+      .filter((call) => call[0] === 'zoom')
+      .at(-1)
+    const scaleAtCompensation = zoomBefore === undefined ? 1 : zoomBefore[1]
+    const k = loaded.exports.zoomStates.get(box).translateInScaledSpace ? 1 / scaleAtCompensation : 1
+    const expected = ((300 - 200 / scaleAtCompensation) / 2) * k
+    assert.equal(pans.at(-1)[1], 0, '水平方向不补偿（变换层宽 = 容器宽，内容已居中）')
+    assert.ok(
+      Math.abs(pans.at(-1)[2] - expected) < 1e-6,
+      '垂直补偿量按引擎坐标系折算：期望 ' + expected + '，实际 ' + pans.at(-1)[2],
+    )
+  } finally {
+    delete page.window.Panzoom
+  }
 })

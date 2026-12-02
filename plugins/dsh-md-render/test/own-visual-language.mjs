@@ -4,7 +4,11 @@
  * 只钉两类「改样式不容易误伤、改坏了是真事故」的约束：
  *   · 颜色纪律：只取宿主语义变量 / color-mix 派生，不写裸十六进制、不用官方 shiki 调色板；
  *   · 无障碍与状态语言：自有控件都有可见 focus 环，开关状态走 aria。
- * 具体字号 / 圆角 / 间距取值不再逐条镜像源码文本（那类断言改样式就红，抓不到真 bug）。
+ *
+ * 判据（相对本轮「清理源码文本镜像」）：颜色与无障碍这两类**只能**用源码扫描检查——
+ * 运行时看不见「没写裸色值」「有 focus 环」「靠 aria 而不是 class 表达选中态」。
+ * 具体字号 / 圆角 / 间距取值不镜像源码文本（那类断言改样式就红，抓不到真 bug）；
+ * focus 环只认**选择器存在**，不认它后面跟了哪几条声明（改间距 / 改描边颜色不该红）。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -30,14 +34,23 @@ test('外观取色只走宿主语义变量：无裸十六进制 / 无官方 shik
 })
 
 test('无障碍：自有控件都有可见 focus 环（宿主指针模态下官方描边会被抹掉）', () => {
-  for (const selector of [
-    ':is(.mdr-btn,.mdr-icon-btn,.mdr-seg-btn,.mdr-switch):focus-visible',
-    '.mdr-fence-action:focus-visible',
-    '.mdr-fence-copy:focus-visible',
-    '.mdr-md-copy:focus-visible',
-    '.mdr-rm-btn:focus-visible',
+  // 判据 = 该控件族出现在某条 :focus-visible 选择器里（只认「有没有环」，不认环的颜色 / 宽度）。
+  const focusSelectors = [...ALL.matchAll(/([^{}]+):focus-visible[^{]*\{/g)].map((m) => m[1])
+  assert.ok(focusSelectors.length > 0, '样式表里有 :focus-visible 规则')
+  for (const control of [
+    '.mdr-btn',
+    '.mdr-icon-btn',
+    '.mdr-seg-btn',
+    '.mdr-switch',
+    '.mdr-fence-action',
+    '.mdr-fence-copy',
+    '.mdr-md-copy',
+    '.mdr-rm-btn',
   ]) {
-    assert.ok(ALL.includes(selector), '缺少 focus 可见样式：' + selector)
+    assert.ok(
+      focusSelectors.some((selector) => selector.includes(control)),
+      '缺少 focus 可见样式：' + control,
+    )
   }
   assert.ok(ALL.includes('--mdr-focus-ring'), '焦点语言统一为强调色光晕')
 })

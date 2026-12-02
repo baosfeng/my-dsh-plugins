@@ -1,4 +1,4 @@
-import { test } from 'vitest'
+import { test, beforeEach } from 'vitest'
 /**
  * Client render-path test (issue #86): loads the guardian client bundle with a
  * stubbed react (real createElement; hooks stubbed to a controllable map),
@@ -6,6 +6,10 @@ import { test } from 'vitest'
  * view component with seeded states and asserts the failure-classification
  * badge (依赖缺失 / 代码错误 / 其他) and the install suggestion appear in the
  * element tree.
+ *
+ * 结构：夹具（react stub / browser globals / bundle 加载器）在模块顶层，
+ * 断言全部落在 test 体内；每条新用例都重新 eval 一份产物，hook 槽位与
+ * seedState 都是全新的，用例之间不依赖执行顺序。
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -42,68 +46,70 @@ const stubbed = {
   useMemo: (fn) => fn(),
 }
 
-// ── browser globals ────────────────────────────────────────────────────────
-let registered = null
-global.window = {
-  __ModuleLoader__: {
-    load: (registration) => {
-      registered = registration
-    },
-  },
-  location: { href: 'http://127.0.0.1:3080/app', search: '' },
-  confirm: () => true,
-  fetch: () => Promise.resolve({ json: () => Promise.resolve({ ok: true, value: {} }) }),
-  setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: (id) => clearTimeout(id),
-}
+// ── browser globals（夹具）─────────────────────────────────────────────────
 Object.defineProperty(global, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
 global.fetch = () => Promise.resolve({ json: () => Promise.resolve({ ok: true, value: {} }) })
 
-// ── load bundle ────────────────────────────────────────────────────────────
-eval(fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'))
-assert.ok(registered, 'bundle registered')
-const exportsObj = registered.factory((spec) => {
-  if (spec === 'react') return stubbed
-  throw new Error('unexpected require: ' + spec)
-})
-assert.equal(typeof exportsObj.apply, 'function')
+const BUNDLE_SOURCE = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-// ── mock 宿主原生扩展点（sidebarRightTabs + slots）+ context ───────────────
-let capturedType = null
-let capturedBody = null
-const mockTabs = {
-  register: (definition) => {
-    capturedType = definition
-    return () => {}
-  },
+/** 加载（或重新加载）产物，返回 exports；bundle 内部状态与调用方一致。 */
+function loadBundle() {
+  let registered = null
+  global.window = {
+    __ModuleLoader__: {
+      load: (registration) => {
+        registered = registration
+      },
+    },
+    location: { href: 'http://127.0.0.1:3080/app', search: '' },
+    confirm: () => true,
+    fetch: () => Promise.resolve({ json: () => Promise.resolve({ ok: true, value: {} }) }),
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (id) => clearTimeout(id),
+  }
+  eval(BUNDLE_SOURCE)
+  assert.ok(registered, 'bundle registered')
+  return registered.factory((spec) => {
+    if (spec === 'react') return stubbed
+    throw new Error('unexpected require: ' + spec)
+  })
 }
-const mockSlots = {
-  inject: (name, factory) => factory(),
-  register: (descriptor, component) => {
-    if (descriptor.name === 'sidebar.right.pane.tab') capturedBody = component
-    return () => {}
-  },
-}
-const ctx = {
-  effect: (fn) => fn(),
-  // 严格模拟 cordis 的 ctx.get(name, strict = true)：服务提供者 fiber 未
-  // active 时 strict 取法返回 undefined、strict=false 才返回服务对象。
-  // 防回归（首屏时序）：页签注册不得依赖提供者 fiber 已 active；迁移后
-  // 时序由声明式 inject（slots / sidebarRightTabs）保证。
-  get: (name, strict = true) => {
-    if (name === 'sidebarRightTabs') return strict ? undefined : mockTabs
-    if (name === 'slots') return strict ? undefined : mockSlots
-    return undefined
-  },
-}
-exportsObj.apply(ctx)
-assert.ok(capturedType, 'tab type registered while the native sidebar provider fiber is not active yet')
-assert.equal(capturedType.id, 'dsh-my-guardian')
-assert.equal(capturedType.kind, 'dsh-my-guardian:panel')
-assert.ok(capturedBody, 'native tab body seat registered')
 
-// ── render the view with a seeded state and collect texts ──────────────────
-function renderTexts(seed) {
+/**
+ * 挂载插件体：mock 宿主原生扩展点（sidebarRightTabs + slots）+ context。
+ * get(name, strict) 严格模拟 cordis：服务提供者 fiber 未 active 时 strict
+ * 取法返回 undefined、strict=false 才返回服务对象。
+ */
+function mountTab(exportsObj) {
+  let capturedType = null
+  let capturedBody = null
+  const mockTabs = {
+    register: (definition) => {
+      capturedType = definition
+      return () => {}
+    },
+  }
+  const mockSlots = {
+    inject: (name, factory) => factory(),
+    register: (descriptor, component) => {
+      if (descriptor.name === 'sidebar.right.pane.tab') capturedBody = component
+      return () => {}
+    },
+  }
+  const ctx = {
+    effect: (fn) => fn(),
+    get: (name, strict = true) => {
+      if (name === 'sidebarRightTabs') return strict ? undefined : mockTabs
+      if (name === 'slots') return strict ? undefined : mockSlots
+      return undefined
+    },
+  }
+  exportsObj.apply(ctx)
+  return { capturedType, capturedBody }
+}
+
+// ── 渲染夹具：喂一份 state，收集整棵树的文本 ───────────────────────────────
+function renderTexts(capturedBody, seed) {
   resetHooks()
   seedState = seed
   const element = capturedBody({
@@ -147,34 +153,77 @@ const dependencyEntry = {
   status: 'failed',
 }
 
+beforeEach(() => {
+  resetHooks()
+  seedState = null
+})
+
+test('client bundle registers the tab type and body seat while the native provider fiber is not active', () => {
+  const exportsObj = loadBundle()
+  assert.equal(typeof exportsObj.apply, 'function')
+  const { capturedType, capturedBody } = mountTab(exportsObj)
+  assert.ok(capturedType, 'tab type registered while the native sidebar provider fiber is not active yet')
+  assert.equal(capturedType.id, 'dsh-my-guardian')
+  assert.equal(capturedType.kind, 'dsh-my-guardian:panel')
+  assert.ok(capturedBody, 'native tab body seat registered')
+})
+
 test('legacy dependency failure records still render a category badge', () => {
+  const { capturedBody } = mountTab(loadBundle())
   const legacyEntry = { ...dependencyEntry, id: 'dsh-legacy', failureType: 'dependency' }
-  const texts = renderTexts({ safeMode: false, staged: [legacyEntry], promoted: [], events: [], loaded: true })
+  const texts = renderTexts(capturedBody, {
+    safeMode: false,
+    staged: [legacyEntry],
+    promoted: [],
+    events: [],
+    loaded: true,
+  })
   const joined = texts.join('|')
   assert.ok(joined.includes('依赖错误'), 'the pre-#410 classification still renders a badge')
   assert.ok(joined.includes('dsh plugin add dsh-shared'), 'its install suggestion still renders')
 })
 
 test('code/other failure entries render their own category badge', () => {
+  const { capturedBody } = mountTab(loadBundle())
   const codeEntry = { ...dependencyEntry, id: 'dsh-code', name: 'dsh-code', failureType: 'code', installHint: null }
-  const codeTexts = renderTexts({ safeMode: false, staged: [codeEntry], promoted: [], events: [], loaded: true })
+  const codeTexts = renderTexts(capturedBody, {
+    safeMode: false,
+    staged: [codeEntry],
+    promoted: [],
+    events: [],
+    loaded: true,
+  })
   assert.ok(codeTexts.join('|').includes('代码错误'), 'code category badge rendered')
 
   const otherEntry = { ...dependencyEntry, id: 'dsh-other', name: 'dsh-other', failureType: 'other', installHint: null }
-  const otherTexts = renderTexts({ safeMode: false, staged: [otherEntry], promoted: [], events: [], loaded: true })
+  const otherTexts = renderTexts(capturedBody, {
+    safeMode: false,
+    staged: [otherEntry],
+    promoted: [],
+    events: [],
+    loaded: true,
+  })
   assert.ok(otherTexts.join('|').includes('其他'), 'other category badge rendered')
 })
 
 test('running entry without a failure type renders no category badge', () => {
+  const { capturedBody } = mountTab(loadBundle())
   const runningEntry = { ...dependencyEntry, id: 'dsh-run', name: 'dsh-run', status: 'running', failureType: null }
-  const texts = renderTexts({ safeMode: false, staged: [], promoted: [runningEntry], events: [], loaded: true })
+  const texts = renderTexts(capturedBody, {
+    safeMode: false,
+    staged: [],
+    promoted: [runningEntry],
+    events: [],
+    loaded: true,
+  })
   const joined = texts.join('|')
   assert.ok(joined.includes('运行中'), 'running status rendered')
   assert.ok(!joined.includes('依赖缺失') && !joined.includes('代码错误'), 'no category badge for a running entry')
 })
 
 test('startup roster issues block renders pinned with fix command and removal hint', () => {
-  const texts = renderTexts({
+  const { capturedBody } = mountTab(loadBundle())
+  const texts = renderTexts(capturedBody, {
     safeMode: false,
     staged: [],
     promoted: [],
@@ -237,7 +286,8 @@ test('startup roster issues block renders pinned with fix command and removal hi
 })
 
 test('startup issues block is absent when the roster is healthy', () => {
-  const texts = renderTexts({
+  const { capturedBody } = mountTab(loadBundle())
+  const texts = renderTexts(capturedBody, {
     safeMode: false,
     staged: [],
     promoted: [],
@@ -249,7 +299,3 @@ test('startup issues block is absent when the roster is healthy', () => {
   const joined = texts.join('|')
   assert.ok(!joined.includes('启动区问题'), 'no startup-issues block when empty')
 })
-
-console.log('ALL GUARDIAN CLIENT RENDER-PATH TESTS PASSED')
-
-test('script-style suite (assertions ran at module load)', () => {})

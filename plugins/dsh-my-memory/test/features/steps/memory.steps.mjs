@@ -200,21 +200,11 @@ function makeRequest(method, url, body) {
 
 setWorldConstructor(World)
 
-After(async function () {
-  // 落盘是 fire-and-forget 的（save → 防抖 timer → 异步 writeFile+rename 串行链）。
-  // 写链还没结清就 rmSync 会撞 ENOTEMPTY（目录刚被重建），CI 高负载下偶发。
-  // 用「有限重试 + 退避」让清理对时序不敏感；非并发类错误照常抛出，
-  // 不把「删不掉」静默吞掉——最后一次失败仍然抛。
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    try {
-      rmSync(this.dir, { recursive: true, force: true })
-      return
-    } catch (error) {
-      if (error.code !== 'ENOTEMPTY' && error.code !== 'EBUSY') throw error
-      await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)))
-    }
-  }
-  rmSync(this.dir, { recursive: true, force: true })
+// 落盘是 fire-and-forget 的（防抖 timer → 异步 writeFile+rename 串行链），写链没结清就
+// 删除会撞 ENOTEMPTY。交给 Node 内置重试（覆盖 EBUSY/EMFILE/ENFILE/ENOTEMPTY/EPERM，
+// 比手写循环只认 ENOTEMPTY/EBUSY 更全），约定见 dsh-shared/test-kit/wait.mjs「清理临时目录」。
+After(function () {
+  rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 // ── 场景 1：写操作必须携带用户同意标记 ──────────────────────────────────

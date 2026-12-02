@@ -172,11 +172,10 @@ test('styles-code：推断胶囊有独立规则，浮层朝下（卡片 overflow
   )
 })
 
-test('own-code 静态：推断标识复用既有机制（CSS 类 + data-mdr-* + [data-mdr-tip]）', () => {
+test('own-code 静态：不拼 HTML / 不写 classList·cssText·style', () => {
+  // 推断标识的类名 / data-mdr-lang-inferred / data-mdr-tip 接线已由本文件前面的运行时用例守
+  // （pill.props 逐字段断言），这里只留运行时看不见的两条安全纪律。
   const code = codeOnly(readPart('own-code.ts'))
-  assert.ok(code.includes("MDR_FENCE_PILL_INFERRED = 'is-inferred'"), '状态类名集中定义')
-  assert.ok(code.includes("'data-mdr-lang-inferred'"), '推断来源属性')
-  assert.ok(code.includes("'data-mdr-tip'"), '浮层走既有 data-mdr-tip')
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(code), false, '不拼 HTML')
   assert.equal(/classList|cssText|\.style\./.test(code), false, '不写 classList / cssText / el.style')
 })

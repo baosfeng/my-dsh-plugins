@@ -191,13 +191,12 @@ test('own-code：语言位为空 → 胶囊留空 + aria-hidden，不编造语�
   assert.equal(block.children[2].children[0].children[0], '1 行 · 未标注语言', '底栏如实说明')
 })
 
-test('own-code 静态：不 innerHTML / 不 classList / 不 el.style；复制与三态走组件契约', () => {
+test('own-code 静态：不拼 HTML / 不写 classList·cssText·style', () => {
+  // 复制按钮 / 底栏三态 / data-mdr-lines·wrap 的接线由运行时用例守
+  // （block-render.mjs 的复制按钮、lang-switch.mjs 的三态、code-wrap-toggle.mjs 的状态翻转）。
   const code = codeOnly(readPart('own-code.ts'))
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(code), false, '不拼 HTML')
   assert.equal(/classList|cssText|\.style\./.test(code), false, '不写 classList / cssText / el.style')
-  assert.ok(code.includes('MdrCopyButton'), '复制复用 copy.ts 的 MdrCopyButton')
-  assert.ok(code.includes('MdrLangSwitchFrom('), '底栏三态复用 lang-switch.ts')
-  assert.ok(code.includes("'data-mdr-lines'") && code.includes("'data-mdr-wrap'"), '状态写 data 属性')
 })
 
 // ── ③ block-render：宿主契约 / 三视图 / 幂等 ─────────────────────────────
@@ -232,14 +231,12 @@ function loadBlockRender(overrides = {}) {
   })
 }
 
-test('block-render 静态：接 div.md-code-block 契约 + mountMdrBlock 导出 + 三视图属性', () => {
+test('block-render 静态：不拼 HTML / 不写 classList·cssText·style', () => {
+  // 宿主选择器 / mountMdrBlock / data-mdr-view / mdr-lang-switch 的接线由下面三条运行时用例守，
+  // 不在这里镜像源码文本（改写法即红、抓不到真 bug）。
   const code = codeOnly(readPart('block-render.ts'))
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(code), false, '不拼 HTML')
   assert.equal(/classList|cssText|\.style\./.test(code), false, '不写 classList / cssText / el.style')
-  assert.ok(code.includes("'div.md-code-block'"), '宿主围栏选择器')
-  assert.ok(code.includes('function mountMdrBlock('), 'mountMdrBlock 导出面')
-  assert.ok(code.includes("BLOCK_VIEW_ATTR = 'data-mdr-view'"), '视图状态写在块上')
-  assert.ok(code.includes("BLOCK_SWITCH_EVENT = 'mdr-lang-switch'"), '三态事件契约')
 })
 
 test('block-render：mountMdrBlock 三视图 + 幂等 + source 移除自有容器', () => {

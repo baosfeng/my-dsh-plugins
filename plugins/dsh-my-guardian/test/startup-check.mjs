@@ -26,6 +26,8 @@ import * as startupModule from '../lib/startup-check.js'
 import { checkPeerDependencies } from '../lib/dep-precheck.js'
 import { EMPTY_HOST_INVENTORY, loadHostInventory, resetHostInventoryCache } from '../lib/host-inventory.js'
 import { apply } from '../lib/index.js'
+// 统一就绪等待（issue #335）：轮询/超时/超时诊断信息均来自共享实现，本文件不再自带一份。
+import { waitFor as waitForCondition } from '../../dsh-shared/test-kit/wait.mjs'
 
 const dir = dirSync({ unsafeCleanup: true, prefix: 'dsh-my-guardian-startup-' }).name
 process.env.DSH_HOME = dir
@@ -40,7 +42,10 @@ afterEach(async () => {
   bootedCtx = null
   if (ctx !== null) await shutdown(ctx)
 })
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 等条件成立（共享实现：轮询间隔 / 超时抛错 / 超时诊断信息统一；超时预算沿用本套件原值 10s）。 */
+const waitFor = (check, options) => waitForCondition(check, { timeout: 10000, ...options })
+
 const issuesFile = () => join(dir, 'guardian', 'startup-issues.json')
 const readIssuesFile = () => JSON.parse(readFileSync(issuesFile(), 'utf8'))
 const stateFilePath = () => join(dir, 'guardian', 'state.json')
@@ -49,18 +54,6 @@ const readStateOrNull = () => {
     return JSON.parse(readFileSync(stateFilePath(), 'utf8'))
   } catch {
     return undefined
-  }
-}
-
-/** 轮询等待异步结果**出现**（#217：不再用固定 sleep 赌启动路径跑完）。
- *  仅「等真实时间语义」或「断言某事没有发生」时才保留 sleep。
- *  见 docs/踩坑/README.md。 */
-async function waitFor(check, timeoutMs = 10000, intervalMs = 10) {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    if (check()) return
-    if (Date.now() > deadline) throw new Error('waitFor timed out')
-    await sleep(intervalMs)
   }
 }
 

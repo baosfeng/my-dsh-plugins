@@ -6,7 +6,7 @@
  * （createElement / ensureRenderAsset / MARKED_ASSET / normalizeTables）后求值。
  * 这样测的是**真实实现**：vdom 结构、任务项只读、表格先归一、raw HTML 当字面文本。
  *
- * 静态断言：禁 innerHTML / dangerouslySetInnerHTML；marked 未就绪时真降级。
+ * 静态断言只有一条安全纪律：禁 innerHTML / dangerouslySetInnerHTML（运行时看不见「没拼 HTML」）。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'

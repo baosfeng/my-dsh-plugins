@@ -18,7 +18,12 @@ import {
   sortPrompts,
   truncatePromptText,
 } from '../lib/prompts.js'
-import { AGENT_MEMORY_SECTION_ORDER, MEMORY_SECTION_ORDER, PROMPTS_SECTION_ORDER } from '../lib/section-orders.js'
+import {
+  AGENT_MEMORY_SECTION_ORDER,
+  MEMORY_SECTION_ORDER,
+  PROMPTS_SECTION_ORDER,
+  PTC_DECLARATION_SECTION_ORDER,
+} from '../lib/section-orders.js'
 
 /** 假 store：list() 返回固定数组（与真实 store 同契约）。 */
 function fakeStore(items) {
@@ -43,10 +48,17 @@ test('exactly one section with a fixed literal name, placed after the host stabl
   assert.equal(section.text({}), '', 'no prompts → empty section (dropped by the renderer, zero cost)')
 })
 
-test('the three injected sections keep the cache-prefix layout (volatile content last)', () => {
-  // 都在宿主固定段（止于 10200）之后；大段在前、小段在后，一次编辑波及的字节最少。
-  assert.ok(AGENT_MEMORY_SECTION_ORDER > 10200 && PROMPTS_SECTION_ORDER > AGENT_MEMORY_SECTION_ORDER)
-  assert.ok(MEMORY_SECTION_ORDER > PROMPTS_SECTION_ORDER, '每轮重新评分的记忆段排在最容易抖动的位置')
+test('the injected sections keep the cache-prefix layout (constant first, volatile last)', () => {
+  // 缓存断点落在「第一个变了的字节」：把恒定段堆在易变段之前，断点右移、
+  // 恒定前缀变长。顺序恒为 提示词(用户手改但不动就恒定) → PTC(与版本绑定)
+  // → agent 记忆(最大易变段) → 全局记忆(最小易变段)。
+  assert.ok(PROMPTS_SECTION_ORDER > 10200, '全部插件段必须在宿主固定段(止于 10200)之后')
+  assert.ok(PTC_DECLARATION_SECTION_ORDER > PROMPTS_SECTION_ORDER, '恒定段聚在前：提示词 → PTC')
+  assert.ok(
+    AGENT_MEMORY_SECTION_ORDER > PTC_DECLARATION_SECTION_ORDER,
+    '最大易变段(agent 记忆)排恒定段之后，断点落在它身上',
+  )
+  assert.ok(MEMORY_SECTION_ORDER > AGENT_MEMORY_SECTION_ORDER, '最小易变段排最后')
 })
 
 test('section disables host interpolation: {{...}} in a prompt stays literal (regression)', () => {

@@ -293,6 +293,14 @@ Then('系统提示词包含名为 {string} 的 section', function (name) {
   assert.ok(this.section(), `section ${name} registered`)
 })
 
+Then('section 顺序排在宿主固定段之后', function () {
+  // 宿主固定段止于 10200（DEPLOYMENT_PERSONA_SUFFIX）。插件段一旦插到它前面，
+  // 宿主的路径端点等段就会排到插件数据之后，任何一次编辑都冲掉它们的缓存。
+  // 只断言这个不变量，不锁死具体数值——排位会按「恒定在前、易变在后」调整。
+  const order = this.section().order
+  assert.ok(order > 10200, `memory section sits after the host stable prefix: ${order}`)
+})
+
 Then('section 顺序为 {int}', function (order) {
   assert.equal(this.section().order, order)
 })
@@ -604,8 +612,9 @@ Then('内置种子默认启用', function () {
   assert.equal(seed.title.length > 0, true, 'the seed has a display title')
 })
 
-Then('提示词的 section 顺序为 {int}', function (order) {
-  assert.equal(promptSection(this).order, order)
+Then('提示词的 section 顺序排在宿主固定段之后', function () {
+  const order = promptSection(this).order
+  assert.ok(order > 10200, `prompts section sits after the host stable prefix: ${order}`)
 })
 
 Then('提示词 section 文本包含 {string}', function (text) {

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0] - 2026-12-03
+
+### 新功能
+
+- **PTC 保留状态模式下自动注入「变量重复声明自救」提示**（section `dsh-my-memory:ptc-declaration`，order 10205）。
+  - 背景：`persistent-in-memory`（或 `vm-script` + `scriptPersistence: true`）下，一个 Agent 的全部 `run_code` 共用同一个 REPL / VM context，顶层 `let` / `const` / `class` **跨调用永久保留**，第二次同名即 `SyntaxError`。而词法绑定不出现在 `globalThis`，模型看不到已用名字清单，此前只能靠随机后缀硬扛。
+  - 判据只看 `ptcRuntime.retainsState`，且每次组装实时读取；`per-call`、`vm-script + scriptPersistence: false` 与非 PTC 部署一律返回空串，渲染器丢弃该段，**零字节成本**。
+  - 正文刻意压到 **571 字节**（单测钉住 900 字节上限防反弹）：说清「声明跨调用保留、且报错的程序已经把名字留下」，给一条可直接抄的块作用域模板、两条退路（`await (async () => ...)()` 取返回值、`var` 重声明），并点名 `void` / `delete` 这两个放不掉名字的死路。
+  - 注册失败降级为 warn，绝不打断 `apply` 拖垮记忆能力。
+  - 排位在三个记忆段（10210 / 10220 / 10230）之前：正文恒定不随用户数据变，改动记忆不会冲掉它的缓存前缀。
+
+### 变更
+
+- 修正 `test/prompts-api.mjs` 的段数硬编码断言，改为按具体 section 名断言——新增注入段不再让该测试假红。
+- test: 清理无效测试——空测试体改真用例 + 删 84 条源码文本镜像断言 (#537)
+
 ## [0.5.0] - 2026-11-29
 
 ### 修复

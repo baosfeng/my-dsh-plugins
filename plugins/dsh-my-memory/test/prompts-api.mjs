@@ -131,13 +131,11 @@ test('a duplicate/foreign section registration must not break apply (try/catch d
       },
     },
   })
-  // 记忆段落有 2 个：全局记忆（dsh-my-memory）+ agent 记忆说明段（issue #502）。
-  // 提示词 section 抛错只降级它自己，这两段必须仍然注册成功。
-  assert.equal(sections.length, 2, 'the memory + agent-memory sections still registered')
-  assert.ok(
-    sections.some((s) => s.name === 'dsh-my-memory'),
-    'memory section survived',
-  )
+  // 提示词 section 抛错只降级它自己，其余段必须仍然注册成功。
+  // 用「具体名字」而不是段数断言：新增注入段不该让这条测试假红。
+  const survived = sections.map((s) => s.name)
+  assert.ok(survived.includes('dsh-my-memory'), 'memory section survived')
+  assert.ok(survived.includes('dsh-my-memory:ptc-declaration'), 'ptc declaration section survived')
   assert.ok(
     sections.some((s) => s.name === 'dsh-my-memory:agent-memory'),
     'agent-memory section survived',

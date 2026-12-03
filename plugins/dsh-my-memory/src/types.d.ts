@@ -54,6 +54,15 @@ export interface WebRuntimeService {
   trustedHosts: string[]
 }
 
+/**
+ * PTC 运行时服务（宿主可选挂载；非 PTC 部署没有这个服务）。
+ * 只用到 retainsState 一个字段：它精确等于「程序变量是否跨调用保留」。
+ */
+export interface PtcRuntimeLike {
+  /** true = 跨调用保留程序内存（persistent-in-memory / scriptPersistence）。 */
+  readonly retainsState: boolean
+}
+
 /** 会话信息接口。 */
 export interface SessionInfo {
   header?: {

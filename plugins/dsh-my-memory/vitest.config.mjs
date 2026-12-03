@@ -27,6 +27,7 @@ export default defineConfig({
         'lib/write-tools.js',
         'lib/delete-tool.js',
         'lib/prompts-store.js',
+        'lib/ptc-declaration.js',
         'lib/prompts-route.js',
         'lib/agent-memory/index-store.js',
         'lib/agent-memory/paths.js',

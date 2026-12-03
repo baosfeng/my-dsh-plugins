@@ -16,6 +16,9 @@
  * 只冲掉 700 B 而不是 11 KB。
  */
 
+/** PTC 重复声明提示段（正文恒定，与用户数据无关，故排在最前）。 */
+export const PTC_DECLARATION_SECTION_ORDER = 10205
+
 /** agent 记忆正文段（体量最大，agent 写入记忆时变）。 */
 export const AGENT_MEMORY_SECTION_ORDER = 10210
 

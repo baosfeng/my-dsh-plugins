@@ -27,6 +27,7 @@ import { createTrustFence } from 'dsh-shared';
 import { DEFAULT_MAX_ENTRY_LENGTH } from './memory-text.js';
 import { createMemorySection } from './prompt.js';
 import { createPromptsSection } from './prompts.js';
+import { createPtcDeclarationSection } from './ptc-declaration.js';
 import { createPromptsStore, promptsFile } from './prompts-store.js';
 import { createStore, globalMemoryFile, projectIdOf } from './store.js';
 import { findProjectRoot } from 'dsh-shared';
@@ -62,6 +63,7 @@ export function apply(ctx, config) {
     // ── 系统提示词注入（每次组装求值，记忆变更即时生效）────────────────
     ctx.effect(() => ctx.systemPrompt?.section(createMemorySection(globalStore, { maxDescLength: config?.maxDescLength })), 'dsh-my-memory: system prompt section');
     registerPromptsSection(ctx, promptsStore, config);
+    registerPtcDeclarationSection(ctx);
     // ── agent 记忆（issue #502）：第四套独立体系，正文全量注入 ────────────
     // runtime（index + store）全进程只建一份：工具与面板路由共用，避免两份
     // index 缓存各自整份落盘导致 lost update（恢复/归档标记被回滚）。
@@ -74,6 +76,39 @@ export function apply(ctx, config) {
     registerMemoryWriteTools(ctx, { globalStore, config });
     registerMemoryApi(ctx, { globalStore, promptsStore, config, agentMemoryRuntime });
     registerMemoryStatusQuery(ctx, globalStore, { config });
+}
+/**
+ * 注册 PTC 保留状态下的「重复声明自救」提示（见 ptc-declaration.ts）。
+ *
+ * 与下面三个记忆段不同：这段**不是用户数据**，正文恒定。它只在
+ * `ptcRuntime.retainsState === true`（persistent-in-memory 或
+ * vm-script + scriptPersistence）时输出正文——那时顶层 let/const/class
+ * 跨调用残留，模型必须知道怎么自救；其余模式每次全新进程，注入纯属噪音。
+ */
+function registerPtcDeclarationSection(ctx) {
+    // 判据读**组装时**的实时状态，不在 apply 时求值：运行时可能晚于本插件挂载。
+    // 读不到 ptcRuntime（非 PTC 部署）或 retainsState 为 false（每次全新进程）时
+    // provider 返回空串，渲染器丢弃空段，零字节成本。
+    const section = createPtcDeclarationSection({
+        retainsState: () => {
+            try {
+                return ctx.get('ptcRuntime')?.retainsState === true;
+            }
+            catch {
+                // 服务在重载窗口内可能抛出；此时按不保留处理，宁可少注入。
+                return false;
+            }
+        },
+    });
+    ctx.effect(() => {
+        try {
+            return ctx.systemPrompt?.section(section);
+        }
+        catch (error) {
+            ctx.logger?.warn(`[dsh-my-memory] PTC 重复声明提示注入失败（已降级）：${String(error)}`);
+            return () => { };
+        }
+    }, 'dsh-my-memory: ptc declaration prompt section');
 }
 /**
  * 注册全局提示词 section（issue #465）：单 section、固定字面量名、排位在宿主固定段之后

@@ -26,50 +26,24 @@ export const PTC_DECLARATION_SECTION_NAME = 'dsh-my-memory:ptc-declaration'
 /** section 顺序：宿主固定段（止于 10200）之后、三个易变记忆段之前。 */
 export { PTC_DECLARATION_SECTION_ORDER }
 
-/** 正文：只讲「怎么识别 + 怎么自救」，不写插件机制、不写实现细节。 */
+/** 正文：只讲「怎么识别 + 怎么自救」，不写插件机制、不写实现细节。
+ *  刻意压到最小：这段每轮常驻系统提示词，字数直接换 token；
+ *  只保留「块作用域 + 两条退路 + 两个死路」，例子给最常用的一条。 */
 const PTC_DECLARATION_TEXT = [
-  '## 保留环境里的变量重复声明',
+  '## 变量重复声明',
   '',
-  '`run_code` 的变量、函数与导入跨调用保留在同一个环境里。顶层 `let`、`const`、`class` 用过就一直在，再次声明同一个名字会报 `SyntaxError`。三个容易踩到的情形：',
+  '`run_code` 的顶层 `let` / `const` / `class` 跨调用保留，重名直接报 `SyntaxError`。而且上次的声明已经生效——哪怕程序随后抛错、或初始化时就失败，那个名字仍然被占着。',
   '',
-  '1. **通用名反复用**：`result`、`data`、`lines`、`opts` 这类名字几乎每次都写，第二次就撞。',
-  '2. **上次中途抛错，但声明已经生效**：program 在 `const a = ...` 之后抛错时，`a` 已经进环境；重跑同一段代码仍然撞它。',
-  '3. **初始化失败的名字被永久占位**：`const x = (() => { throw new Error() })()` 报错后，`x` 读不到也改不掉，连重新声明都失败。',
-  '',
-  '## 遇到重复声明时怎么办',
-  '',
-  '按以下顺序取一种，优先级从高到低：',
-  '',
-  '**① 块作用域包裹（首选，不损失任何语义）**：把整段逻辑放进裸块或 IIFE，块内名字可随每轮复用。',
+  '把主体放进块作用域，块内可反复复用同一名字：',
   '',
   '```ts',
   '{',
-  '  const result = await tools.bash({ description: "取状态", command: "git status" })',
+  '  const result = await tools.bash({ description: "...", command: "..." })',
   '  console.log(result.stdout.text)',
   '}',
-  '',
-  '// 或需要返回值时',
-  'await (async () => {',
-  '  const result = await tools.bash({ description: "取状态", command: "git status" })',
-  '  return { data: result.stdout.text }',
-  '})()',
   '```',
   '',
-  '**② 换名**：给短名字加后缀（`result2`、`lines_2`），或拼一个随机后缀。适合只用一次的中间值。',
-  '',
-  '**③ 改用 `var`**：`var` 允许重复声明，也支持顶层 `await`。代价是挂到 `globalThis` 上成为可枚举属性，并且没有暂时性死区保护。',
-  '',
-  '**④ 一次声明、之后只赋值**：先 `var slot = null`，后续只写 `slot = ...`。适合贯穿多轮复用同一个对象。',
-  '',
-  '**⑤ 挂到 `globalThis`**：`globalThis.cache = ...`。不占词法名、可覆盖、可 `delete`，但同样没有 TDZ 保护。',
-  '',
-  '**行不通的做法**：`void name` 不能释放词法名；`delete` 对 `var` 声明返回 `false`、删不掉；`var` 也不能覆盖已经存在的 `let`。别在这几条上浪费时间。',
-  '',
-  '另有两个固定被占用的名字：`_` 与 `_error` 在环境初始化时就已存在，写 `const _ = ...` 第一次成功、第二次撞车，直接用别的名字即可。',
-  '',
-  '## 写新代码时的默认做法',
-  '',
-  '新写 program 时优先把主体放进块作用域或 IIFE，块内放心使用 `result`、`data` 这类短名；只有需要在**后续调用**里继续访问的值，才提升到顶层并给一个不会重名的名字。',
+  '需要返回值时改用 `await (async () => { ... })()`；也可以直接用 `var` 重声明。`void` / `delete` 释放不了名字。',
 ].join('\n')
 
 /** 注入配置：只依赖「当前环境是否保留状态」。 */

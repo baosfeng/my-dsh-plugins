@@ -52,25 +52,33 @@ test('sits after the host stable prefix and before every volatile memory section
   )
 })
 
-test('the text names the three real failure shapes', () => {
+test('the text names the failure shapes that actually cost debugging time', () => {
   const text = PTC_DECLARATION_SECTION_TEXT
-  assert.ok(text.includes('## 保留环境里的变量重复声明'), '有短标题作段边界')
+  assert.ok(text.includes('## 变量重复声明'), '有短标题作段边界')
   assert.ok(/let/.test(text) && /const/.test(text) && /class/.test(text), '点名受影响的三类声明')
-  assert.ok(text.includes('result') && text.includes('data'), '点名通用短名这个高频诱因')
-  assert.ok(text.includes('上次中途抛错'), '覆盖「报错了但声明已生效」')
-  assert.ok(text.includes('初始化失败'), '覆盖「名字被永久占位」')
-  assert.ok(text.includes('_error'), '点名 _ / _error 这两个预占名')
+  assert.ok(text.includes('跨调用保留'), '说清为什么会撞：声明跨调用留着')
+  assert.ok(
+    text.includes('上次的声明已经生效') && text.includes('初始化时就失败'),
+    '覆盖最坑的一点：报错的程序已经把名字留下了',
+  )
 })
 
 test('the recovery guidance leads with block scoping and marks the dead ends', () => {
   const text = PTC_DECLARATION_SECTION_TEXT
   const block = text.indexOf('块作用域')
-  const rename = text.indexOf('换名')
-  const varDecl = text.indexOf('改用 `var`')
-  assert.ok(block > 0 && rename > block && varDecl > rename, '优先级顺序：块作用域 > 换名 > var')
-  assert.ok(text.includes('IIFE'), '给出可直接抄的 IIFE 形态')
-  assert.ok(text.includes('行不通的做法'), '明确列出无效路径，避免反复试错')
-  assert.ok(text.includes('void name'), 'void 释放词法名无效')
+  const asyncIife = text.indexOf('async () =>')
+  const varDecl = text.indexOf('var')
+  assert.ok(block > 0 && block < asyncIife, '首选块作用域，且排在退路之前')
+  assert.ok(varDecl > block, '`var` 只作为退路出现')
+  assert.ok(text.includes('void') && text.includes('delete'), '点名两个放不掉名字的死路')
+  assert.ok(!text.includes('换名') && !text.includes('globalThis'), '精简版不再列低价值选项')
+})
+
+test('the injected text stays small (it is resident in every system prompt)', () => {
+  // 这段每轮常驻：字数直接换 token。曾经 2432 字节，精简到 571；
+  // 上限卡在 900 字节，防止后续又把它写胖回去。
+  const bytes = Buffer.byteLength(PTC_DECLARATION_SECTION_TEXT)
+  assert.ok(bytes < 900, `注入正文必须保持精简，当前 ${bytes} 字节（上限 900）`)
 })
 
 test('no plugin attribution or mechanism prose leaks into the model context', () => {

@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * plugin-icons.mjs — 为 plugins/ 下每个插件生成 icon.svg（插件列表页要显示图标与介绍）。
+ * plugin-icons.mjs — 为 plugins/ 下每个插件生成 icon.svg（插件列表页的图标）。
  *
- * **为什么用脚本而不是手画 12 个文件**：图标是同一套视觉语言（圆角底 + 白色符号），
- * 手画会漂移；改色 / 改符号只改这里一处，重跑即全部同步。
+ * **视觉契约（对齐宿主官方插件）**：
+ * 1. **透明底**——宿主给图标套的容器本身已经是「白底 + 0.5px 发丝边框 + 圆角」
+ *    （PluginManagerPage.module.css 的 .cardIcon），图标再自带底色会叠成双层框。
+ * 2. **多色**——参照官方 dsh-context（6 色：蓝框 + 粉/橙红/黄内容条），单个图标内部
+ *    由多个彩色元素构成，而不是一个颜色涂满。这样在插件列表里才有辨识度和层次。
+ * 3. **小尺寸可辨**——渲染位只有 30–48px：元素 ≤ 4 个、笔画宽 ≥ 56/1024、
+ *    不用低于 16% 的透明度（缩下去会消失）、相邻色块必须是不同色相。
  *
- * **尺寸契约**：宿主读 package.json 的 icon（SVG / PNG / JPEG / WebP，≤256 KiB）转成
- * data URL，渲染位只有 30–40px。所以符号必须在小尺寸下可辨：满幅圆角底 + 单色粗笔画，
- * 笔画宽 ≥ 56px（≈ 2.2px @40px），细节一律省掉。
+ * **调色板**：以官方 6 色为底（E 档 = 官方色 + 青/绿扩展，更高饱和），保证与官方
+ * 插件并排时是同族。改色只改 PALETTE 一处。
  *
  * 用法：
  *   node scripts/plugin-icons.mjs            # 写全部插件 icon.svg
@@ -19,123 +23,207 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** 每个插件的底色与符号；符号一律画在 1024 画布中央的 224…800 安全区内。 */
-const ICONS = {
-  'dsh-file-activity': {
-    color: '#3B82F6',
-    // 三条文档行 + 右侧活动点：读 / 写 / 改 的「活动」语义。
-    symbol: [
-      '<rect x="216" y="248" width="360" height="76" rx="38" fill="#fff"/>',
-      '<rect x="216" y="416" width="480" height="76" rx="38" fill="#fff"/>',
-      '<rect x="216" y="584" width="280" height="76" rx="38" fill="#fff"/>',
-      '<circle cx="720" cy="620" r="116" fill="#fff" opacity=".28"/>',
-      '<circle cx="720" cy="620" r="62" fill="#fff"/>',
-    ].join('\n      '),
-  },
-  'dsh-md-render': {
-    color: '#8B5CF6',
-    // Markdown 的 M 加下箭头。
-    symbol: [
-      '<path d="M196 716V308h100l104 140 104-140h100v408h-100V508l-104 136-104-136v208z" fill="#fff"/>',
-      '<path d="M724 552l108 108 108-108h-64V296h-88v256z" fill="#fff" opacity=".92"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-context': {
-    color: '#06B6D4',
-    // 同心环 + 断口：上下文构成占比。
-    symbol: [
-      '<circle cx="512" cy="512" r="236" fill="none" stroke="#fff" stroke-width="92" opacity=".38"/>',
-      '<path d="M512 276a236 236 0 0 1 204 354" fill="none" stroke="#fff" stroke-width="92" stroke-linecap="round"/>',
-      '<circle cx="512" cy="512" r="64" fill="#fff"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-guardian': {
-    color: '#10B981',
-    // 盾牌：装载治理与守护。
-    symbol: [
-      '<path d="M512 208 784 312v212c0 152-108 250-272 300-164-50-272-148-272-300V312z" fill="#fff"/>',
-      '<path d="M512 336 640 386v138c0 92-56 156-128 188-72-32-128-96-128-188V386z" fill="#10B981" opacity=".55"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-memory': {
-    color: '#F59E0B',
-    // 书签：长期留存。
-    symbol: [
-      '<path d="M344 216h336a72 72 0 0 1 72 72v520L512 660 272 808V288a72 72 0 0 1 72-72z" fill="#fff"/>',
-      '<circle cx="512" cy="464" r="76" fill="#F59E0B" opacity=".5"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-notify': {
-    color: '#EF4444',
-    // 铃铛：提醒。
-    symbol: [
-      '<path d="M512 200a76 76 0 0 1 76 76v20c100 34 160 126 160 244v140l68 76H208l68-76V540c0-118 60-210 160-244v-20a76 76 0 0 1 76-76z" fill="#fff"/>',
-      '<path d="M428 756h168a84 84 0 0 1-168 0z" fill="#fff"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-observability': {
-    color: '#6366F1',
-    // 上升折线 + 数据点：审计与看门狗。
-    symbol: [
-      '<path d="M216 760l160-180 132 104 184-240 112 96v220z" fill="#fff" opacity=".35"/>',
-      '<path d="M216 760l160-180 132 104 184-240 112 96" fill="none" stroke="#fff" stroke-width="84" stroke-linejoin="round" stroke-linecap="round"/>',
-      '<circle cx="764" cy="300" r="76" fill="#fff"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-opencode-session-header': {
-    color: '#64748B',
-    // 标签：贴到请求上的会话标识。
-    symbol: [
-      '<path d="M520 200h236a68 68 0 0 1 68 68v236L476 824a68 68 0 0 1-96 0L200 644a68 68 0 0 1 0-96z" fill="#fff"/>',
-      '<circle cx="700" cy="324" r="66" fill="#64748B" opacity=".55"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-remote': {
-    color: '#0EA5E9',
-    // 手机 + 外发波纹：远程控制。
-    symbol: [
-      '<rect x="300" y="232" width="320" height="560" rx="76" fill="#fff"/>',
-      '<rect x="392" y="312" width="136" height="246" rx="30" fill="#0EA5E9" opacity=".28"/>',
-      '<path d="M688 396a184 184 0 0 1 0 232" fill="none" stroke="#fff" stroke-width="66" stroke-linecap="round" opacity=".6"/>',
-      '<path d="M784 328a300 300 0 0 1 0 368" fill="none" stroke="#fff" stroke-width="66" stroke-linecap="round" opacity=".32"/>',
-    ].join('\n      '),
-  },
-  'dsh-my-skill-manager': {
-    color: '#EAB308',
-    // 主星 + 次星：可复用的技能目录。
-    symbol: [
-      '<path d="M488 200c26 156 72 244 160 284-88 40-134 128-160 284-26-156-72-244-160-284 88-40 134-128 160-284z" fill="#fff"/>',
-      '<path d="M760 528c16 96 44 150 96 174-52 24-80 78-96 174-16-96-44-150-96-174 52-24 80-78 96-174z" fill="#fff" opacity=".6"/>',
-    ].join('\n      '),
-  },
-  'dsh-shared': {
-    color: '#94A3B8',
-    // 三个互锁方块：多插件共用的实现。
-    symbol: [
-      '<rect x="208" y="208" width="256" height="256" rx="60" fill="#fff"/>',
-      '<rect x="560" y="208" width="256" height="256" rx="60" fill="#fff" opacity=".55"/>',
-      '<rect x="384" y="560" width="256" height="256" rx="60" fill="#fff"/>',
-    ].join('\n      '),
-  },
-  'dsh-task-reliability': {
-    color: '#14B8A6',
-    // 闭环箭头 + 勾：失败重试直到完成。
-    symbol: [
-      '<path d="M512 272a240 240 0 1 1-228 316" fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>',
-      '<path d="M272 296l16 292 276-100z" fill="#fff"/>',
-      '<path d="M436 528l68 68 136-148" fill="none" stroke="#fff" stroke-width="76" stroke-linecap="round" stroke-linejoin="round"/>',
-    ].join('\n      '),
-  },
+/**
+ * 多色调色板（E 档：官方 6 色 + 青 / 绿扩展）。官方 dsh-context 原色是
+ * #4A5699 #C45FA0 #6277BA #E5594F #F0D043 #F39A2B，这里整体提饱和一档，
+ * 使 30px 下仍能分辨，同时不偏离官方色相。
+ */
+const PALETTE = {
+  indigo: '#5B6ABF',
+  pink: '#E0679E',
+  blue: '#4A90D9',
+  red: '#E5534B',
+  yellow: '#F2C53D',
+  orange: '#F2913A',
+  teal: '#3AAFA9',
+  green: '#4CAF7D',
 }
 
-/** 单个插件的完整 SVG：宿主容器是方形的，圆角由底色矩形自带。 */
-function renderIcon(spec) {
+/**
+ * 每个插件的造型。约束：元素 ≤ 4 个、笔画宽 ≥ 56、不用淡于 16% 的透明度。
+ * 造型语言统一为「容器/外框 + 内部彩色内容块」，与官方 dsh-context 同族。
+ */
+const ICONS = {
+  // 文件活动：画板外框 + 彩点 + 三条内容条（读 / 写 / 改）
+  'dsh-file-activity': (c) =>
+    '<rect x="176" y="196" width="672" height="632" rx="76" fill="none" stroke="' +
+    c.blue +
+    '" stroke-width="76"/>' +
+    '<circle cx="308" cy="356" r="60" fill="' +
+    c.orange +
+    '"/>' +
+    '<rect x="416" y="316" width="296" height="80" rx="40" fill="' +
+    c.yellow +
+    '"/>' +
+    '<rect x="248" y="448" width="464" height="92" rx="46" fill="' +
+    c.blue +
+    '"/>' +
+    '<rect x="248" y="608" width="352" height="92" rx="46" fill="' +
+    c.red +
+    '"/>',
+
+  // 对话渲染：粉色画板 + 蓝色 M + 橙色下箭头
+  'dsh-md-render': (c) =>
+    '<rect x="176" y="196" width="672" height="632" rx="76" fill="none" stroke="' +
+    c.pink +
+    '" stroke-width="76"/>' +
+    '<path d="M292 700V368h84l72 96 72-96h84v332h-84V512l-72 92-72-92v188z" fill="' +
+    c.blue +
+    '"/>' +
+    '<path d="M688 560l92 92 92-92h-56V348h-72v212z" fill="' +
+    c.orange +
+    '"/>',
+
+  // 上下文透镜：四段彩色圆弧构成占比环 + 中心点
+  'dsh-my-context': (c) =>
+    '<path d="M512 260a252 252 0 0 1 218 378" fill="none" stroke="' +
+    c.blue +
+    '" stroke-width="112" stroke-linecap="round"/>' +
+    '<path d="M700 656a252 252 0 0 1-268 100" fill="none" stroke="' +
+    c.red +
+    '" stroke-width="112" stroke-linecap="round"/>' +
+    '<path d="M400 748a252 252 0 0 1-140-236" fill="none" stroke="' +
+    c.orange +
+    '" stroke-width="112" stroke-linecap="round"/>' +
+    '<path d="M260 480a252 252 0 0 1 96-172" fill="none" stroke="' +
+    c.yellow +
+    '" stroke-width="112" stroke-linecap="round"/>' +
+    '<circle cx="512" cy="512" r="80" fill="' +
+    c.pink +
+    '"/>',
+
+  // 插件守护：双层盾牌（靛→蓝）+ 黄色对勾
+  'dsh-my-guardian': (c) =>
+    '<path d="M512 208 792 316v214c0 154-110 254-280 300-170-46-280-146-280-300V316z" fill="' +
+    c.indigo +
+    '"/>' +
+    '<path d="M512 300 700 372v160c0 104-74 172-188 206-114-34-188-102-188-206V372z" fill="' +
+    c.blue +
+    '"/>' +
+    '<path d="M448 500l68 68 152-164" fill="none" stroke="' +
+    c.yellow +
+    '" stroke-width="84" stroke-linecap="round" stroke-linejoin="round"/>',
+
+  // 记忆：粉书签 + 橙上部色块 + 黄圆点 + 蓝色横条
+  'dsh-my-memory': (c) =>
+    '<path d="M340 216h344a72 72 0 0 1 72 72v520L512 664 268 808V288a72 72 0 0 1 72-72z" fill="' +
+    c.pink +
+    '"/>' +
+    '<path d="M340 216h344a72 72 0 0 1 72 72v248H268V288a72 72 0 0 1 72-72z" fill="' +
+    c.orange +
+    '"/>' +
+    '<circle cx="512" cy="400" r="70" fill="' +
+    c.yellow +
+    '"/>' +
+    '<rect x="392" y="596" width="240" height="60" rx="30" fill="' +
+    c.blue +
+    '"/>',
+
+  // 通知提醒：红色铃身 + 橙色下半 + 黄铃心 + 粉铃舌
+  'dsh-my-notify': (c) =>
+    '<path d="M512 200a78 78 0 0 1 78 78v18c104 36 166 130 166 250v136l70 78H198l70-78V546c0-120 62-214 166-250v-18a78 78 0 0 1 78-78z" fill="' +
+    c.red +
+    '"/>' +
+    '<path d="M276 700c0-140 44-256 118-330v18a78 78 0 0 0 78 78 78 78 0 0 0 78-78v-18c74 74 118 190 118 330z" fill="' +
+    c.orange +
+    '"/>' +
+    '<circle cx="512" cy="470" r="62" fill="' +
+    c.yellow +
+    '"/>' +
+    '<path d="M424 764h176a88 88 0 0 1-176 0z" fill="' +
+    c.pink +
+    '"/>',
+
+  // 可观测性：四色柱状图（蓝 / 青 / 橙 / 黄），高度递增
+  'dsh-my-observability': (c) =>
+    '<rect x="176" y="196" width="672" height="632" rx="76" fill="' +
+    c.blue +
+    '" opacity=".1"/>' +
+    '<rect x="244" y="556" width="112" height="200" rx="28" fill="' +
+    c.blue +
+    '"/>' +
+    '<rect x="382" y="448" width="112" height="308" rx="28" fill="' +
+    c.teal +
+    '"/>' +
+    '<rect x="520" y="356" width="112" height="400" rx="28" fill="' +
+    c.orange +
+    '"/>' +
+    '<rect x="658" y="284" width="112" height="472" rx="28" fill="' +
+    c.yellow +
+    '"/>',
+
+  // OpenCode 会话头：双层标签（靛→蓝）+ 黄色孔
+  'dsh-my-opencode-session-header': (c) =>
+    '<path d="M516 200h244a72 72 0 0 1 72 72v244L472 876a72 72 0 0 1-102 0L196 702a72 72 0 0 1 0-102z" fill="' +
+    c.indigo +
+    '"/>' +
+    '<path d="M540 276h196a24 24 0 0 1 24 24v196L456 800a24 24 0 0 1-34 0L268 646a24 24 0 0 1 0-34z" fill="' +
+    c.blue +
+    '"/>' +
+    '<circle cx="686" cy="338" r="62" fill="' +
+    c.yellow +
+    '"/>',
+
+  // 远程控制：蓝手机 + 黄屏 + 橙底块 + 粉色外发波纹
+  'dsh-my-remote': (c) =>
+    '<rect x="288" y="216" width="312" height="592" rx="80" fill="' +
+    c.blue +
+    '"/>' +
+    '<rect x="380" y="316" width="128" height="240" rx="30" fill="' +
+    c.yellow +
+    '"/>' +
+    '<rect x="380" y="588" width="128" height="64" rx="32" fill="' +
+    c.orange +
+    '"/>' +
+    '<path d="M688 396a184 184 0 0 1 0 232" fill="none" stroke="' +
+    c.pink +
+    '" stroke-width="68" stroke-linecap="round"/>' +
+    '<path d="M788 320a316 316 0 0 1 0 384" fill="none" stroke="' +
+    c.pink +
+    '" stroke-width="68" stroke-linecap="round" opacity=".45"/>',
+
+  // Skill 管理：黄色主星 + 橙色内星 + 粉色次星
+  'dsh-my-skill-manager': (c) =>
+    '<path d="M472 200c26 160 74 250 164 292-90 42-138 132-164 292-26-160-74-250-164-292 90-42 138-132 164-292z" fill="' +
+    c.yellow +
+    '"/>' +
+    '<path d="M472 372c10 62 30 98 66 114-36 16-56 52-66 114-10-62-30-98-66-114 36-16 56-52 66-114z" fill="' +
+    c.orange +
+    '"/>' +
+    '<path d="M756 528c16 100 46 156 100 182-54 26-84 82-100 182-16-100-46-156-100-182 54-26 84-82 100-182z" fill="' +
+    c.pink +
+    '"/>',
+
+  // 共享工具包：蓝 / 橙 / 粉三块（必须是三个色相，同色相邻会糊成一块）
+  'dsh-shared': (c) =>
+    '<rect x="196" y="196" width="264" height="264" rx="64" fill="' +
+    c.blue +
+    '"/>' +
+    '<rect x="564" y="196" width="264" height="264" rx="64" fill="' +
+    c.orange +
+    '"/>' +
+    '<rect x="380" y="564" width="264" height="264" rx="64" fill="' +
+    c.pink +
+    '"/>',
+
+  // 任务可靠性：蓝色闭环箭头 + 橙色箭头头部 + 绿色对勾
+  'dsh-task-reliability': (c) =>
+    '<path d="M512 268a244 244 0 1 1-232 328" fill="none" stroke="' +
+    c.blue +
+    '" stroke-width="96" stroke-linecap="round"/>' +
+    '<path d="M262 292l18 300 284-102z" fill="' +
+    c.orange +
+    '"/>' +
+    '<path d="M432 528l72 72 148-160" fill="none" stroke="' +
+    c.green +
+    '" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>',
+}
+
+/** 单个插件的完整 SVG：透明底、只有符号。 */
+function renderIcon(name) {
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">',
-    '  <rect width="1024" height="1024" rx="232" fill="' + spec.color + '"/>',
-    '  <g>',
-    '      ' + spec.symbol,
-    '  </g>',
+    '  ' + ICONS[name](PALETTE),
     '</svg>',
     '',
   ].join('\n')
@@ -145,9 +233,9 @@ const checkOnly = process.argv.includes('--check')
 const problems = []
 let written = 0
 
-for (const [name, spec] of Object.entries(ICONS)) {
+for (const name of Object.keys(ICONS)) {
   const file = join(root, 'plugins', name, 'icon.svg')
-  const expected = renderIcon(spec)
+  const expected = renderIcon(name)
   if (checkOnly) {
     if (!existsSync(file)) problems.push(name + ': 缺 icon.svg（跑 node scripts/plugin-icons.mjs）')
     else if (readFileSync(file, 'utf8') !== expected)
@@ -169,4 +257,4 @@ if (problems.length > 0) {
   console.error(problems.join('\n'))
   process.exit(1)
 }
-if (!checkOnly) console.log('已生成 ' + written + ' 个 icon.svg')
+if (!checkOnly) console.log('已生成 ' + written + ' 个多色 icon.svg')

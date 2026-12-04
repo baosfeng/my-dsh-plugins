@@ -29,7 +29,7 @@
   },
   "files": [
     "icon.svg",
-    "locale/*.json",
+    "locale",
     "lib",
     "test-kit/wait.mjs",
     "test-kit/react-stub.mjs",

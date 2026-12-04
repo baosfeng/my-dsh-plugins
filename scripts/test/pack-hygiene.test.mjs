@@ -60,18 +60,23 @@ const goodPkg = (extra = {}) => ({
   name: 'dsh-demo',
   version: '1.0.0',
   main: 'lib/index.js',
+  icon: 'icon.svg',
   exports: {
     '.': { default: './lib/index.js' },
     './client': { default: './lib/client.js' },
     './package.json': './package.json',
+    './locale/*.json': './locale/*.json',
   },
-  files: ['lib', 'cordis.patch.yml', 'README.md', 'CHANGELOG.md', 'LICENSE'],
+  files: ['icon.svg', 'locale/*.json', 'lib', 'cordis.patch.yml', 'README.md', 'CHANGELOG.md', 'LICENSE'],
   dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web' } },
   ...extra,
 })
 
 /** 正例插件的磁盘内容（lib/index.js、lib/client.js、cordis.patch.yml + 三个文档）。 */
 const goodFiles = () => ({
+  'icon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" />\n',
+  'locale/en.json': '{ "meta": { "title": "Demo" } }\n',
+  'locale/zh.json': '{ "meta": { "title": "演示" } }\n',
   'lib/index.js': 'module.exports = {}\n',
   'lib/client.js': 'module.exports = {}\n',
   'cordis.patch.yml': '- id: demo\n',
@@ -86,6 +91,9 @@ const goodPacked = () => [
   'README.md',
   'CHANGELOG.md',
   'LICENSE',
+  'icon.svg',
+  'locale/en.json',
+  'locale/zh.json',
   'lib/index.js',
   'lib/client.js',
   'cordis.patch.yml',
@@ -133,7 +141,8 @@ describe('findMissingTargets：反例 ① exports/main/types/patch 指向不存�
     const exists = (rel) =>
       [...(goodFiles() && Object.keys(goodFiles())), 'locale/en.json', 'locale/zh.json'].includes(rel)
     expect(findPackProblems({ pkg, packedPaths: files, exists })).toEqual([])
-    const dropped = findPackProblems({ pkg, packedPaths: goodPacked(), exists })
+    // 包里没有 locale 文件 → 必须报漏发（否则用户在 npm 上装完没有中文名）
+    const dropped = findPackProblems({ pkg, packedPaths: goodPacked().filter((p) => !p.startsWith('locale/')), exists })
     expect(dropped.map((p) => p.code)).toContain('pack-missing-target')
   })
 
@@ -146,34 +155,59 @@ describe('findMissingTargets：反例 ① exports/main/types/patch 指向不存�
   })
 })
 
+/** 只看「声明自洽」类问题；显示面（图标 / locale）由下面单独的 describe 覆盖。 */
+const nonDisplay = (problems) => problems.map((p) => p.code).filter((code) => !code.startsWith('display-'))
+
+describe('findFieldProblems：插件列表页的显示面（图标 + 本地化介绍）', () => {
+  // 宿主只在声明 icon / 导出 locale 时才给卡片配图标与中文介绍，缺了 GUI 里就是
+  // "只有包名 + 英文描述"。本仓库曾经 12 个插件全缺，只能靠人记得补。
+  it('缺 icon 与 locale 导出 → 各报一条（说明为什么）', () => {
+    const bare = { ...goodPkg() }
+    delete bare.icon
+    delete bare.exports['./locale/*.json']
+    const problems = findFieldProblems(bare, () => true)
+    const codes = problems.map((p) => p.code)
+    expect(codes).toContain('display-icon-missing')
+    expect(codes).toContain('display-locale-missing')
+    expect(problems.find((p) => p.code === 'display-locale-missing').why).toContain('meta.title')
+  })
+
+  it('声明后即通过', () => {
+    expect(findFieldProblems(goodPkg(), () => true).map((p) => p.code)).toEqual([])
+  })
+
+  it('库包（dsh.kind=library）不进插件列表 → 不要求显示面', () => {
+    const pkg = { name: 'dsh-lib', main: 'lib/index.js', dsh: { kind: 'library' } }
+    expect(findFieldProblems(pkg, () => true).filter((p) => p.code.startsWith('display-'))).toEqual([])
+  })
+})
+
 describe('findFieldProblems：dsh.* 字段自洽（需求 3）', () => {
   it('声明 dsh.client 却没有 exports["./client"] → 报错', () => {
     const pkg = goodPkg({ exports: { '.': { default: './lib/index.js' } } })
-    expect(findFieldProblems(pkg, () => true).map((p) => p.code)).toEqual(['client-export-missing'])
+    expect(nonDisplay(findFieldProblems(pkg, () => true))).toEqual(['client-export-missing'])
   })
 
   it('有 exports["./client"] 却没声明 dsh.client → 报错（装了没反应）', () => {
     const pkg = goodPkg({ dsh: { bundle: { patch: './cordis.patch.yml' } } })
-    expect(findFieldProblems(pkg, () => true).map((p) => p.code)).toEqual(['client-decl-missing'])
+    expect(nonDisplay(findFieldProblems(pkg, () => true))).toEqual(['client-decl-missing'])
   })
 
   it('dsh.client.platform 不是 web → 报错', () => {
     const pkg = goodPkg({ dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'node' } } })
-    expect(findFieldProblems(pkg, () => true).map((p) => p.code)).toEqual(['client-platform'])
+    expect(nonDisplay(findFieldProblems(pkg, () => true))).toEqual(['client-platform'])
   })
 
   it('有 lib/client.js 却既无 exports["./client"] 也无 dsh.client → 报错', () => {
     const pkg = { name: 'dsh-demo', main: 'lib/index.js', exports: { '.': { default: './lib/index.js' } } }
-    expect(findFieldProblems(pkg, (rel) => rel === 'lib/client.js').map((p) => p.code)).toEqual([
-      'client-bundle-undeclared',
-    ])
+    expect(nonDisplay(findFieldProblems(pkg, (rel) => rel === 'lib/client.js'))).toEqual(['client-bundle-undeclared'])
   })
 
   it('有 cordis.patch.yml 却未声明 dsh.bundle.patch → 报错；preset 资产包豁免', () => {
     const pkg = { name: 'dsh-demo', main: 'lib/index.js' }
-    expect(findFieldProblems(pkg, (rel) => rel === 'cordis.patch.yml').map((p) => p.code)).toEqual(['patch-undeclared'])
+    expect(nonDisplay(findFieldProblems(pkg, (rel) => rel === 'cordis.patch.yml'))).toEqual(['patch-undeclared'])
     const preset = { name: 'dsh-preset', dsh: { kind: 'preset' } }
-    expect(findFieldProblems(preset, (rel) => rel === 'cordis.patch.yml')).toEqual([])
+    expect(nonDisplay(findFieldProblems(preset, (rel) => rel === 'cordis.patch.yml'))).toEqual([])
   })
 
   it('形态正确 → 0 问题（正例）', () => {
@@ -248,15 +282,7 @@ describe('findPackProblems：反例 ② pack 含测试目录 / 缺必需项', ()
     expect(
       findPackProblems({
         pkg: goodPkg(),
-        packedPaths: [
-          'package.json',
-          'README.md',
-          'CHANGELOG.md',
-          'LICENSE',
-          'lib/index.js',
-          'lib/client.js',
-          'cordis.patch.yml',
-        ],
+        packedPaths: goodPacked(),
         exists: () => true,
       }),
     ).toEqual([])

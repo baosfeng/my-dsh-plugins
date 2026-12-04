@@ -179,10 +179,20 @@ export function expandGlobTarget(relPath, listPaths) {
   return listPaths().filter((p) => re.test(p))
 }
 
-/** ① 字段指向的文件必须在仓库里真实存在（exports/main/types/dsh.bundle.patch）。 */
-export function findMissingTargets(pkg, exists, listPaths = () => []) {
+/**
+ * ① 字段指向的文件必须在仓库里真实存在（exports/main/types/dsh.bundle.patch）。
+ *
+ * `listPaths` 是通配导出的枚举能力：传了才校验通配条目（生产调用方 check-pack-hygiene
+ * 一律传真实枚举），不传则通配条目**不判定**——没有枚举能力时凭空报「文件不存在」只会
+ * 造成假红。字面条目无论传不传都照常判定。
+ */
+export function findMissingTargets(pkg, exists, listPaths) {
   return collectDeclaredTargets(pkg)
-    .filter((t) => (isGlobTarget(t.relPath) ? expandGlobTarget(t.relPath, listPaths).length === 0 : !exists(t.relPath)))
+    .filter((t) =>
+      isGlobTarget(t.relPath)
+        ? listPaths !== undefined && expandGlobTarget(t.relPath, listPaths).length === 0
+        : !exists(t.relPath),
+    )
     .map((t) => ({
       code: 'target-missing',
       where: `package.json ${t.field} → ${t.relPath}`,
@@ -237,6 +247,31 @@ export function findFieldProblems(pkg, exists) {
       why: '宿主按 dsh.client + exports["./client"] 装载浏览器端产物；两者都缺时这份产物永远不会被加载',
       fix: '补 "exports": { "./client": { "default": "./lib/client.js" } } 与 "dsh": { "client": { "platform": "web" } }；若本插件确实无浏览器端产物，删除 lib/client.js 及其构建配置',
     })
+  }
+  // 显示面（issue: 插件列表页）：宿主只在「package.json 声明了 icon」或「导出
+  // <pkg>/locale/<lang>.json」时才给卡片配图标与本地化介绍，缺两者的插件在 GUI 里只剩
+  // 包名与英文描述。`dsh.kind === 'library'` 是不进插件列表的库，不在此列。
+  if (pkg?.dsh?.kind !== 'library') {
+    const icon = typeof pkg?.icon === 'string' && pkg.icon !== ''
+    const locale = pkg?.exports?.['./locale/*.json'] !== undefined
+    if (!icon) {
+      problems.push({
+        code: 'display-icon-missing',
+        where: 'package.json icon',
+        message: '没有声明 icon，插件列表里只剩包名（无图标）',
+        why: '宿主读 package.json 的 icon（SVG/PNG/JPEG/WebP，≤256 KiB）作为卡片图标；不声明就退化成默认占位图',
+        fix: '补 "icon": "icon.svg"（本仓库用 node scripts/plugin-icons.mjs 统一生成）并把它加进 files 白名单',
+      })
+    }
+    if (!locale) {
+      problems.push({
+        code: 'display-locale-missing',
+        where: 'package.json exports["./locale/*.json"]',
+        message: '没有导出 locale/*.json，插件列表里只有英文描述',
+        why: '宿主按 <pkg>/locale/<lang>.json 的 meta.title / meta.description 显示本地化名称与介绍；不导出就退回 package.json 的英文 description',
+        fix: '补 "exports": { "./locale/*.json": "./locale/*.json" }、locale/zh.json 与 locale/en.json，并把 locale/*.json 加进 files 白名单',
+      })
+    }
   }
   const patch = normalizeTarget(pkg?.dsh?.bundle?.patch)
   if (patch === null && exists('cordis.patch.yml') && pkg?.dsh?.kind !== 'preset') {
@@ -391,7 +426,7 @@ export function describeUnpackedEntries(entries, packedPaths) {
 }
 
 /** 汇总单插件判定（problems 空 = 通过）。纯函数：fs 与 pack 结果全部由调用方注入。 */
-export function auditPlugin({ pkg, readme, packedPaths, repoEntries, exists, listPaths = () => [] }) {
+export function auditPlugin({ pkg, readme, packedPaths, repoEntries, exists, listPaths }) {
   const isPacked = (rel) => packedPaths.includes(rel) || packedPaths.some((p) => p.startsWith(`${rel}/`))
   const problems = [
     ...findMissingTargets(pkg, exists, listPaths),

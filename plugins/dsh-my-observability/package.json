@@ -2,6 +2,7 @@
   "name": "dsh-my-observability",
   "version": "0.4.0",
   "description": "DSH 可观测性 + Git 工程工具插件：事件审计（agent 行为记录，跨会话持久化 + 查询 API）、资源看门狗面板、结构化 Git 提交（Conventional Commits）、增量 diff 审查（提交前审查）。DSH web plugin: persistent event audit log with query API, resource watchdog panel, structured git commits, pre-commit incremental diff review.",
+  "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "repository": {
@@ -23,9 +24,12 @@
     "./client": {
       "default": "./lib/client.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "icon.svg",
+    "locale/*.json",
     "lib",
     "cordis.patch.yml",
     "README.md",

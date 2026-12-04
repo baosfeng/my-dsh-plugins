@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Observability (dsh-my-observability)",
+    "description": "Event audit log persisted across sessions with a query API, a resource watchdog panel, structured Git commits and pre-commit incremental diff review."
+  }
+}

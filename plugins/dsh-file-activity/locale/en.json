@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "File activity (dsh-file-activity)",
+    "description": "A sidebar file-activity tab: recent-access list of files the agent read, created or changed, per-file counts in a folder tree, and click-to-preview for code, Markdown, images, PDF and sandboxed HTML."
+  }
+}

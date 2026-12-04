@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Context lens (dsh-my-context)",
+    "description": "Context lens and cost governance: per-request context breakdown, token usage and KV cache hit rate, plus per-turn and per-session budgets that warn or deny."
+  }
+}

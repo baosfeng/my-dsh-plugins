@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode session header (dsh-my-opencode-session-header)",
+    "description": "Injects a session-stable x-opencode-session header into reasoning requests routed to opencode.ai, fixing the 400 MissingSessionID returned by the OpenCode Go gateway."
+  }
+}

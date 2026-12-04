@@ -2,6 +2,7 @@
   "name": "dsh-my-notify",
   "version": "0.4.4",
   "description": "DSH 通知提醒插件：会话结束/agent 询问/等待审批时弹浏览器通知+提示音，点击跳转会话，支持远程 webhook 触发。DSH web plugin: browser notification + beep on session end / ask / approval, click-to-focus, remote trigger hook.",
+  "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "repository": {
@@ -23,9 +24,12 @@
     "./client": {
       "default": "./lib/client.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "icon.svg",
+    "locale/*.json",
     "lib",
     "cordis.patch.yml",
     "README.md",

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode 会话头 (dsh-my-opencode-session-header)",
+    "description": "为 opencode.ai 及其子域路由的推理请求注入按会话稳定的 x-opencode-session 头，修复 OpenCode Go 网关返回的 400 MissingSessionID。"
+  }
+}

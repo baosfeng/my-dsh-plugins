@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Skill 管理 (dsh-my-skill-manager)",
+    "description": "全量 skill 目录，支持全局 / 项目双作用域启停、搜索筛选排序、详情与 SKILL.md 预览、批量启停与扫描诊断；停用即不注入会话。"
+  }
+}

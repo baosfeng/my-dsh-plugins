@@ -35,7 +35,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { auditPlugin, parsePackJson } from './lib/pack-hygiene.mjs'
 import { mapWithConcurrency } from './lib/release-concurrency.mjs'
@@ -88,6 +88,27 @@ function runNpmPack(dir, { ignoreScripts = true } = {}) {
 }
 
 /** 列出插件目录下的顶层条目（判定「源在仓库但故意不发布」用）。 */
+/** 递归列出某个子目录下的相对路径（通配导出 locale/*.json 的存在性判据用）。 */
+function listFilesRecursive(dir, subdir) {
+  const base = join(dir, subdir)
+  const out = []
+  const walk = (current) => {
+    let entries
+    try {
+      entries = readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const absolute = join(current, entry.name)
+      if (entry.isDirectory()) walk(absolute)
+      else if (entry.isFile()) out.push(relative(dir, absolute).split(sep).join('/'))
+    }
+  }
+  walk(base)
+  return out
+}
+
 function listTopEntries(dir) {
   try {
     return readdirSync(dir)
@@ -128,6 +149,8 @@ export async function checkPlugin({ root, plugin }) {
     packedPaths: pack.paths,
     repoEntries: listTopEntries(dir),
     exists: (rel) => existsSync(join(dir, rel)),
+    // 通配导出（locale/*.json）按仓库里的真实文件判定，见 pack-hygiene.mjs 的 isGlobTarget。
+    listPaths: () => listFilesRecursive(dir, 'locale'),
   })
   return {
     plugin,

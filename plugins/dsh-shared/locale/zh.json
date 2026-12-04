@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "共享工具包 (dsh-shared)",
+    "description": "本仓库多个插件共用的 server 端工具：Host 信任围栏、HTTP JSON 读写、配置持久化、项目根解析、异步与消息工具、原子写。"
+  }
+}

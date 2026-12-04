@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Remote control (dsh-my-remote)",
+    "description": "Pushes ask, approval and session-end events to a phone or IM webhook so you can answer questions, approve actions, query status and resume sessions remotely."
+  }
+}

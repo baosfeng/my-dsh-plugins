@@ -115,6 +115,28 @@ describe('findMissingTargets：反例 ① exports/main/types/patch 指向不存�
     expect(findMissingTargets(goodPkg(), () => true)).toEqual([])
   })
 
+  // 宿主按 `<pkg>/locale/<lang>.json` 解析插件的本地化名称与介绍，通配导出因此是
+  // 官方 locale 机制的唯一写法。只认字面路径的 exists() 会把它误判成"文件不存在"，
+  // 反过来把整个插件判成不可发布（本仓库 12 个插件同时假红）。
+  it('通配导出 locale/*.json：有真实命中 → 不报；一个都没有 → 才报', () => {
+    const pkg = goodPkg({ exports: { ...goodPkg().exports, './locale/*.json': './locale/*.json' } })
+    const literal = (rel) => rel !== 'locale/*.json'
+    expect(findMissingTargets(pkg, literal, () => ['locale/en.json', 'locale/zh.json'])).toEqual([])
+    const missing = findMissingTargets(pkg, literal, () => ['README.md'])
+    expect(missing.map((p) => p.code)).toEqual(['target-missing'])
+    expect(missing[0].where).toContain('locale/*.json')
+  })
+
+  it('通配导出的 pack 覆盖按实际命中判定（不把 locale 目录当成漏发）', () => {
+    const pkg = goodPkg({ exports: { ...goodPkg().exports, './locale/*.json': './locale/*.json' } })
+    const files = [...goodPacked(), 'locale/en.json', 'locale/zh.json']
+    const exists = (rel) =>
+      [...(goodFiles() && Object.keys(goodFiles())), 'locale/en.json', 'locale/zh.json'].includes(rel)
+    expect(findPackProblems({ pkg, packedPaths: files, exists })).toEqual([])
+    const dropped = findPackProblems({ pkg, packedPaths: goodPacked(), exists })
+    expect(dropped.map((p) => p.code)).toContain('pack-missing-target')
+  })
+
   it('collectDeclaredTargets 覆盖 exports 条件对象/数组并去重', () => {
     const pkg = {
       exports: { '.': { import: './lib/index.mjs', default: './lib/index.js' }, './x': ['./lib/x.js', './lib/x.js'] },

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Plugin guardian (dsh-my-guardian)",
+    "description": "Staged plugin loading: newly installed or updated plugins mount one by one, promoted on success, isolated on failure and frozen after repeated failures, with dependency prechecks, safe mode and a sidebar diagnostics panel."
+  }
+}

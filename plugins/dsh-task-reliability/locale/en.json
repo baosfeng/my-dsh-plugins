@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Task reliability (dsh-task-reliability)",
+    "description": "Automatic retry on model timeouts and request failures, auto-continue for unfinished turns, repeat detection, resume after sleep or restart, ask timeout, autopilot and a /task command."
+  }
+}

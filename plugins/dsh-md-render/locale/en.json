@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Conversation rendering (dsh-md-render)",
+    "description": "Every fenced block is rendered by the plugin's own renderer: markdown documents, code blocks with real language names and highlighting, mermaid diagram cards, context-injection blocks, thinking rows expanded by default, copy-whole-message and a render-as switcher."
+  }
+}

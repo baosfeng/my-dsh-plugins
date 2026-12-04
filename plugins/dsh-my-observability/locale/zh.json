@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "可观测性 (dsh-my-observability)",
+    "description": "事件审计（agent 行为记录，跨会话持久化并带查询 API）、资源看门狗面板、结构化 Git 提交（Conventional Commits）与提交前增量 diff 审查。"
+  }
+}

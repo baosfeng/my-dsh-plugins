@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory (dsh-my-memory)",
+    "description": "Global memory and agent memory injected in full into the system prompt every turn, global prompts managed separately, a settings panel whose every change needs confirmation, and the read-only memory_query tool."
+  }
+}

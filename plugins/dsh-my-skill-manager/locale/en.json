@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Skill manager (dsh-my-skill-manager)",
+    "description": "Full skill catalog with global and project scoped toggles, search, filter, sort, detail and SKILL.md preview, batch actions and scan diagnostics; a disabled skill is never injected."
+  }
+}

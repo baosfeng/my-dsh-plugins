@@ -2,6 +2,7 @@
   "name": "dsh-my-memory",
   "version": "0.6.0",
   "description": "DSH 记忆插件：全局记忆持久化，每轮全量注入系统提示词，设置页可视化面板（新增/修改/删除需用户确认），memory_query 只读查询工具。DSH web plugin: global memory with system-prompt injection, settings panel and a read-only query tool.",
+  "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "repository": {
@@ -23,9 +24,12 @@
     "./client": {
       "default": "./lib/client.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "icon.svg",
+    "locale/*.json",
     "lib",
     "cordis.patch.yml",
     "README.md",

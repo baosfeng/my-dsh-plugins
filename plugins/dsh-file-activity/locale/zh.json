@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "文件活动 (dsh-file-activity)",
+    "description": "DSH 侧边栏「文件活动」页签：按最近访问记录 agent 读 / 写 / 改过的文件，按绝对路径树形统计次数，点击浮窗预览代码、Markdown、图片、PDF 与沙箱 HTML。"
+  }
+}

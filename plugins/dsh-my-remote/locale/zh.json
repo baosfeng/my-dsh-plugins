@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "远程控制 (dsh-my-remote)",
+    "description": "把 ask、approval 与会话结束事件下发到手机或 IM webhook，可远程回答提问、批准审批、查询状态并继续会话，适配器接口可扩展更多通道。"
+  }
+}

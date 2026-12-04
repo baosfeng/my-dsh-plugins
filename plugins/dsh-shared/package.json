@@ -2,6 +2,7 @@
   "name": "dsh-shared",
   "version": "0.1.8",
   "description": "DSH 插件共享工具包：Host-header 信任围栏、HTTP JSON 读写、配置持久化（cordis.patch.yml）、项目根解析、异步与消息工具、原子写。多插件共用实现，消除复制粘贴（issue #45）。",
+  "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "repository": {
@@ -23,9 +24,12 @@
     },
     "./test-kit/wait.mjs": "./test-kit/wait.mjs",
     "./test-kit/react-stub.mjs": "./test-kit/react-stub.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "icon.svg",
+    "locale/*.json",
     "lib",
     "test-kit/wait.mjs",
     "test-kit/react-stub.mjs",

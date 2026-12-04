@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "通知提醒 (dsh-my-notify)",
+    "description": "会话结束、agent 提问、等待审批时弹浏览器通知与提示音，点击通知跳转到对应会话；另支持远程 webhook 触发。"
+  }
+}

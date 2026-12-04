@@ -160,10 +160,29 @@ export function collectDeclaredTargets(pkg) {
   return out.filter((t) => (seen.has(t.relPath) ? false : (seen.add(t.relPath), true)))
 }
 
+/**
+ * 通配条目（`locale/*.json`、`/*.js`）按真实文件集合判定：`exports` 的通配是 Node 的
+ * **合法且必要**写法（宿主按 `<pkg>/locale/<lang>.json` 解析插件的本地化显示名与介绍），
+ * 而 `exists()` 只认字面路径，会把它误判成"文件不存在"。
+ */
+export function isGlobTarget(relPath) {
+  return relPath.includes('*')
+}
+
+/** 把一个通配条目展开成仓库里真实命中的相对路径（无命中返回空数组）。 */
+export function expandGlobTarget(relPath, listPaths) {
+  const pattern = relPath
+    .split('*')
+    .map((part) => part.replace(/[.+^$\{}()|[\]\\]/gu, '\\$&'))
+    .join('[^/]*')
+  const re = new RegExp(`^${pattern}$`, 'u')
+  return listPaths().filter((p) => re.test(p))
+}
+
 /** ① 字段指向的文件必须在仓库里真实存在（exports/main/types/dsh.bundle.patch）。 */
-export function findMissingTargets(pkg, exists) {
+export function findMissingTargets(pkg, exists, listPaths = () => []) {
   return collectDeclaredTargets(pkg)
-    .filter((t) => !exists(t.relPath))
+    .filter((t) => (isGlobTarget(t.relPath) ? expandGlobTarget(t.relPath, listPaths).length === 0 : !exists(t.relPath)))
     .map((t) => ({
       code: 'target-missing',
       where: `package.json ${t.field} → ${t.relPath}`,
@@ -250,7 +269,11 @@ export function findPackProblems({ pkg, packedPaths, exists }) {
     }
   }
   for (const t of collectDeclaredTargets(pkg)) {
-    if (!covered(t.relPath)) {
+    // 通配条目按 pack 内真实命中判定：`locale/*.json` 命中 `locale/en.json` 即算覆盖。
+    const ok = isGlobTarget(t.relPath)
+      ? [...packed].some((p) => expandGlobTarget(t.relPath, () => [p]).length > 0)
+      : covered(t.relPath)
+    if (!ok) {
       problems.push({
         code: 'pack-missing-target',
         where: `package.json ${t.field} → ${t.relPath}`,
@@ -368,10 +391,10 @@ export function describeUnpackedEntries(entries, packedPaths) {
 }
 
 /** 汇总单插件判定（problems 空 = 通过）。纯函数：fs 与 pack 结果全部由调用方注入。 */
-export function auditPlugin({ pkg, readme, packedPaths, repoEntries, exists }) {
+export function auditPlugin({ pkg, readme, packedPaths, repoEntries, exists, listPaths = () => [] }) {
   const isPacked = (rel) => packedPaths.includes(rel) || packedPaths.some((p) => p.startsWith(`${rel}/`))
   const problems = [
-    ...findMissingTargets(pkg, exists),
+    ...findMissingTargets(pkg, exists, listPaths),
     ...findFieldProblems(pkg, exists),
     ...findPackProblems({ pkg, packedPaths, exists }),
     ...findReadmeRefProblems(extractReadmeRefs(readme, pkg?.name), { exists, isPacked }),

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notifications (dsh-my-notify)",
+    "description": "Browser notification and beep when a session ends, the agent asks a question or an approval waits, with click-to-jump to that session and a remote webhook trigger."
+  }
+}

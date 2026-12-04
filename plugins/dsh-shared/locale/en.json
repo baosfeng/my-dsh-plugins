@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Shared toolkit (dsh-shared)",
+    "description": "Server-side helpers shared by the plugins in this repository: host trust fence, HTTP JSON, config persistence, project-root resolution and atomic writes."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "dsh-my-opencode-session-header",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DSH opencode 会话头注入插件：包装 llm/stream 建立 AsyncLocalStorage 会话上下文 + 单层 globalThis.fetch 补丁，为 opencode.ai（含子域）的推理请求注入 x-opencode-session 头，修复 OpenCode Go 网关 400 MissingSessionID。DSH web plugin: injects the x-opencode-session header for opencode-go model routes.",
   "icon": "icon.svg",
   "type": "module",

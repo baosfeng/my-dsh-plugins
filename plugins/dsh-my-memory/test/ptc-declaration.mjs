@@ -46,6 +46,7 @@ test('sits after the host stable prefix and before every volatile memory section
   assert.ok(PTC_DECLARATION_SECTION_ORDER > 10200, '宿主固定段止于 10200，必须排在其后')
   assert.ok(
     PROMPTS_SECTION_ORDER < PTC_DECLARATION_SECTION_ORDER &&
+      PTC_DECLARATION_SECTION_ORDER < 10210 &&
       PTC_DECLARATION_SECTION_ORDER < AGENT_MEMORY_SECTION_ORDER &&
       AGENT_MEMORY_SECTION_ORDER < MEMORY_SECTION_ORDER,
     '恒定段(提示词 → PTC)聚在前，断点落在 agent 记忆上',

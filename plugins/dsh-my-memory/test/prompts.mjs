@@ -53,6 +53,7 @@ test('the injected sections keep the cache-prefix layout (constant first, volati
   // 恒定前缀变长。顺序恒为 提示词(用户手改但不动就恒定) → PTC(与版本绑定)
   // → agent 记忆(最大易变段) → 全局记忆(最小易变段)。
   assert.ok(PROMPTS_SECTION_ORDER > 10200, '全部插件段必须在宿主固定段(止于 10200)之后')
+  assert.ok(PROMPTS_SECTION_ORDER < 10210, '恒定段紧贴宿主固定段：提示词排在最前')
   assert.ok(PTC_DECLARATION_SECTION_ORDER > PROMPTS_SECTION_ORDER, '恒定段聚在前：提示词 → PTC')
   assert.ok(
     AGENT_MEMORY_SECTION_ORDER > PTC_DECLARATION_SECTION_ORDER,

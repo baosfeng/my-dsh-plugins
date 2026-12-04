@@ -11,18 +11,19 @@
  * 所以把不变的段堆在易变段之前，就等于把断点右推、把恒定的前缀变长：
  *
  *  - 全局提示词（10201）：用户手改，但只要不动就一直恒定；
- *  - PTC 重复声明提示（10210）：与版本绑定，运行期完全不变；
- *  - agent 记忆正文（10220）：agent 写记忆时变，是最大的易变段（实测 ~11 KB）；
- *  - 全局记忆（10230）：用户增删时变（实测 ~1.2 KB）。
+ *  - PTC 重复声明提示（10202）：与版本绑定，运行期完全不变；
+ *  - agent 记忆正文（10210）：agent 写记忆时变，是最大的易变段（实测 ~11 KB）；
+ *  - 全局记忆（10220）：用户增删时变（实测 ~1.2 KB）。
  *
- * 前两段实测合计 ~1.4 KB 恒定内容，stack 在断点之前全部命中缓存；断点于是
- * 落在 agent 记忆上——它一变，失效的只有它自己与后面的全局记忆。
+ * 前两段实测合计 ~1.4 KB 恒定内容，紧贴宿主固定段 stack 在缓存断点之前全部
+ * 命中缓存；断点于是落在 agent 记忆上——它一变，失效的只有它自己与后面的
+ * 全局记忆。
  */
 /** 全局提示词段（用户手改，但不动就恒定；紧跟宿主固定段之后）。 */
 export const PROMPTS_SECTION_ORDER = 10201;
-/** PTC 重复声明提示段（与版本绑定，运行期完全不变）。 */
-export const PTC_DECLARATION_SECTION_ORDER = 10210;
+/** PTC 重复声明提示段（与版本绑定，运行期完全不变；紧随提示词段）。 */
+export const PTC_DECLARATION_SECTION_ORDER = 10202;
 /** agent 记忆正文段（体量最大，agent 写入记忆时变）。 */
-export const AGENT_MEMORY_SECTION_ORDER = 10220;
+export const AGENT_MEMORY_SECTION_ORDER = 10210;
 /** 全局记忆段（用户增删时变）。 */
-export const MEMORY_SECTION_ORDER = 10230;
+export const MEMORY_SECTION_ORDER = 10220;

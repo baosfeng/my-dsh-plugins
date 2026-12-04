@@ -21,6 +21,8 @@
 
 ## 安装
 
+> 🎨 **插件列表页显示**：本插件在 **设置 → 插件** 列表里带多色图标、中文名称与中文介绍（`package.json` 的 `icon` + `locale/{zh,en}.json`，宿主据此渲染）。
+
 > 💡 **npm 安装（普通用户推荐）**：`dsh plugin --profile web add dsh-my-context --trust-lockfile`——无需克隆本仓库；link 方式供本仓库开发者使用。
 
 ```bash

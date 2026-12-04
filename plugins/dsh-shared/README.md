@@ -23,6 +23,8 @@
 
 ## 安装
 
+> 🎨 **显示面**：本包是库（`dsh.kind=library`），不进插件列表，但仍带 `icon.svg` 与 `locale/{zh,en}.json`，与其它插件保持同一套资产约定（`check:pack-hygiene` 对 library 豁免图标检查，本包主动补齐）。
+
 `dsh-shared` 是纯工具库（`dsh.kind=library`，非 DSH 插件，无 `cordis.patch.yml`），**无需单独安装**——依赖方在 `dependencies` 声明 `dsh-shared` 后由 npm 随插件自动安装。
 
 ## 相关文档

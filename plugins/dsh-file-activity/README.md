@@ -27,6 +27,8 @@
 
 ## 安装
 
+> 🎨 **插件列表页显示**：本插件在 **设置 → 插件** 列表里带多色图标、中文名称与中文介绍（`package.json` 的 `icon` + `locale/{zh,en}.json`，宿主据此渲染）。
+
 > 💡 **npm 安装（普通用户推荐）**：`dsh plugin --profile web add dsh-file-activity --trust-lockfile`——无需克隆本仓库；依赖自动级联安装（`dsh-shared` 是唯一 dependencies，侧边栏能力全部来自宿主原生扩展点）。
 
 ```sh

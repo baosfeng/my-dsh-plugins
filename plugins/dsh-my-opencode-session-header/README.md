@@ -37,6 +37,8 @@
 
 ## 安装
 
+> 🎨 **插件列表页显示**：本插件在 **设置 → 插件** 列表里带多色图标、中文名称与中文介绍（`package.json` 的 `icon` + `locale/{zh,en}.json`，宿主据此渲染）。
+
 ```bash
 # 方式一：npm 安装
 dsh plugin --profile web add dsh-my-opencode-session-header

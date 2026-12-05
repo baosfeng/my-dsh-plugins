@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.0] - 2026-12-05
+
+### 变更
+
+- fix(dsh-my-memory): 全局提示词与 PTC 段提到 system prompt 最前
+- chore(release): bump 12 个插件 patch 版本（icon + locale 批次）
+- docs: 12 个插件补齐 icon + locale 的 README 与 CHANGELOG
+- feat(icons): 插件图标改为多色方案（对齐官方 dsh-context 造型）
+- fix(pack): files 里的 locale 用目录而非 glob，并加显示面门禁
+- feat: 插件补 icon + locale，插件列表页显示图标与中文介绍
+- refactor(dsh-my-memory): 全局提示词与 PTC 段提到插件段最前
+- refactor(dsh-my-memory): 提示词段提到 PTC 段之前，恒定段聚在缓存断点前
+- refactor(dsh-my-memory): 精简 PTC 重复声明提示正文 2432 → 571 字节
+- feat(dsh-my-memory): 仅在 PTC 保留状态模式注入「重复声明自救」提示
+- test: 清理无效测试——空测试体改真用例 + 删 84 条源码文本镜像断言 (#537)
+
 ## [0.6.2] - 2026-12-04
 
 ### 变更

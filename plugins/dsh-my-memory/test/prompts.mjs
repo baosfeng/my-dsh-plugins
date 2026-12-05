@@ -35,31 +35,29 @@ function prompt(id, order, text, enabled = true, createdAt = 1) {
   return { id, title: id, text, enabled, order, createdAt, updatedAt: createdAt }
 }
 
-test('exactly one section with a fixed literal name, placed after the host stable prefix', () => {
+test('exactly one section with a fixed literal name, placed before every host section', () => {
   const section = createPromptsSection(fakeStore([]), {})
   assert.equal(section.name, 'dsh-my-memory:prompts', 'literal name (idempotency key, same-order sort key)')
   assert.equal(PROMPT_SECTION_NAME, 'dsh-my-memory:prompts')
   assert.equal(section.order, PROMPT_SECTION_ORDER)
   assert.equal(PROMPTS_SECTION_ORDER, PROMPT_SECTION_ORDER)
   assert.equal(typeof section.text, 'function', 'text is a provider evaluated per assembly')
-  // 缓存前缀：宿主固定段止于 10200（DEPLOYMENT_PERSONA_SUFFIX）；用户可编辑的
-  // 提示词段必须排在其后，否则改一条就让稳定前缀连同全部历史消息失效。
-  assert.ok(section.order > 10200, `prompts section sits after the host stable prefix: ${section.order}`)
+  // 用户硬规则排最前：宿主身份段是 HARNESS_IDENTITY = -1000，提示词段必须排在它
+  // 之前，否则会被 66 KB 工具说明挤到系统提示尾部（实测曾出现在 74 KB 的 90% 处）。
+  assert.ok(section.order < -1000, `prompts section leads the system prompt: ${section.order}`)
   assert.equal(section.text({}), '', 'no prompts → empty section (dropped by the renderer, zero cost)')
 })
 
 test('the injected sections keep the cache-prefix layout (constant first, volatile last)', () => {
-  // 缓存断点落在「第一个变了的字节」：把恒定段堆在易变段之前，断点右移、
-  // 恒定前缀变长。顺序恒为 提示词(用户手改但不动就恒定) → PTC(与版本绑定)
+  // 恒定段（用户提示词、PTC 自救）提到最前，先于宿主身份段；易变记忆段留在
+  // 宿主固定段之后，缓存断点落在记忆上——一次记忆写入不会冲掉整个前缀。
+  // 顺序恒为 提示词(用户手改但不动就恒定) → PTC(与版本绑定) → …宿主段…
   // → agent 记忆(最大易变段) → 全局记忆(最小易变段)。
-  assert.ok(PROMPTS_SECTION_ORDER > 10200, '全部插件段必须在宿主固定段(止于 10200)之后')
-  assert.ok(PROMPTS_SECTION_ORDER < 10210, '恒定段紧贴宿主固定段：提示词排在最前')
+  assert.ok(PROMPTS_SECTION_ORDER < -1000, '恒定的用户规则段排在宿主身份段之前')
   assert.ok(PTC_DECLARATION_SECTION_ORDER > PROMPTS_SECTION_ORDER, '恒定段聚在前：提示词 → PTC')
-  assert.ok(
-    AGENT_MEMORY_SECTION_ORDER > PTC_DECLARATION_SECTION_ORDER,
-    '最大易变段(agent 记忆)排恒定段之后，断点落在它身上',
-  )
-  assert.ok(MEMORY_SECTION_ORDER > AGENT_MEMORY_SECTION_ORDER, '最小易变段排最后')
+  assert.ok(PTC_DECLARATION_SECTION_ORDER < -1000, 'PTC 段同样先于宿主身份段')
+  assert.ok(AGENT_MEMORY_SECTION_ORDER > 10200, '易变的 agent 记忆段留在宿主固定段之后')
+  assert.ok(AGENT_MEMORY_SECTION_ORDER < MEMORY_SECTION_ORDER, '最大易变段(agent 记忆)在前，最小易变段(全局记忆)排最后')
 })
 
 test('section disables host interpolation: {{...}} in a prompt stays literal (regression)', () => {

@@ -612,9 +612,9 @@ Then('内置种子默认启用', function () {
   assert.equal(seed.title.length > 0, true, 'the seed has a display title')
 })
 
-Then('提示词的 section 顺序排在宿主固定段之后', function () {
+Then('提示词的 section 顺序排在系统提示词最前', function () {
   const order = promptSection(this).order
-  assert.ok(order > 10200, `prompts section sits after the host stable prefix: ${order}`)
+  assert.ok(order < -1000, `prompts section leads the system prompt (before the host identity section): ${order}`)
 })
 
 Then('提示词 section 文本包含 {string}', function (text) {

@@ -22,7 +22,7 @@ import { PROMPTS_SECTION_ORDER } from './section-orders.js'
  *  name code-unit 排序」，绝不能由用户输入或条目 id 派生。 */
 export const PROMPT_SECTION_NAME = 'dsh-my-memory:prompts'
 
-/** section 顺序：宿主固定段之后（缓存前缀纪律见 section-orders.ts）。 */
+/** section 顺序：排在最前（先于宿主身份段；排位理由见 section-orders.ts）。 */
 export const PROMPT_SECTION_ORDER = PROMPTS_SECTION_ORDER
 
 /** 注入配置（安全阀；非法值回落默认）。

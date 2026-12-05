@@ -156,8 +156,8 @@ function registerPtcDeclarationSection(ctx: DshContext): void {
 }
 
 /**
- * 注册全局提示词 section（issue #465）：单 section、固定字面量名、排位在宿主固定段之后
- * （缓存前缀纪律见 section-orders.ts）。
+ * 注册全局提示词 section（issue #465）：单 section、固定字面量名、排位在系统提示词最前
+ * （先于宿主身份段；排位理由见 section-orders.ts）。
  *
  * provider 读内存态 → 保存后**下一轮组装即生效**，无需重注册/重启。
  * section 名是幂等键：重复注册宿主会抛错，而抛错会打断整个 apply →

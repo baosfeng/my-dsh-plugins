@@ -40,16 +40,15 @@ test('retainsState is read per assembly, not captured at registration', () => {
   assert.ok(section.text({}).length > 0, '运行时切换后下一轮组装立即生效，无需重注册')
 })
 
-test('sits after the host stable prefix and before every volatile memory section', () => {
+test('leads the prompt ahead of every host section and the volatile memory sections', () => {
   const section = createPtcDeclarationSection({ retainsState: () => true })
   assert.equal(section.order, PTC_DECLARATION_SECTION_ORDER)
-  assert.ok(PTC_DECLARATION_SECTION_ORDER > 10200, '宿主固定段止于 10200，必须排在其后')
+  assert.ok(PTC_DECLARATION_SECTION_ORDER < -1000, '先于宿主身份段(-1000)，紧跟全局提示词段')
   assert.ok(
     PROMPTS_SECTION_ORDER < PTC_DECLARATION_SECTION_ORDER &&
-      PTC_DECLARATION_SECTION_ORDER < 10210 &&
-      PTC_DECLARATION_SECTION_ORDER < AGENT_MEMORY_SECTION_ORDER &&
+      AGENT_MEMORY_SECTION_ORDER > 10200 &&
       AGENT_MEMORY_SECTION_ORDER < MEMORY_SECTION_ORDER,
-    '恒定段(提示词 → PTC)聚在前，断点落在 agent 记忆上',
+    '恒定段(提示词 → PTC)在前，易变记忆段留在宿主固定段之后',
   )
 })
 

@@ -16,10 +16,13 @@ export function truncatePromptText(text, maxLength) {
     const value = typeof text === 'string' ? text : '';
     return value.length <= maxLength ? value : value.slice(0, maxLength) + '…';
 }
-/** 注入条目选择：只保留 enabled===true 且正文非空者，按 order 升序取前 maxItems 条。 */
-function pickPrompts(items, maxItems) {
+/** 注入条目选择：只保留 enabled===true 且正文非空者，按 order 升序取前 maxItems 条。
+ *  `excludeBuiltins` 让出独立段接管的内置条目（如语言锚点），避免同一正文注入两次。 */
+function pickPrompts(items, maxItems, excludeBuiltins) {
+    const excluded = new Set(excludeBuiltins);
     return sortPrompts(items)
         .filter((item) => item.enabled === true && typeof item.text === 'string' && item.text.trim() !== '')
+        .filter((item) => item.builtin === undefined || !excluded.has(item.builtin))
         .slice(0, maxItems);
 }
 /** 渲染注入文本：一个短标题作段边界，其余只有条目本身
@@ -27,8 +30,8 @@ function pickPrompts(items, maxItems) {
  *
  *  不写「以下是你需要始终遵守…」这类前言，也不写插件机制（注入策略 / 插件名）：
  *  标题即说明——省下的预算留给条目，用户改一条提示词时段内字节也变化最小。 */
-export function renderPromptsSection(items, { maxItems, maxLength }) {
-    const picked = pickPrompts(items, maxItems);
+export function renderPromptsSection(items, { maxItems, maxLength, excludeBuiltins = [] }) {
+    const picked = pickPrompts(items, maxItems, excludeBuiltins);
     if (picked.length === 0)
         return '';
     const blocks = picked.map((item) => {
@@ -66,14 +69,16 @@ export function createPromptsSection(source, config) {
         text: () => {
             // 只读内存态（list() 返回条目快照），不做任何磁盘 IO、不做评分。
             const items = source.list();
-            const enabled = items.filter((item) => item.enabled === true && typeof item.text === 'string');
+            const excluded = new Set(config?.excludeBuiltins ?? []);
+            const enabled = items.filter((item) => item.enabled === true && typeof item.text === 'string'
+                && (item.builtin === undefined || !excluded.has(item.builtin)));
             if (enabled.length > maxItems) {
                 warnOnce('maxPromptItems', '[dsh-my-memory] 启用的提示词 ' + enabled.length + ' 条超过 maxPromptItems=' + maxItems + '，超出部分不注入');
             }
             if (enabled.some((item) => item.text.length > maxLength)) {
                 warnOnce('maxPromptLength', '[dsh-my-memory] 提示词正文超过 maxPromptLength=' + maxLength + '，注入时已截断');
             }
-            return renderPromptsSection(items, { maxItems, maxLength });
+            return renderPromptsSection(items, { maxItems, maxLength, excludeBuiltins: config?.excludeBuiltins ?? [] });
         },
     };
 }

@@ -20,6 +20,7 @@ import {
 } from '../lib/prompts.js'
 import {
   AGENT_MEMORY_SECTION_ORDER,
+  LANGUAGE_ANCHOR_SECTION_ORDER,
   MEMORY_SECTION_ORDER,
   PROMPTS_SECTION_ORDER,
   PTC_DECLARATION_SECTION_ORDER,
@@ -48,16 +49,15 @@ test('exactly one section with a fixed literal name, placed before every host se
   assert.equal(section.text({}), '', 'no prompts → empty section (dropped by the renderer, zero cost)')
 })
 
-test('the injected sections keep the cache-prefix layout (constant first, volatile last)', () => {
-  // 恒定段（用户提示词、PTC 自救）提到最前，先于宿主身份段；易变记忆段留在
-  // 宿主固定段之后，缓存断点落在记忆上——一次记忆写入不会冲掉整个前缀。
-  // 顺序恒为 提示词(用户手改但不动就恒定) → PTC(与版本绑定) → …宿主段…
-  // → agent 记忆(最大易变段) → 全局记忆(最小易变段)。
+test('the injected sections keep the cache-prefix layout (volatile in the middle, constants at the ends)', () => {
+  // 全局提示词（用户改过才变）是第一屏硬规则，仍先于宿主身份段；易变记忆段
+  // 留在宿主固定段之后，缓存断点落在记忆上。语言锚点与 PTC 是恒定段，一起
+  // 排到系统提示词最末，紧贴对话历史——模型进入本轮消息前最后读到的就是它们。
   assert.ok(PROMPTS_SECTION_ORDER < -1000, '恒定的用户规则段排在宿主身份段之前')
-  assert.ok(PTC_DECLARATION_SECTION_ORDER > PROMPTS_SECTION_ORDER, '恒定段聚在前：提示词 → PTC')
-  assert.ok(PTC_DECLARATION_SECTION_ORDER < -1000, 'PTC 段同样先于宿主身份段')
   assert.ok(AGENT_MEMORY_SECTION_ORDER > 10200, '易变的 agent 记忆段留在宿主固定段之后')
   assert.ok(AGENT_MEMORY_SECTION_ORDER < MEMORY_SECTION_ORDER, '最大易变段(agent 记忆)在前，最小易变段(全局记忆)排最后')
+  assert.ok(MEMORY_SECTION_ORDER < PTC_DECLARATION_SECTION_ORDER, 'PTC 自救段排在记忆段之后')
+  assert.ok(PTC_DECLARATION_SECTION_ORDER < LANGUAGE_ANCHOR_SECTION_ORDER, '语言锚点是系统提示词最后一段')
 })
 
 test('section disables host interpolation: {{...}} in a prompt stays literal (regression)', () => {
@@ -166,6 +166,29 @@ test('invalid config values fall back to the defaults', () => {
   const text = createPromptsSection(fakeStore(items), { maxItems: 0, maxLength: -1 }).text({})
   assert.ok(text.includes('第19条规则'), 'default 20-item cap applied (not 0, not unlimited)')
   assert.ok(!text.includes('第20条规则'), 'item 21 dropped by the default cap')
+})
+
+test('excludeBuiltins hands a builtin entry over to its own section (no double injection)', () => {
+  const seed = { ...prompt('gp-seed-think-zh', 10, '规则内容'), builtin: 'builtin:think-zh' }
+  const other = prompt('b', 20, '其他规则')
+  // 不排除时照常注入（默认行为向后兼容）
+  assert.ok(
+    createPromptsSection(fakeStore([seed, other]), {})
+      .text({})
+      .includes('规则内容'),
+  )
+  // 排除后本段不再输出它，其他条目不受影响
+  const text = createPromptsSection(fakeStore([seed, other]), {
+    excludeBuiltins: ['builtin:think-zh'],
+  }).text({})
+  assert.ok(!text.includes('规则内容'), '排除的内置条目本段不再注入')
+  assert.ok(text.includes('其他规则'), '其他条目照常注入')
+  // 排除项不占 maxItems 配额
+  const capped = createPromptsSection(fakeStore([seed, other]), {
+    excludeBuiltins: ['builtin:think-zh'],
+    maxItems: 1,
+  }).text({})
+  assert.ok(capped.includes('其他规则'), '排除条目不计入条目上限')
 })
 
 test('renderPromptsSection renders the given items directly', () => {

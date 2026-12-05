@@ -13,9 +13,9 @@
  * 每次全新进程，没有这个坑；不保留状态的部署注入这段纯属噪音，故返回空串
  * （渲染器会丢弃空段，零字节成本）。
  *
- * **排位**：正文恒定、不随用户数据变化，因此与全局提示词段一起排到最前
- * （PROMPTS -1100 → PTC -1090，先于宿主身份段），用户规则第一屏就能读到；
- * 两个易变记忆段（AGENT_MEMORY 10210 / MEMORY 10220）仍在宿主固定段之后。
+ * **排位**：正文恒定、不随用户数据变化；排在记忆段之后、语言锚点之前
+ * （AGENT_MEMORY 10210 → MEMORY 10220 → PTC 10225 → 语言锚点 10230），
+ * 紧贴系统提示词末尾——模型在调用 run_code 前最后读到的就是这段自救路径。
  */
 
 import { PTC_DECLARATION_SECTION_ORDER } from './section-orders.js'
@@ -23,7 +23,7 @@ import { PTC_DECLARATION_SECTION_ORDER } from './section-orders.js'
 /** section 名：固定字面量，宿主按 name 去重。 */
 export const PTC_DECLARATION_SECTION_NAME = 'dsh-my-memory:ptc-declaration'
 
-/** section 顺序：紧跟全局提示词段、先于一切宿主段（见 section-orders.ts）。 */
+/** section 顺序：排在记忆段之后、语言锚点之前（见 section-orders.ts）。 */
 export { PTC_DECLARATION_SECTION_ORDER }
 
 /** 正文：只讲「怎么识别 + 怎么自救」，不写插件机制、不写实现细节。

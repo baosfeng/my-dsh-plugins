@@ -14,7 +14,7 @@
  * 本模块因此**不 import 任何存储/文件模块**（provider 内零磁盘 IO）——
  * 测试用源码断言钉死这条（test/prompts.mjs）。
  */
-import type { PromptItem } from './prompt-types.js'
+import type { PromptBuiltin, PromptItem } from './prompt-types.js'
 import { byPromptOrder, DEFAULT_MAX_PROMPT_ITEMS, DEFAULT_MAX_PROMPT_LENGTH } from './prompt-types.js'
 import { PROMPTS_SECTION_ORDER } from './section-orders.js'
 
@@ -32,6 +32,8 @@ export interface PromptsSectionConfig {
   maxItems?: number
   /** 单条正文上限，字符（对应配置 maxPromptLength，默认 1000）。 */
   maxLength?: number
+  /** 由独立段接管的内置条目（如语言锚点），本段不再输出，避免重复注入。 */
+  excludeBuiltins?: readonly PromptBuiltin[]
   /** warn 通道（截断/超限时告警，绝不静默）。 */
   logger?: { warn(message: string): void }
 }
@@ -53,10 +55,13 @@ export function truncatePromptText(text: string, maxLength: number): string {
   return value.length <= maxLength ? value : value.slice(0, maxLength) + '…'
 }
 
-/** 注入条目选择：只保留 enabled===true 且正文非空者，按 order 升序取前 maxItems 条。 */
-function pickPrompts(items: PromptItem[], maxItems: number): PromptItem[] {
+/** 注入条目选择：只保留 enabled===true 且正文非空者，按 order 升序取前 maxItems 条。
+ *  `excludeBuiltins` 让出独立段接管的内置条目（如语言锚点），避免同一正文注入两次。 */
+function pickPrompts(items: PromptItem[], maxItems: number, excludeBuiltins: readonly PromptBuiltin[]): PromptItem[] {
+  const excluded = new Set(excludeBuiltins)
   return sortPrompts(items)
     .filter((item) => item.enabled === true && typeof item.text === 'string' && item.text.trim() !== '')
+    .filter((item) => item.builtin === undefined || !excluded.has(item.builtin))
     .slice(0, maxItems)
 }
 
@@ -67,9 +72,17 @@ function pickPrompts(items: PromptItem[], maxItems: number): PromptItem[] {
  *  标题即说明——省下的预算留给条目，用户改一条提示词时段内字节也变化最小。 */
 export function renderPromptsSection(
   items: PromptItem[],
-  { maxItems, maxLength }: { maxItems: number; maxLength: number },
+  {
+    maxItems,
+    maxLength,
+    excludeBuiltins = [],
+  }: {
+    maxItems: number
+    maxLength: number
+    excludeBuiltins?: readonly PromptBuiltin[]
+  },
 ): string {
-  const picked = pickPrompts(items, maxItems)
+  const picked = pickPrompts(items, maxItems, excludeBuiltins)
   if (picked.length === 0) return ''
   const blocks = picked.map((item) => {
     const body = truncatePromptText(item.text, maxLength).trim()
@@ -111,7 +124,13 @@ export function createPromptsSection(
     text: () => {
       // 只读内存态（list() 返回条目快照），不做任何磁盘 IO、不做评分。
       const items = source.list()
-      const enabled = items.filter((item) => item.enabled === true && typeof item.text === 'string')
+      const excluded = new Set(config?.excludeBuiltins ?? [])
+      const enabled = items.filter(
+        (item) =>
+          item.enabled === true &&
+          typeof item.text === 'string' &&
+          (item.builtin === undefined || !excluded.has(item.builtin)),
+      )
       if (enabled.length > maxItems) {
         warnOnce(
           'maxPromptItems',
@@ -121,7 +140,7 @@ export function createPromptsSection(
       if (enabled.some((item) => item.text.length > maxLength)) {
         warnOnce('maxPromptLength', '[dsh-my-memory] 提示词正文超过 maxPromptLength=' + maxLength + '，注入时已截断')
       }
-      return renderPromptsSection(items, { maxItems, maxLength })
+      return renderPromptsSection(items, { maxItems, maxLength, excludeBuiltins: config?.excludeBuiltins ?? [] })
     },
   }
 }

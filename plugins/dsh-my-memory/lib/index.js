@@ -27,6 +27,7 @@ import { createTrustFence } from 'dsh-shared';
 import { DEFAULT_MAX_ENTRY_LENGTH } from './memory-text.js';
 import { createMemorySection } from './prompt.js';
 import { createPromptsSection } from './prompts.js';
+import { createLanguageAnchorSection, LANGUAGE_ANCHOR_BUILTIN } from './language-anchor.js';
 import { createPtcDeclarationSection } from './ptc-declaration.js';
 import { createPromptsStore, promptsFile } from './prompts-store.js';
 import { createStore, globalMemoryFile, projectIdOf } from './store.js';
@@ -63,6 +64,9 @@ export function apply(ctx, config) {
     // ── 系统提示词注入（每次组装求值，记忆变更即时生效）────────────────
     ctx.effect(() => ctx.systemPrompt?.section(createMemorySection(globalStore, { maxDescLength: config?.maxDescLength })), 'dsh-my-memory: system prompt section');
     registerPromptsSection(ctx, promptsStore, config);
+    // 语言锚点：从全局提示词 store 取 builtin:think-zh，单独排到系统提示词最末
+    // （见 section-orders.ts）；上面那段通过 excludeBuiltins 让出同一条，只注入一次。
+    registerLanguageAnchorSection(ctx, promptsStore, config);
     registerPtcDeclarationSection(ctx);
     // ── agent 记忆（issue #502）：第四套独立体系，正文全量注入 ────────────
     // runtime（index + store）全进程只建一份：工具与面板路由共用，避免两份
@@ -124,6 +128,7 @@ function registerPromptsSection(ctx, promptsStore, config) {
             return ctx.systemPrompt?.section(createPromptsSection(promptsStore, {
                 maxItems: Number.isInteger(config?.maxPromptItems) ? config.maxPromptItems : undefined,
                 maxLength: Number.isInteger(config?.maxPromptLength) ? config.maxPromptLength : undefined,
+                excludeBuiltins: [LANGUAGE_ANCHOR_BUILTIN],
                 logger: ctx.logger,
             }));
         }
@@ -132,6 +137,26 @@ function registerPromptsSection(ctx, promptsStore, config) {
             return () => { };
         }
     }, 'dsh-my-memory: prompts system prompt section');
+}
+/**
+ * 注册语言锚点 section：排在系统提示词最末（见 section-orders.ts）。
+ *
+ * 正文来自全局提示词 store 的 builtin:think-zh——用户照旧在设置页编辑，
+ * 这里只负责换个注入位置；同一份正文由全局提示词段通过 excludeBuiltins 让出，
+ * 全系统提示词里只出现一次。注册失败降级为不注入，不影响其他能力。
+ */
+function registerLanguageAnchorSection(ctx, promptsStore, config) {
+    ctx.effect(() => {
+        try {
+            return ctx.systemPrompt?.section(createLanguageAnchorSection(promptsStore, {
+                maxLength: Number.isInteger(config?.maxPromptLength) ? config.maxPromptLength : undefined,
+            }));
+        }
+        catch (error) {
+            ctx.logger?.warn(`[dsh-my-memory] 语言锚点 section 注册失败（已降级：不注入）：${String(error)}`);
+            return () => { };
+        }
+    }, 'dsh-my-memory: language anchor prompt section');
 }
 /** 注册写操作 API（/my-memory/api，需用户同意标记）。 */
 function registerMemoryApi(ctx, deps) {

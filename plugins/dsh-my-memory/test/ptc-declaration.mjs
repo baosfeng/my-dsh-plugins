@@ -15,7 +15,12 @@ import {
   PTC_DECLARATION_SECTION_TEXT,
   createPtcDeclarationSection,
 } from '../lib/ptc-declaration.js'
-import { AGENT_MEMORY_SECTION_ORDER, MEMORY_SECTION_ORDER, PROMPTS_SECTION_ORDER } from '../lib/section-orders.js'
+import {
+  AGENT_MEMORY_SECTION_ORDER,
+  LANGUAGE_ANCHOR_SECTION_ORDER,
+  MEMORY_SECTION_ORDER,
+  PROMPTS_SECTION_ORDER,
+} from '../lib/section-orders.js'
 
 test('section name is a fixed literal and interpolate is off', () => {
   const section = createPtcDeclarationSection({ retainsState: () => true })
@@ -40,15 +45,16 @@ test('retainsState is read per assembly, not captured at registration', () => {
   assert.ok(section.text({}).length > 0, '运行时切换后下一轮组装立即生效，无需重注册')
 })
 
-test('leads the prompt ahead of every host section and the volatile memory sections', () => {
+test('follows the memory sections and precedes the trailing language anchor', () => {
   const section = createPtcDeclarationSection({ retainsState: () => true })
   assert.equal(section.order, PTC_DECLARATION_SECTION_ORDER)
-  assert.ok(PTC_DECLARATION_SECTION_ORDER < -1000, '先于宿主身份段(-1000)，紧跟全局提示词段')
+  assert.ok(PTC_DECLARATION_SECTION_ORDER > MEMORY_SECTION_ORDER, '排在易变记忆段之后')
+  assert.ok(PTC_DECLARATION_SECTION_ORDER < LANGUAGE_ANCHOR_SECTION_ORDER, '语言锚点仍是系统提示词最后一段')
   assert.ok(
-    PROMPTS_SECTION_ORDER < PTC_DECLARATION_SECTION_ORDER &&
+    PROMPTS_SECTION_ORDER < -1000 &&
       AGENT_MEMORY_SECTION_ORDER > 10200 &&
       AGENT_MEMORY_SECTION_ORDER < MEMORY_SECTION_ORDER,
-    '恒定段(提示词 → PTC)在前，易变记忆段留在宿主固定段之后',
+    '全局提示词仍在第一屏，易变记忆段留在宿主固定段之后',
   )
 })
 

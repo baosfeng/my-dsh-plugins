@@ -20,16 +20,16 @@ export const LANGUAGE_ANCHOR_SECTION_NAME = 'dsh-my-memory:language-anchor';
 export const LANGUAGE_ANCHOR_BUILTIN = 'builtin:think-zh';
 /** 构建语言锚点 section（text 为 provider：每次组装读内存态，改动下一轮生效）。 */
 export function createLanguageAnchorSection(source, config) {
-    const maxLength = Number.isInteger(config?.maxLength) && config.maxLength > 0
-        ? config.maxLength
-        : DEFAULT_MAX_PROMPT_LENGTH;
+    const maxLength = Number.isInteger(config?.maxLength) && config.maxLength > 0 ? config.maxLength : DEFAULT_MAX_PROMPT_LENGTH;
     return {
         name: LANGUAGE_ANCHOR_SECTION_NAME,
         order: LANGUAGE_ANCHOR_SECTION_ORDER,
         // 正文是用户数据，保持字面量：宿主不得把 `{{...}}` 当模板解析。
         interpolate: false,
         text: () => {
-            const item = source.list().find((candidate) => candidate.builtin === LANGUAGE_ANCHOR_BUILTIN &&
+            const item = source
+                .list()
+                .find((candidate) => candidate.builtin === LANGUAGE_ANCHOR_BUILTIN &&
                 candidate.enabled === true &&
                 typeof candidate.text === 'string' &&
                 candidate.text.trim() !== '');

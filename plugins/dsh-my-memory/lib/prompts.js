@@ -30,7 +30,7 @@ function pickPrompts(items, maxItems, excludeBuiltins) {
  *
  *  不写「以下是你需要始终遵守…」这类前言，也不写插件机制（注入策略 / 插件名）：
  *  标题即说明——省下的预算留给条目，用户改一条提示词时段内字节也变化最小。 */
-export function renderPromptsSection(items, { maxItems, maxLength, excludeBuiltins = [] }) {
+export function renderPromptsSection(items, { maxItems, maxLength, excludeBuiltins = [], }) {
     const picked = pickPrompts(items, maxItems, excludeBuiltins);
     if (picked.length === 0)
         return '';
@@ -70,8 +70,9 @@ export function createPromptsSection(source, config) {
             // 只读内存态（list() 返回条目快照），不做任何磁盘 IO、不做评分。
             const items = source.list();
             const excluded = new Set(config?.excludeBuiltins ?? []);
-            const enabled = items.filter((item) => item.enabled === true && typeof item.text === 'string'
-                && (item.builtin === undefined || !excluded.has(item.builtin)));
+            const enabled = items.filter((item) => item.enabled === true &&
+                typeof item.text === 'string' &&
+                (item.builtin === undefined || !excluded.has(item.builtin)));
             if (enabled.length > maxItems) {
                 warnOnce('maxPromptItems', '[dsh-my-memory] 启用的提示词 ' + enabled.length + ' 条超过 maxPromptItems=' + maxItems + '，超出部分不注入');
             }

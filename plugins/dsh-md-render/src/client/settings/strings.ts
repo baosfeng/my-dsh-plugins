@@ -141,9 +141,6 @@ const MD_RENDER_STRINGS = {
     'marked / highlight.js / panzoom load lazily from assets; mermaid comes from the host runtime — none are bundled.',
   ),
   docsTitle: mdRenderText('文档', 'Docs'),
-  docsDesc: mdRenderText(
-    'docs/md渲染/概述.md · docs/原型重构/brief-md-render.md',
-    'docs/md渲染/概述.md · docs/原型重构/brief-md-render.md',
-  ),
+  docsDesc: mdRenderText('docs/md渲染/概述.md', 'docs/md渲染/概述.md'),
   viewDocs: mdRenderText('查看文档', 'Open docs'),
 }

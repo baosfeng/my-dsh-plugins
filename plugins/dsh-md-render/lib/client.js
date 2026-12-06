@@ -6866,7 +6866,7 @@ const MD_RENDER_STRINGS = {
     depsTitle: mdRenderText('依赖', 'Dependencies'),
     depsDesc: mdRenderText('marked / highlight.js / panzoom 走 assets 懒加载；mermaid 由宿主运行时提供，均不打包。', 'marked / highlight.js / panzoom load lazily from assets; mermaid comes from the host runtime — none are bundled.'),
     docsTitle: mdRenderText('文档', 'Docs'),
-    docsDesc: mdRenderText('docs/md渲染/概述.md · docs/原型重构/brief-md-render.md', 'docs/md渲染/概述.md · docs/原型重构/brief-md-render.md'),
+    docsDesc: mdRenderText('docs/md渲染/概述.md', 'docs/md渲染/概述.md'),
     viewDocs: mdRenderText('查看文档', 'Open docs'),
 };
 

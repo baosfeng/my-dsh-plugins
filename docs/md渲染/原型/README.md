@@ -51,12 +51,11 @@ odops daemon stop
 | 图标化 | 26px 方格 + 悬停浮层文字（`data-dsh-md-render-tip`）；不写原生 `title` |
 | 响应式 | 撤回「按宽度藏按钮」；只留一条 `@container (max-width:359px)` —— 极窄时百分比值让位 |
 
-新增章节可在样张底部**切宽 / 中 / 窄列**并悬停按钮查看浮层；口径细节见 [00-brief.md](00-brief.md) 的「范围扩围」与「响应式口径」。
+新增章节可在样张底部**切宽 / 中 / 窄列**并悬停按钮查看浮层；口径细节见[归档原型 brief](../归档/md渲染原型/00-brief.md) 的「范围扩围」与「响应式口径」。
 
-## 过程指针
+## 过程稿
 
-- 决策链与每阶段产物：`00-brief.md` → `01-template.md` → `02-style.md` → `03-layouts/`（三版骨架，选定 A）→ `03-layout.html` → `04-fill.html` → `05-interaction.html` → `07-motion.html` → `08-prototype.html`
-- 每阶段反馈与改动：[04-rounds.md](04-rounds.md)；骨架并排对比页：[03-compare.html](03-compare.html)
+决策链与每阶段产物（brief / 模板 / 风格 / 三版骨架 / 各轮 HTML / 反馈记录）已归档到 [docs/归档/md渲染原型](../归档/md渲染原型/)，正文不随代码更新。
 - 截图：根目录 `08-final-*.png`（浅色 1440/1024/768）· `08-dark-*.png`（深色）· `08-proof-*.png`（交互实测）· `shots/`（阶段过程图）—— **不入库，仅在产出机上保留**（位图可由 `08-prototype.html` 现场打开替代，不让仓库背 6 MB 二进制）
 - 可回退的每阶段存档：`history/` —— **不入库，仅在产出机上保留**（阶段产物已由上面的 HTML 逐阶段覆盖，完整存档可回产出机取）
 

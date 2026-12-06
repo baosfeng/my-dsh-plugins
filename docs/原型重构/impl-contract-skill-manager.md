@@ -1,6 +1,6 @@
 # 实现契约 · dsh-my-skill-manager v0.2.0（重构）
 
-> 界面唯一真源：[原型](dsh-my-skill-manager.html)（用户已验收）。需求背景：[brief](brief-skill-manager.md)。
+> 界面唯一真源：[原型](dsh-my-skill-manager.html)（用户已验收）。需求背景：[brief](../归档/原型重构/brief-skill-manager.md)。
 > 用户要求：**不在旧实现基础上改造**——服务端与客户端按本契约重新组织模块、重写代码；旧 `src/*.ts` 只可作为宿主 API 契约的查阅对象，不复用其模块划分与实现。
 
 ## 0. 范围

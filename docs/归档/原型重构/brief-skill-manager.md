@@ -1,4 +1,4 @@
-> **定稿**：本 brief 对应原型 [dsh-my-skill-manager.html](dsh-my-skill-manager.html)，用户已于 2026-10-24 验收通过并开始实施。
+> **定稿**：本 brief 对应原型 [dsh-my-skill-manager.html](../../原型重构/dsh-my-skill-manager.html)，用户已于 2026-10-24 验收通过并开始实施。
 
 # brief v3 · Skill 管理重构（零旧基线）
 

@@ -1,6 +1,6 @@
 # 原型 brief · dsh-my-memory
 
-> 前置：[设计基线](设计基线.md)。产物：`docs/原型重构/dsh-my-memory.html`（单文件自包含）。
+> 前置：[设计基线](../../原型重构/设计基线.md)。产物：`docs/原型重构/dsh-my-memory.html`（单文件自包含）。
 > 先读 plugins/dsh-my-memory/README.md、docs/记忆/概述.md，以及 src/client/parts/view.ts、view-rows.ts、prompts.ts、candidates.ts、confirm-ui.ts、styles.ts；字段语义看 src/memory-types.ts、memory-scoring.ts。
 
 ## 场景（右下角「场景」胶囊）

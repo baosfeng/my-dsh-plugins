@@ -1,6 +1,6 @@
 # 原型 brief · dsh-file-activity
 
-> 前置：[设计基线](设计基线.md)。产物：`docs/原型重构/dsh-file-activity.html`（单文件自包含）。
+> 前置：[设计基线](../../原型重构/设计基线.md)。产物：`docs/原型重构/dsh-file-activity.html`（单文件自包含）。
 > 先读 plugins/dsh-file-activity/README.md、docs/文件活动追踪/概述.md、docs/UI规范.md，以及 src/client/parts/view.ts、rows.ts、tree.ts、preview-float.ts、settings.ts、document-previews.ts；可看 assets/ 下三张截图。
 
 ## 场景（右下角「场景」胶囊）

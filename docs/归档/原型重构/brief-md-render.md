@@ -1,6 +1,6 @@
 # 原型 brief · dsh-md-render
 
-> 前置：[设计基线](设计基线.md)。产物：`docs/原型重构/dsh-md-render.html`（单文件自包含）。
+> 前置：[设计基线](../../原型重构/设计基线.md)。产物：`docs/原型重构/dsh-md-render.html`（单文件自包含）。
 > 先读 plugins/dsh-md-render/README.md、docs/md渲染/概述.md，以及 src/client/settings/view.ts、parts/own-code.ts、own-markdown.ts、mermaid-card.ts、mermaid-toolbar.ts、lang-switch.ts、think.ts、copy.ts。
 
 ## 场景（右下角「场景」胶囊）

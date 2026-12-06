@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流水线 · dsh-dev-pipeline 原型</title>
+<style>
+/* ===== 宿主设计 token（逐字取自 packages/client/ui-theme/src/styles/design-platform.css，未改任何色值） ===== */
+/* 只挑本面板用到的槽位；深色键与宿主一致：data-ds-dark-theme */
+:root {
+  --dsw-static-amber-100: rgb(254, 245, 231);
+  --dsw-static-amber-400: rgb(247, 173, 49);
+  --dsw-static-amber-500: rgb(245, 158, 11);
+  --dsw-static-amber-600: rgb(221, 134, 41);
+  --dsw-static-amber-900: rgb(39, 36, 31);
+  --dsw-static-blue-100: rgb(219, 234, 254);
+  --dsw-static-blue-300: rgb(147, 197, 253);
+  --dsw-static-blue-400: rgb(96, 165, 250);
+  --dsw-static-blue-450: rgb(77, 147, 248);
+  --dsw-static-blue-500: rgb(59, 130, 246);
+  --dsw-static-blue-50: rgb(239, 246, 255);
+  --dsw-static-blue-50p: rgb(234, 243, 255);
+  --dsw-static-blue-600: rgb(37, 99, 235);
+  --dsw-static-blue-75: rgb(229, 240, 255);
+  --dsw-static-blue-800: rgb(30, 64, 175);
+  --dsw-static-blue-900: rgb(14, 48, 116);
+  --dsw-static-blue-950: rgb(23, 37, 84);
+  --dsw-static-deepseek-100: rgb(228, 237, 253);
+  --dsw-static-deepseek-200: rgb(211, 226, 255);
+  --dsw-static-deepseek-300: rgb(183, 200, 254);
+  --dsw-static-deepseek-400: rgb(122, 170, 255);
+  --dsw-static-deepseek-450: rgb(86, 134, 254);
+  --dsw-static-deepseek-500: rgb(65, 118, 230);
+  --dsw-static-deepseek-50: rgb(237, 243, 254);
+  --dsw-static-deepseek-600: rgb(72, 104, 178);
+  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
+  --dsw-static-deepseek-800: rgb(52, 65, 91);
+  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  --dsw-static-green-100: rgb(230, 250, 237);
+  --dsw-static-green-400: rgb(78, 209, 126);
+  --dsw-static-green-500: rgb(34, 197, 94);
+  --dsw-static-green-500-a08: rgb(34 197 94 / 8%);
+  --dsw-static-green-500-a12: rgb(34 197 94 / 12%);
+  --dsw-static-green-900: rgb(35, 60, 44);
+  --dsw-static-neutral-bluish-00: rgb(255, 255, 255);
+  --dsw-static-neutral-bluish-1000: rgb(15, 17, 21);
+  --dsw-static-neutral-bluish-100: rgb(235, 238, 242);
+  --dsw-static-neutral-bluish-150: rgb(233, 236, 242);
+  --dsw-static-neutral-bluish-200: rgb(225, 229, 238);
+  --dsw-static-neutral-bluish-300: rgb(207, 211, 214);
+  --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
+  --dsw-static-neutral-bluish-500: rgb(151, 157, 166);
+  --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
+  --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
+  --dsw-static-neutral-bluish-60: rgb(245, 246, 247);
+  --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
+  --dsw-static-neutral-bluish-750: rgb(67, 69, 74);
+  --dsw-static-neutral-bluish-75: rgb(241, 243, 245);
+  --dsw-static-neutral-bluish-800: rgb(53, 54, 56);
+  --dsw-static-neutral-bluish-850: rgb(44, 44, 46);
+  --dsw-static-neutral-bluish-875: rgb(35, 35, 36);
+  --dsw-static-neutral-bluish-900: rgb(27, 27, 28);
+  --dsw-static-neutral-bluish-950: rgb(21, 21, 23);
+  --dsw-static-red-100: rgb(254, 226, 226);
+  --dsw-static-red-400: rgb(242, 90, 90);
+  --dsw-static-red-400-a12: rgb(242 90 90 / 12%);
+  --dsw-static-red-500: rgb(239, 68, 68);
+  --dsw-static-red-50: rgb(254, 242, 242);
+  --dsw-static-red-600: rgb(236, 19, 19);
+  --dsw-static-red-600-a08: rgb(236 19 19 / 8%);
+  --dsw-static-red-900: rgb(87, 12, 12);
+
+  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
+  --dsw-alias-bg-module-platform: var(--dsw-static-neutral-bluish-60);
+  --dsw-alias-bg-multi-select: var(--dsw-static-neutral-bluish-60);
+  --dsw-alias-border-l1: rgba(0, 0, 0, 0.04);
+  --dsw-alias-border-l2-darkmode-thin: rgba(0, 0, 0, 0.1);
+  --dsw-alias-border-l2: rgba(0, 0, 0, 0.1);
+  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-500);
+  --dsw-alias-button-info-hover: var(--dsw-static-deepseek-400);
+  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
+  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-300);
+  --dsw-alias-interactive-bg-active: rgba(38, 49, 72, 0.1);
+  --dsw-alias-interactive-bg-hover-accent: rgba(38, 49, 72, 0.14);
+  --dsw-alias-interactive-bg-hover-danger: rgba(236, 19, 19, 0.05);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-neutral-bluish-75);
+  --dsw-alias-interactive-bg-hover: rgba(38, 49, 72, 0.06);
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
+  --dsw-alias-label-primary-bluish: var(--dsw-static-blue-900);
+  --dsw-alias-label-primary-dimmed: var(--dsw-static-neutral-bluish-950);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-link: var(--dsw-static-deepseek-500);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-state-business-primary: var(--dsw-static-deepseek-500);
+  --dsw-alias-state-business-tertiary: var(--dsw-static-deepseek-100);
+  --dsw-alias-state-error-primary: var(--dsw-static-red-600);
+  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+  --dsw-alias-state-success-secondary: var(--dsw-static-green-400);
+  --dsw-alias-state-success-tertiary: var(--dsw-static-green-100);
+  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
+  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
+  --dsw-alias-state-warn-secondary: var(--dsw-static-amber-400);
+  --dsw-alias-state-warn-tertiary: var(--dsw-static-amber-100);
+  --dsw-alias-turn-trigger-bg: var(--dsw-alias-markdown-code-block);
+  --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--dsw-alias-bg-base);
+}
+
+:root[data-ds-dark-theme] {
+  --dsw-static-amber-100: rgb(254, 245, 231);
+  --dsw-static-amber-400: rgb(247, 173, 49);
+  --dsw-static-amber-500: rgb(245, 158, 11);
+  --dsw-static-amber-600: rgb(221, 134, 41);
+  --dsw-static-amber-900: rgb(39, 36, 31);
+  --dsw-static-blue-100: rgb(219, 234, 254);
+  --dsw-static-blue-300: rgb(147, 197, 253);
+  --dsw-static-blue-400: rgb(96, 165, 250);
+  --dsw-static-blue-450: rgb(77, 147, 248);
+  --dsw-static-blue-500: rgb(59, 130, 246);
+  --dsw-static-blue-50: rgb(239, 246, 255);
+  --dsw-static-blue-50p: rgb(234, 243, 255);
+  --dsw-static-blue-600: rgb(37, 99, 235);
+  --dsw-static-blue-75: rgb(229, 240, 255);
+  --dsw-static-blue-800: rgb(30, 64, 175);
+  --dsw-static-blue-900: rgb(14, 48, 116);
+  --dsw-static-blue-950: rgb(23, 37, 84);
+  --dsw-static-deepseek-100: rgb(228, 237, 253);
+  --dsw-static-deepseek-200: rgb(211, 226, 255);
+  --dsw-static-deepseek-300: rgb(183, 200, 254);
+  --dsw-static-deepseek-400: rgb(122, 170, 255);
+  --dsw-static-deepseek-450: rgb(86, 134, 254);
+  --dsw-static-deepseek-500: rgb(65, 118, 230);
+  --dsw-static-deepseek-50: rgb(237, 243, 254);
+  --dsw-static-deepseek-600: rgb(72, 104, 178);
+  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
+  --dsw-static-deepseek-800: rgb(52, 65, 91);
+  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  --dsw-static-green-100: rgb(230, 250, 237);
+  --dsw-static-green-400: rgb(78, 209, 126);
+  --dsw-static-green-500: rgb(34, 197, 94);
+  --dsw-static-green-500-a08: rgb(34 197 94 / 8%);
+  --dsw-static-green-500-a12: rgb(34 197 94 / 12%);
+  --dsw-static-green-900: rgb(35, 60, 44);
+  --dsw-static-neutral-bluish-00: rgb(255, 255, 255);
+  --dsw-static-neutral-bluish-1000: rgb(15, 17, 21);
+  --dsw-static-neutral-bluish-100: rgb(235, 238, 242);
+  --dsw-static-neutral-bluish-150: rgb(233, 236, 242);
+  --dsw-static-neutral-bluish-200: rgb(225, 229, 238);
+  --dsw-static-neutral-bluish-300: rgb(207, 211, 214);
+  --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
+  --dsw-static-neutral-bluish-500: rgb(151, 157, 166);
+  --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
+  --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
+  --dsw-static-neutral-bluish-60: rgb(249, 250, 251);
+  --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
+  --dsw-static-neutral-bluish-750: rgb(67, 69, 74);
+  --dsw-static-neutral-bluish-75: rgb(241, 243, 245);
+  --dsw-static-neutral-bluish-800: rgb(53, 54, 56);
+  --dsw-static-neutral-bluish-850: rgb(44, 44, 46);
+  --dsw-static-neutral-bluish-875: rgb(35, 35, 36);
+  --dsw-static-neutral-bluish-900: rgb(27, 27, 28);
+  --dsw-static-neutral-bluish-950: rgb(21, 21, 23);
+  --dsw-static-red-100: rgb(254, 226, 226);
+  --dsw-static-red-400: rgb(242, 90, 90);
+  --dsw-static-red-400-a12: rgb(242 90 90 / 12%);
+  --dsw-static-red-500: rgb(239, 68, 68);
+  --dsw-static-red-50: rgb(254, 242, 242);
+  --dsw-static-red-600: rgb(236, 19, 19);
+  --dsw-static-red-600-a08: rgb(236 19 19 / 8%);
+  --dsw-static-red-900: rgb(87, 12, 12);
+
+  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950);
+  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-875);
+  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
+  --dsw-alias-bg-module-platform: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-bg-multi-select: var(--dsw-static-neutral-850);
+  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2-darkmode-thin: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);
+  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-400);
+  --dsw-alias-button-info-hover: var(--dsw-static-deepseek-500);
+  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
+  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-600);
+  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.14);
+  --dsw-alias-interactive-bg-hover-accent: rgba(255, 255, 255, 0.24);
+  --dsw-alias-interactive-bg-hover-danger: rgba(242, 90, 90, 0.15);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.08);
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-label-primary-bluish: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-label-primary-dimmed: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-menu-icon: var(--dsw-alias-label-primary-dimmed);
+  --dsw-alias-link: var(--dsw-static-deepseek-400);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-900);
+  --dsw-alias-state-business-primary: var(--dsw-static-deepseek-400);
+  --dsw-alias-state-business-tertiary: var(--dsw-static-deepseek-800);
+  --dsw-alias-state-error-primary: var(--dsw-static-red-400);
+  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+  --dsw-alias-state-success-secondary: var(--dsw-static-green-400);
+  --dsw-alias-state-success-tertiary: var(--dsw-static-green-900);
+  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
+  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
+  --dsw-alias-state-warn-secondary: var(--dsw-static-amber-400);
+  --dsw-alias-state-warn-tertiary: var(--dsw-static-amber-900);
+  --dsw-alias-turn-trigger-bg: var(--dsw-alias-interactive-bg-hover);
+  --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-active);
+}
+
+/* 核心 6 槽别名（仅映射，不引入新色值） */
+:root {
+  --bg: var(--dsw-alias-bg-base);
+  --surface: var(--dsw-alias-bg-layer-1);
+  --fg: var(--dsw-alias-label-primary);
+  --muted: var(--dsw-alias-label-secondary);
+  --border: var(--dsw-alias-border-l2);
+  --accent: var(--dsw-alias-button-info-fill);
+  --dsw-font-family: -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Helvetica Neue',Helvetica,Arial,sans-serif;
+  --dsw-font-family-mono: ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+}
+
+
+/* ===== 以下只用宿主 token，不写任何裸色值 ===== */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif);
+  font-size:17px;line-height:1.5;
+  color:var(--dsw-alias-label-primary);
+  background:var(--dsw-alias-bg-base);
+  -webkit-font-smoothing:antialiased;
+  display:flex;align-items:center;justify-content:center;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+code,kbd,.dp-num{font-family:var(--dsw-font-family-mono,ui-monospace,"SF Mono",Menlo,Consolas,monospace);font-variant-numeric:tabular-nums}
+svg{display:block;flex:none}
+
+/* ---------- 画布 ---------- */
+.dp-canvas{
+  width:min(1440px,100vw);height:min(900px,100vh);
+  display:flex;gap:8px;padding:8px;
+  background:var(--dsw-alias-bg-module-platform);
+  overflow:hidden;
+}
+.dp-surface{
+  flex:1;
+  background:var(--dsw-alias-bg-base);
+  border:1px solid var(--dsw-alias-border-l2);
+  border-radius:10px;
+  display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
+}
+
+/* ---------- 左栏 ---------- */
+.dp-rail{width:248px;flex:none;flex-grow:0;flex-shrink:0;padding:12px 10px;gap:12px}
+.dp-brand{display:flex;align-items:center;gap:7px;padding:2px 4px}
+.dp-brand svg{width:20px;height:20px;color:var(--dsw-alias-label-primary)}
+.dp-brand b{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.dp-brand span{
+  font-size:12px;font-weight:700;letter-spacing:.05em;padding:1px 4px;border-radius:3px;
+  background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);
+}
+.dp-new{
+  display:flex;align-items:center;gap:7px;height:32px;padding:0 9px;border-radius:7px;
+  background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);
+  color:var(--dsw-alias-label-secondary);transition:background .15s,color .15s;
+}
+.dp-new:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dp-new kbd{margin-left:auto;font-size:14px;color:var(--dsw-alias-label-secondary)}
+.dp-label{padding:0 4px 3px;font-size:14.5px;color:var(--dsw-alias-label-secondary)}
+.dp-ws,.dp-sess{
+  display:flex;align-items:center;gap:7px;height:28px;padding:0 7px;border-radius:6px;
+  font-size:15.5px;color:var(--dsw-alias-label-secondary);text-align:left;
+  transition:background .15s,color .15s;
+}
+.dp-ws:hover,.dp-sess:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dp-ws.on{color:var(--dsw-alias-label-primary);font-weight:500}
+.dp-ws svg{width:13px;height:13px;opacity:.75}
+.dp-sess{display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:6px}
+.dp-sess.on{background:var(--dsw-alias-bg-layer-2)}
+.dp-sess em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-sess i{font-size:14px;font-style:normal;color:var(--dsw-alias-label-secondary)}
+.dp-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-idle-primary)}
+.dp-dot.ok{background:var(--dsw-alias-state-success-primary)}
+.dp-dot.warn{background:var(--dsw-alias-state-warn-primary)}
+.dp-railfoot{margin-top:auto;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;gap:1px}
+.dp-railfoot button{display:flex;align-items:center;gap:7px;height:28px;padding:0 7px;border-radius:6px;font-size:15.5px;color:var(--dsw-alias-label-secondary)}
+.dp-railfoot button:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dp-railfoot svg{width:13px;height:13px}
+
+/* ---------- 顶栏 ---------- */
+.dp-top{
+  display:flex;align-items:center;gap:8px;height:50px;padding:0 16px;flex:none;
+  border-bottom:1px solid var(--dsw-alias-border-l1);
+}
+.dp-title{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-model{
+  display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;
+  background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);
+  font-size:14.5px;color:var(--dsw-alias-label-secondary);flex:none;
+}
+.dp-model svg{width:11px;height:11px}
+.dp-topacts{margin-left:auto;display:flex;gap:1px}
+.dp-icon{
+  width:26px;height:26px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--dsw-alias-label-secondary);transition:background .15s,color .15s;
+}
+.dp-icon:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dp-icon svg{width:14px;height:14px}
+
+/* ---------- 页签 ---------- */
+.dp-tabs{
+  display:flex;align-items:center;gap:2px;height:44px;padding:0 16px;flex:none;
+  border-bottom:1px solid var(--dsw-alias-border-l1);
+}
+.dp-tab{
+  position:relative;height:38px;padding:0 9px;display:inline-flex;align-items:center;gap:5px;
+  font-size:16px;color:var(--dsw-alias-label-secondary);transition:color .15s;
+}
+.dp-tab:hover{color:var(--dsw-alias-label-primary)}
+.dp-tab.on{color:var(--dsw-alias-label-primary);font-weight:600}
+.dp-tab.on::after{content:"";position:absolute;left:7px;right:7px;bottom:-1px;height:2px;background:var(--dsw-alias-label-primary);border-radius:1px}
+.dp-tab b{
+  min-width:15px;height:15px;padding:0 4px;border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:600;line-height:1;
+  background:var(--dsw-alias-bg-layer-2);
+  border:1px solid var(--dsw-alias-border-l2);
+  color:var(--dsw-alias-label-primary);
+}
+
+/* ---------- 滚动区与栅格 ---------- */
+.dp-scroll{
+  flex:1;min-height:0;overflow:auto;
+  padding:22px 22px 64px;
+  display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-content:start;
+}
+.dp-col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.dp-col>*{flex:none}
+
+/* ---------- 卡片（对齐 dsh-context .lc-card） ---------- */
+.dp-card{
+  background:var(--dsw-alias-bg-layer-1);
+  border:1px solid var(--dsw-alias-border-l2);
+  border-radius:10px;
+  padding:18px 20px 19px;
+  min-width:0;
+}
+.dp-card-h{
+  display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;
+  margin-bottom:10px;
+}
+.dp-card-h h2{
+  margin:0;font-size:16px;font-weight:600;white-space:nowrap;
+}
+.dp-card-h .dp-sub{font-size:14.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.dp-card-h .dp-right{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14.5px;color:var(--dsw-alias-label-secondary)}
+.dp-card-f{
+  margin-top:9px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l1);
+  font-size:14.5px;color:var(--dsw-alias-label-secondary);display:flex;align-items:flex-start;gap:5px;
+}
+.dp-card-f svg{width:12px;height:12px;margin-top:1.5px;opacity:.8}
+
+/* ---------- 分段控件（对齐 .lc-gran） ---------- */
+.dp-seg{
+  display:flex;gap:2px;padding:1px;border-radius:6px;
+  background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);
+}
+.dp-seg button{
+  padding:3px 8px;border-radius:5px;font-size:14.5px;line-height:1;
+  color:var(--dsw-alias-label-secondary);transition:background .15s,color .15s;
+}
+.dp-seg button:hover{color:var(--dsw-alias-label-primary)}
+.dp-seg button.on{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}
+
+/* ---------- 进度：分段条 + 节点 ---------- */
+.dp-bar{display:flex;gap:3px;margin-bottom:12px}
+.dp-bar i{
+  flex:1;height:5px;border-radius:99px;
+  background:var(--dsw-alias-bg-layer-3);
+}
+.dp-bar i.done{background:var(--dsw-alias-state-success-primary)}
+.dp-bar i.act{background:var(--dsw-alias-state-business-primary)}
+.dp-bar i.wait{background:var(--dsw-alias-state-warn-primary)}
+.dp-bar i.fail{background:var(--dsw-alias-state-error-primary)}
+
+.dp-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.dp-step{min-width:0;display:flex;flex-direction:column;gap:3px}
+.dp-step-t{display:flex;align-items:center;gap:4px;font-size:15px;font-weight:600;color:var(--dsw-alias-label-primary);white-space:nowrap}
+.dp-step-t svg{width:11px;height:11px}
+.dp-step.pend .dp-step-t,.dp-step.skip .dp-step-t{color:var(--dsw-alias-label-secondary);font-weight:500}
+.dp-step-m{font-size:14px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dp-step.wait .dp-step-m{color:var(--dsw-alias-label-primary);font-weight:600}
+.dp-step.fail .dp-step-m{color:var(--dsw-alias-label-primary);font-weight:600}
+.dp-step.act .dp-step-m{color:var(--dsw-alias-label-secondary)}
+.dp-step.done .dp-step-m{color:var(--dsw-alias-label-secondary)}
+
+.dp-s-done{color:var(--dsw-alias-state-success-primary)}
+.dp-s-act{color:var(--dsw-alias-state-business-primary)}
+.dp-s-wait{color:var(--dsw-alias-state-warn-primary)}
+.dp-s-fail{color:var(--dsw-alias-state-error-primary)}
+.dp-s-pend,.dp-s-skip{color:var(--dsw-alias-label-caption)}
+
+/* ---------- 统计行（对齐 dsh-context 统计块） ---------- */
+.dp-stats{display:flex;gap:0;margin-top:12px;padding-top:11px;border-top:1px solid var(--dsw-alias-border-l1)}
+.dp-stat{flex:1;min-width:0;padding-right:10px}
+.dp-stat+.dp-stat{padding-left:10px;border-left:1px solid var(--dsw-alias-border-l1)}
+.dp-stat-k{font-size:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.dp-stat-v{font-size:26px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
+.dp-stat-v small{font-size:14.5px;font-weight:400;color:var(--dsw-alias-label-secondary);margin-left:2px}
+
+/* ---------- 列表行 ---------- */
+.dp-rows{display:flex;flex-direction:column;gap:1px}
+.dp-row{
+  display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:7px;align-items:center;
+  padding:4px 5px;margin:0 -5px;border-radius:5px;font-size:15.5px;
+}
+.dp-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dp-row svg{width:12px;height:12px}
+.dp-row em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary)}
+.dp-row em code{font-size:14.5px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-markdown-code-block);padding:0 4px;border-radius:3px}
+.dp-row b{font-size:14.5px;font-weight:400;color:var(--dsw-alias-label-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dp-row.ok svg{color:var(--dsw-alias-state-success-primary)}
+.dp-row.miss svg{color:var(--dsw-alias-state-error-primary)}
+.dp-row.wait svg{color:var(--dsw-alias-state-warn-primary)}
+.dp-row.ok b,.dp-row.miss b,.dp-row.wait b{color:var(--dsw-alias-label-primary)}
+.dp-row.wait b{font-weight:600}
+
+.dp-lays{display:flex;flex-direction:column;gap:1px}
+.dp-lay{
+  display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:baseline;
+  padding:3px 5px;margin:0 -5px;border-radius:5px;font-size:15.5px;
+}
+.dp-lay:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dp-lay code{
+  font-size:14px;font-weight:600;color:var(--dsw-alias-label-secondary);
+  background:var(--dsw-alias-bg-layer-2);padding:0 4px;border-radius:3px;text-align:center;
+}
+.dp-lay em{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary)}
+.dp-lay b{font-size:14.5px;font-weight:400;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.dp-lay.ok code{color:var(--dsw-alias-label-primary)}
+.dp-lay.ok b{color:var(--dsw-alias-label-primary);font-weight:500}
+.dp-lay.wait b{font-weight:600}
+
+/* ---------- 门禁表 ---------- */
+.dp-table{width:100%;border-collapse:collapse;font-size:15.5px}
+.dp-table th{
+  text-align:left;font-size:14px;font-weight:500;color:var(--dsw-alias-label-secondary);
+  padding:0 6px 6px;letter-spacing:.02em;
+}
+.dp-table td{padding:6px;vertical-align:top;border-top:1px solid var(--dsw-alias-border-l1)}
+.dp-table tr:first-child td{border-top:0}
+.dp-g{color:var(--dsw-alias-label-primary);white-space:nowrap}
+.dp-g small{display:block;font-size:14px;color:var(--dsw-alias-label-secondary)}
+.dp-badge{
+  display:inline-flex;align-items:center;gap:3px;
+  padding:1px 5px;border-radius:4px;font-size:14px;font-weight:600;white-space:nowrap;
+  color:var(--dsw-alias-label-primary);
+}
+.dp-badge svg{width:9px;height:9px}
+.dp-badge.ok{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-label-primary)}
+.dp-badge.ok svg{color:var(--dsw-alias-state-success-primary)}
+.dp-badge.fail{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 14%,transparent)}
+.dp-badge.fail svg{color:var(--dsw-alias-state-error-primary)}
+.dp-badge.wait{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent)}
+.dp-badge.wait svg{color:var(--dsw-alias-state-warn-primary)}
+.dp-badge.skip{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
+.dp-ev{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dp-ev code{
+  font-size:14.5px;color:var(--dsw-alias-label-secondary);
+  background:var(--dsw-alias-markdown-code-block);
+  padding:1px 5px;border-radius:3px;
+  display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.dp-ev span{font-size:14px;color:var(--dsw-alias-label-secondary)}
+.dp-ev span b{font-weight:500;color:var(--dsw-alias-label-secondary)}
+
+/* ---------- 卡点 ---------- */
+.dp-await{display:flex;flex-direction:column;gap:9px}
+.dp-ask{font-size:16px;line-height:1.6;color:var(--dsw-alias-label-primary)}
+.dp-ask code{font-size:14.5px;background:var(--dsw-alias-markdown-code-block);padding:0 4px;border-radius:3px}
+.dp-opts{display:flex;flex-wrap:wrap;gap:5px}
+.dp-opt{
+  padding:3px 9px;border-radius:5px;font-size:15px;line-height:1.4;
+  border:1px solid var(--dsw-alias-border-l2);
+  background:var(--dsw-alias-bg-base);
+  color:var(--dsw-alias-label-secondary);
+  transition:background .15s,color .15s;
+}
+.dp-opt:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dp-creb{
+  display:flex;align-items:flex-start;gap:6px;padding:7px 8px;border-radius:6px;
+  background:var(--dsw-alias-bg-layer-2);
+  font-size:14.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);
+}
+.dp-creb svg{width:12px;height:12px;margin-top:2px;color:var(--dsw-alias-state-warn-primary)}
+.dp-creb.ok svg{color:var(--dsw-alias-state-success-primary)}
+.dp-creb b{font-weight:600;color:var(--dsw-alias-label-primary)}
+.dp-hint{font-size:14px;color:var(--dsw-alias-label-secondary)}
+
+/* ---------- 键值 ---------- */
+.dp-kv{display:flex;flex-direction:column}
+.dp-kv div{display:flex;gap:10px;padding:3px 0;font-size:15px;border-top:1px solid var(--dsw-alias-border-l1)}
+.dp-kv div:first-child{border-top:0;padding-top:0}
+.dp-kv dt{flex:none;width:76px;color:var(--dsw-alias-label-secondary)}
+.dp-kv dd{margin:0;min-width:0;color:var(--dsw-alias-label-secondary);word-break:break-word}
+.dp-kv dd code{font-size:14.5px;color:var(--dsw-alias-label-primary)}
+
+/* ---------- 历史 ---------- */
+.dp-hist{display:flex;flex-direction:column;gap:1px}
+.dp-hist div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px;align-items:baseline;padding:3px 4px;margin:0 -4px;border-radius:4px;font-size:15px}
+.dp-hist div:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dp-hist dt{font-weight:600;color:var(--dsw-alias-label-primary);white-space:nowrap}
+.dp-hist dd{margin:0;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-hist span{font-size:14px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+
+/* ---------- 留痕 ---------- */
+.dp-trace{
+  display:flex;align-items:flex-start;gap:6px;padding:8px 9px;border-radius:6px;
+  background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 9%,transparent);
+  border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 22%,transparent);
+  font-size:14.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);
+}
+.dp-trace svg{width:12px;height:12px;margin-top:2px;color:var(--dsw-alias-state-error-primary)}
+.dp-trace b{font-weight:600;color:var(--dsw-alias-label-primary)}
+
+/* ---------- 原型工具 ---------- */
+.dp-tools{
+  position:fixed;right:16px;bottom:16px;z-index:20;
+  display:flex;align-items:center;gap:7px;
+}
+.dp-tools .dp-seg{background:var(--dsw-alias-bg-layer-1);box-shadow:0 2px 8px rgba(0,0,0,.08);max-width:min(720px,calc(100vw - 110px));overflow-x:auto;scrollbar-width:none}
+.dp-tools .dp-seg::-webkit-scrollbar{display:none}
+.dp-tools .dp-seg button{white-space:nowrap}
+.dp-themebtn{
+  width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);
+  color:var(--dsw-alias-label-secondary);box-shadow:0 2px 8px rgba(0,0,0,.08);
+}
+.dp-themebtn:hover{color:var(--dsw-alias-label-primary)}
+.dp-themebtn svg{width:14px;height:14px}
+
+/* ---------- 焦点 ---------- */
+:where(button):focus-visible{outline:2px solid var(--dsw-alias-button-info-fill);outline-offset:1px}
+
+/* ---------- 断点 ---------- */
+@media (max-width:1120px){
+  .dp-scroll{grid-template-columns:minmax(0,1fr) 264px;gap:12px;padding:12px 14px 24px}
+}
+@media (max-width:980px){
+  .dp-rail{display:none}
+  .dp-scroll{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:720px){
+  body{display:block}
+  .dp-canvas{width:100vw;height:100vh;padding:0;gap:0}
+  .dp-surface{border-radius:0;border:0}
+  .dp-scroll{padding:10px 12px 76px}
+  .dp-steps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 6px}
+  .dp-table thead{display:none}
+  .dp-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:7px 0;border-top:1px solid var(--dsw-alias-border-l1)}
+  .dp-table tr:first-child{border-top:0}
+  .dp-table td{border:0;padding:0}
+  .dp-table td:last-child{grid-column:1/-1}
+  .dp-stat-v{font-size:15px}
+  .dp-tab{padding:0 6px;font-size:15.5px}
+  .dp-tools{right:10px;bottom:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<main class="dp-canvas" data-od-id="canvas">
+
+  <aside class="dp-surface dp-rail" aria-label="工作区与会话" data-od-id="rail">
+    <div class="dp-brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 15.5c2.6 0 3.4-2.6 5.8-2.6s3.2 2.6 5.6 2.6c1.6 0 2.4-1 3.2-1"/>
+        <circle cx="8.6" cy="8.8" r="1.4" fill="currentColor" stroke="none"/>
+      </svg>
+      <b>deepseek</b><span>HARNESS</span>
+    </div>
+    <button class="dp-new" type="button">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      新会话<kbd>⌘N</kbd>
+    </button>
+    <div>
+      <div class="dp-label">工作区</div>
+      <button class="dp-ws on" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        my-dsh-plugins
+      </button>
+      <button class="dp-ws" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        deepseek-harness
+      </button>
+    </div>
+    <div style="display:flex;flex-direction:column;min-height:0">
+      <div class="dp-label">最近会话</div>
+      <button class="dp-sess on" type="button"><i class="dp-dot warn"></i><em>toolbar 加 token 用量图</em><i>刚刚</i></button>
+      <button class="dp-sess" type="button"><i class="dp-dot ok"></i><em>通读会话确认架构方案</em><i>12 分钟前</i></button>
+      <button class="dp-sess" type="button"><i class="dp-dot ok"></i><em>skill-manager 重构</em><i>今天</i></button>
+      <button class="dp-sess" type="button"><i class="dp-dot ok"></i><em>修 gate-parity 假阴性</em><i>昨天</i></button>
+      <button class="dp-sess" type="button"><i class="dp-dot ok"></i><em>md-render mermaid 卡片</em><i>2 天前</i></button>
+    </div>
+    <div class="dp-railfoot">
+      <button type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M4 12h2M18 12h2M12 4v2M12 18v2"/></svg>
+        设置
+      </button>
+      <button type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.2-2.9 7.6-7 8.6-4.1-1-7-4.4-7-8.6V6Z"/></svg>
+        权限与安全
+      </button>
+    </div>
+  </aside>
+
+  <section class="dp-surface" aria-label="会话主区" data-od-id="panel">
+    <header class="dp-top" data-od-id="top">
+      <div class="dp-title">toolbar 加 token 用量图</div>
+      <span class="dp-model">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4.5 13.6 9l4.4 1.6-4.4 1.6L12 16.5l-1.6-4.3L6 10.6 10.4 9Z"/></svg>
+        标准模式
+      </span>
+      <div class="dp-topacts">
+        <button class="dp-icon" type="button" aria-label="复制会话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5A1.5 1.5 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5A1.5 1.5 0 0 0 5.5 15"/></svg>
+        </button>
+        <button class="dp-icon" type="button" aria-label="更多">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>
+        </button>
+        <button class="dp-icon" type="button" aria-label="右侧栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="dp-tabs" aria-label="会话视图" data-od-id="tabs">
+      <button class="dp-tab" type="button">对话</button>
+      <button class="dp-tab" type="button">轨迹</button>
+      <button class="dp-tab" type="button">上下文</button>
+      <button class="dp-tab" type="button">编队</button>
+      <button class="dp-tab on" type="button">流水线<b id="tabBadge">1</b></button>
+    </nav>
+
+    <div class="dp-scroll" id="view" data-od-id="pipeline"></div>
+  </section>
+</main>
+
+<div class="dp-tools" data-od-id="demo-tools">
+  <div class="dp-seg" id="demo" role="group" aria-label="演示场景"></div>
+  <button class="dp-themebtn" id="themeBtn" type="button" aria-label="切换深浅主题">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>
+  </button>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const I = {
+    check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
+    cross:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    person:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/></svg>',
+    dot:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="12" r="3.6"/></svg>',
+    ring:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/></svg>',
+    dash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12"/></svg>',
+    clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.8"/></svg>',
+    file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>',
+    shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.2-2.9 7.6-7 8.6-4.1-1-7-4.4-7-8.6V6Z"/></svg>',
+    log:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5h14M5 10h14M5 15h9M5 20h5"/></svg>',
+    flag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4l6 3 6-3v9l-6 3-6-3"/></svg>',
+    play:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8 5.5v13l10-6.5Z"/></svg>',
+    layers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/></svg>',
+    pause:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>',
+    refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V8h-4.5"/></svg>',
+    user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/></svg>',
+  };
+
+  const NODES = [
+    { id:'spec', name:'需求' },
+    { id:'prototype', name:'原型' },
+    { id:'review', name:'评审' },
+    { id:'implement', name:'实现' },
+    { id:'verify', name:'验证' },
+    { id:'deliver', name:'交付' },
+  ];
+  const STATE_ICON = { done:'check', act:'ring', wait:'person', fail:'cross', skip:'dash', pend:'dot' };
+
+  const LAYERS = {
+    spec:[
+      ['L0','阶段契约','代码内置，不可能缺','必有',''],
+      ['L1','dsh-pipeline-spec','随插件包发布','已装载','use'],
+      ['L2','leader-ops','你机器上的 skill','skill:leader-ops','use'],
+      ['L3','AGENTS.md','本仓需求登记规则','已读到','use'],
+    ],
+    prototype:[
+      ['L0','阶段契约','产出物 + 门禁','必有',''],
+      ['L1','dsh-pipeline-prototype','随插件包发布','被 L2 覆盖','miss'],
+      ['L2','open-design','sub-agent.md 注入作者','skill:open-design','use'],
+      ['L3','AGENTS.md','本仓原型约定','已读到','use'],
+    ],
+    review:[
+      ['L0','卡点语义','只能由你的原话放行','必有',''],
+      ['L1','dsh-pipeline-review','随插件包发布','被 L2 覆盖','miss'],
+      ['L2','open-design/reviewer.md','审查子 agent 用','skill:open-design','use'],
+      ['L2','critiquing-ui','界面质量另判','未安装','miss'],
+    ],
+    implement:[
+      ['L0','阶段契约','先实现后测试','必有',''],
+      ['L1','dsh-pipeline-implement','随插件包发布','已装载','use'],
+      ['L2','leader-ops §八','开发顺序','skill:leader-ops','use'],
+      ['L3','coding-to-gates','按门禁预算写','skill 命中','use'],
+    ],
+    verify:[
+      ['L0','门禁清单','证据核验口径','必有',''],
+      ['L1','dsh-pipeline-gates','随插件包发布','被 L2 覆盖','miss'],
+      ['L2','quality-gates','9 项门禁阈值','skill:quality-gates','use'],
+      ['L3','gate-registry.mjs','本仓机器可读事实源','已读到','use'],
+    ],
+    deliver:[
+      ['L0','卡点语义','发版必须你本人','必有',''],
+      ['L1','dsh-pipeline-deliver','随插件包发布','已装载','use'],
+      ['L2','plugin-release','发布轨与门禁','skill:plugin-release','use'],
+      ['L3','release.mjs','本仓 3c 门禁','已读到','use'],
+    ],
+  };
+
+  const SCENES = {
+    review:{
+      label:'等你拍板',
+      flow:'full · v3', flowNote:'UI 类 → 含原型与评审',
+      badge:'等你拍板',
+      states:['done','done','wait','pend','pend','pend'],
+      metas:['3 门禁','3 门禁','等你 26 分钟','—','—','—'],
+      stats:[['已完成','2','/ 6 节点'],['在等你','1','处卡点'],['证据','7','条命令']],
+      artifacts:{ done:0, total:2, rows:[
+        ['wait','选定版 <code>A</code> / <code>B</code>','待你选'],
+        ['wait','评审意见','待记录'],
+      ]},
+      gates:[
+        ['原型自测','odops draft','ok','exit 0','odops draft …/d3-token-chart.html','seq 1078 · bash'],
+        ['审查子 agent','非原型作者担任','ok','通过','审查回报 · P0 = 0','seq 1112 · 子 agent'],
+        ['你的拍板','卡点 · 需本人','wait','等待中','等你的原话（非模型转述）','— 未收到'],
+      ],
+      gateFoot:'前两项有证据；第三项只能由你的消息产生',
+      await:{
+        title:'在等你：原型拍板', time:'26 分钟',
+        ask:'<code>A</code> 版信息密度高、一屏看全；<code>B</code> 版留白多、图更小。选哪一版进实现？',
+        opts:['A 版','B 版','都不对，重做'],
+        cred:'<b>还没有你的原话。</b>模型不能自己拍板，也不能替你写「已同意」。',
+        hint:'直接回一句「用 A」就解锁，不必点按钮。',
+      },
+      kv:[['流程','<code>full · v3</code>'],['类型','UI 类（含原型）'],['卡点','评审 · 必须你本人放行'],['状态来源','会话日志 fold'],['证据','7 条命令 · 14 次工具调用 · 1 条你的消息']],
+      hist:[['需求','issue 517 · 4 条验收','seq 942'],['确认','你的原话：「对，就这样做」','seq 1004'],['原型','2 版 + 截图 + 自测 exit 0','seq 1084']],
+      trace:null,
+    },
+
+    spec:{
+      label:'需求登记',
+      flow:'full · v3', flowNote:'UI 类 → 含原型与评审',
+      badge:'等你确认需求',
+      states:['wait','pend','pend','pend','pend','pend'],
+      metas:['等你 4 分钟','—','—','—','—','—'],
+      stats:[['已完成','0','/ 6 节点'],['在等你','1','处卡点'],['证据','1','条命令']],
+      artifacts:{ done:3, total:3, rows:[
+        ['ok','issue 517 已登记','已建'],
+        ['ok','验收标准 <code>4 条</code>','可勾选'],
+        ['ok','影响面 <code>3 个文件</code>','已写'],
+      ]},
+      gates:[
+        ['issue 存在','需求登记','ok','exit 0','gh issue view 517','seq 942 · bash'],
+        ['验收标准 ≥ 1','读取 issue 正文','ok','通过','本地解析 · 无子进程','seq 942 · 结果'],
+        ['影响面已写','改哪些插件 / 文档','ok','通过','plugins/dsh-my-context/**','seq 943 · 记录'],
+      ],
+      gateFoot:'3 项门禁全部有日志证据，无一项来自模型自述',
+      await:{
+        title:'在等你：需求理解确认', time:'4 分钟',
+        ask:'这条需求按「<b>主面板加一块图表</b>」理解 —— 不新增页签、不改 toolbar 布局。对吗？',
+        opts:['对，就这样做','要独立页签','两处都要'],
+        cred:'<b>还没有你的原话。</b>本节点未解锁，模型不能自行进入原型。',
+        hint:'直接回一句话就解锁，不必点按钮。',
+      },
+      kv:[['流程','<code>full · v3</code>'],['类型','UI 类（含原型）'],['起点','<code>/pipeline start</code> · seq 938'],['状态来源','会话日志 fold'],['证据','1 条命令 · 2 次工具调用 · 0 条你的消息']],
+      hist:[['起点','/pipeline start 进入需求节点','seq 938']],
+      trace:null,
+    },
+
+    prototype:{
+      label:'原型出图',
+      flow:'full · v3', flowNote:'UI 类 → 含原型与评审',
+      badge:'原型进行中',
+      states:['done','act','pend','pend','pend','pend'],
+      metas:['3 门禁','2 版','—','—','—','—'],
+      stats:[['已完成','1','/ 6 节点'],['在等你','0','处卡点'],['证据','5','条命令']],
+      artifacts:{ done:3, total:3, rows:[
+        ['ok','原型 <code>.open-design/drafts/d3-token-chart.html</code>','284 KB'],
+        ['ok','截图 <code>2 张 · 1440 / 390</code>','jpg'],
+        ['ok','两版对照 <code>A 信息密度 / B 留白</code>','可比'],
+      ]},
+      gates:[
+        ['原型自测','odops draft','ok','exit 0','odops draft .open-design/drafts/d3-token-chart.html','seq 1078 · bash'],
+        ['截图存在','2 个断点','ok','通过','odops shot --width 1440 / 390','seq 1081 · bash'],
+        ['在用户屏幕打开','open-or-reload','ok','已刷新','open-or-reload …/d3-token-chart.html','seq 1084 · bash'],
+      ],
+      gateFoot:'3 项门禁全部有日志证据，无一项来自模型自述',
+      await:null,
+      kv:[['流程','<code>full · v3</code>'],['类型','UI 类（含原型）'],['当前','原型 · 第 1 轮'],['状态来源','会话日志 fold'],['证据','5 条命令 · 9 次工具调用 · 1 条你的消息']],
+      hist:[['需求','issue 517 · 验收标准 4 条','seq 942'],['确认','你的原话：「对，就这样做」','seq 1004']],
+      trace:null,
+    },
+
+    implement:{
+      label:'实现 · 门禁红',
+      flow:'full · v3', flowNote:'UI 类 → 含原型与评审',
+      badge:'1 项门禁红',
+      states:['done','done','done','fail','pend','pend'],
+      metas:['3 门禁','3 门禁','你已放行','1 红','—','—'],
+      stats:[['已完成','3','/ 6 节点'],['门禁红','1','项'],['证据','11','条命令']],
+      artifacts:{ done:2, total:2, rows:[
+        ['ok','改动 <code>3 个文件 · +214 −38</code>','已落盘'],
+        ['ok','冒烟 <code>pipeline status</code>','已跑'],
+      ]},
+      gates:[
+        ['类型检查','tsc --noEmit','ok','exit 0','npx tsc --noEmit -p plugins/dsh-my-context','seq 1184 · bash'],
+        ['lint','eslint 改动文件','fail','exit 1','npx eslint plugins/dsh-my-context/src/chart.ts','seq 1190 · bash · 2 error'],
+        ['单测','先实现后测试','skip','未跑','本节点不要求 · 定稿后一次性补','— 按流程跳过'],
+      ],
+      gateFoot:'红线不放行：pipeline_advance 会返回 fail，并指名是哪一行',
+      await:null,
+      kv:[['流程','<code>full · v3</code>'],['类型','UI 类（含原型）'],['当前','实现 · 第 2 轮'],['状态来源','会话日志 fold'],['证据','11 条命令 · 23 次工具调用 · 2 条你的消息']],
+      hist:[['需求','issue 517 · 4 条验收','seq 942'],['确认','你的原话：「对，就这样做」','seq 1004'],['原型','2 版 + 截图 + 自测 exit 0','seq 1084'],['评审','你的原话：「用 A」','seq 1130']],
+      trace:null,
+    },
+
+    verify:{
+      label:'验证 · 留痕',
+      flow:'full · v3', flowNote:'UI 类 → 含原型与评审',
+      badge:'1 项按你批准跳过',
+      states:['done','done','done','done','act','pend'],
+      metas:['3 门禁','3 门禁','你已放行','2 门禁','2/3 门禁','—'],
+      stats:[['已完成','4','/ 6 节点'],['已跳过','1','项留痕'],['证据','15','条命令']],
+      artifacts:{ done:2, total:3, rows:[
+        ['ok','测试 <code>84.3% 行覆盖</code>','全绿'],
+        ['ok','提交 <code>verify-local --fast</code>','exit 0'],
+        ['wait','复杂度超阈值 <code>1 处</code>','已批准跳过'],
+      ]},
+      gates:[
+        ['单元测试','vitest --coverage','ok','exit 0','npx vitest run --coverage','seq 1218 · bash · 84.3%'],
+        ['圈复杂度','单函数 ≤ 70 行','fail','exit 1','npm run lint:complexity','seq 1224 · bash · 1 处超阈'],
+        ['全量校验','npm run verify','ok','exit 0','npm run verify','seq 1231 · bash'],
+      ],
+      gateFoot:'被跳过的门禁不在「通过」里算数：它单独记一条留痕',
+      await:null,
+      kv:[['流程','<code>full · v3</code>'],['类型','UI 类（含原型）'],['跳过','<code>1 项</code> · 你已批准'],['状态来源','会话日志 fold'],['证据','15 条命令 · 31 次工具调用 · 3 条你的消息']],
+      hist:[['需求','issue 517 · 4 条验收','seq 942'],['原型','2 版 + 截图 + 自测 exit 0','seq 1084'],['评审','你的原话：「用 A」','seq 1130'],['实现','3 文件 · +214 −38 · lint 二次通过','seq 1206']],
+      trace:'<b>跳过留痕</b>：圈复杂度 1 处超阈值（<code>renderTokenChart</code> 82 行），理由「官方 API 适配层，拆开要多一层转发」，<b>由你批准</b> · seq 1227。',
+    },
+
+    deliver:{
+      label:'交付 · 等你确认',
+      flow:'full · v3', flowNote:'UI 类 → 含原型与评审',
+      badge:'等你确认发版',
+      states:['done','done','done','done','done','wait'],
+      metas:['3 门禁','3 门禁','你已放行','2 门禁','3 门禁','等你 8 分钟'],
+      stats:[['已完成','5','/ 6 节点'],['在等你','1','处卡点'],['证据','18','条命令']],
+      artifacts:{ done:3, total:4, rows:[
+        ['ok','变更说明 <code>CHANGELOG 最新段</code>','已写'],
+        ['ok','文档同步 <code>docs/上下文透镜/概述.md</code>','已改'],
+        ['ok','发版干跑 <code>release.mjs --bump patch</code>','未推送'],
+        ['wait','人工自测 <code>需你本人</code>','待做'],
+      ]},
+      gates:[
+        ['文档校验','check-docs','ok','exit 0','node scripts/check-docs.mjs','seq 1244 · bash'],
+        ['发版干跑','不带 --push','ok','exit 0','node scripts/release.mjs dsh-my-context --bump patch','seq 1250 · bash'],
+        ['人工自测确认','3c 门禁','wait','等待中','等你亲测后 --confirm-manual-tested','— 未收到'],
+      ],
+      gateFoot:'发版是单向外发动作：干跑绿了也不推，等你亲自测过',
+      await:{
+        title:'在等你：发版确认', time:'8 分钟',
+        ask:'新版本已在隔离实例生效，<b>图上这块图表</b>要不要你先点一遍？确认后我带 <code>--confirm-manual-tested</code> 发版。',
+        opts:['我看过了，发','再改一点','先不发'],
+        cred:'<b>还没有你的原话。</b>人工自测这一步我不能代跑，也不能代你确认。',
+        hint:'直接回一句「发吧」就解锁。',
+      },
+      kv:[['流程','<code>full · v3</code>'],['类型','UI 类（含原型）'],['卡点','交付 · 发版前必须你本人'],['状态来源','会话日志 fold'],['证据','18 条命令 · 37 次工具调用 · 4 条你的消息']],
+      hist:[['需求','issue 517 · 4 条验收','seq 942'],['原型','2 版 + 截图 + 自测 exit 0','seq 1084'],['评审','你的原话：「用 A」','seq 1130'],['实现','3 文件 · +214 −38','seq 1206'],['验证','测试 84.3% · 全量 verify exit 0','seq 1231']],
+      trace:null,
+    },
+
+    lite:{
+      label:'非 UI 类 · 跳过原型',
+      flow:'lite · v3', flowNote:'非 UI 类 → 自动跳过原型与评审',
+      badge:'实现进行中',
+      states:['done','skip','skip','act','pend','pend'],
+      metas:['3 门禁','跳过','跳过','1 门禁','—','—'],
+      stats:[['已完成','1','/ 6 节点'],['已跳过','2','个节点'],['证据','3','条命令']],
+      artifacts:{ done:1, total:2, rows:[
+        ['ok','改动 <code>2 个文件 · +96 −12</code>','已落盘'],
+        ['wait','类型检查','进行中'],
+      ]},
+      gates:[
+        ['类型检查','tsc --noEmit','ok','exit 0','npx tsc --noEmit -p plugins/dsh-my-observability','seq 1310 · bash'],
+        ['原型','flow: lite 不含此节点','skip','跳过','改的是 CLI 输出格式，无界面','— 无此节点'],
+      ],
+      gateFoot:'跳过是 flow 数据的结论，不是模型的判断',
+      await:null,
+      kv:[['流程','<code>lite · v3</code>'],['类型','非 UI 类'],['跳过','原型 · 评审'],['状态来源','会话日志 fold'],['证据','3 条命令 · 6 次工具调用 · 1 条你的消息']],
+      hist:[['需求','issue 521 · 验收标准 2 条','seq 1298']],
+      trace:null,
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const escAllowCode = (s) => String(s).replace(/<(?!\/?code\b)(?!b\b)(?!\/b\b)/g,'&lt;');
+
+  function progressCard(s){
+    const bar = s.states.map((st) => `<i class="${st === 'pend' ? '' : st}"></i>`).join('');
+    const steps = NODES.map((n,i) => {
+      const st = s.states[i];
+      return `<div class="dp-step ${st}">
+        <span class="dp-step-t"><span class="dp-s-${st}">${I[STATE_ICON[st]]}</span>${n.name}${(n.id==='review'||n.id==='spec'||n.id==='deliver') && st!=='skip' ? '·你' : ''}</span>
+        <span class="dp-step-m">${esc(s.metas[i])}</span>
+      </div>`;
+    }).join('');
+    const stats = s.stats.map(([k,v,u]) => `<div class="dp-stat">
+      <div class="dp-stat-k">${k}</div>
+      <div class="dp-stat-v">${v}<small>${u}</small></div>
+    </div>`).join('');
+    return `<section class="dp-card" data-od-id="card-progress">
+      <div class="dp-card-h">
+        <h2>流水线进度</h2>
+        <span class="dp-sub">${esc(s.flow)}</span>
+        <span class="dp-right">
+          <span class="dp-badge skip">${esc(s.badge)}</span>
+          <button class="dp-icon" type="button" aria-label="刷新状态">${I.refresh}</button>
+          <button class="dp-icon" type="button" aria-label="暂停流水线">${I.pause}</button>
+        </span>
+      </div>
+      <div class="dp-bar">${bar}</div>
+      <div class="dp-steps">${steps}</div>
+      <div class="dp-stats">${stats}</div>
+    </section>`;
+  }
+
+  function artifactsCard(s){
+    const a = s.artifacts;
+    const rows = a.rows.map(([st,name,right]) => `<div class="dp-row ${st}">
+      ${I[st==='ok'?'check':st==='miss'?'cross':'clock']}
+      <em>${name}</em><b>${esc(right)}</b>
+    </div>`).join('');
+    return `<section class="dp-card" data-od-id="card-artifacts">
+      <div class="dp-card-h"><h2>本节点产出物</h2>
+        <span class="dp-right"><span class="dp-num">${a.done} / ${a.total}</span></span>
+      </div>
+      <div class="dp-rows">${rows}</div>
+    </section>`;
+  }
+
+  function gatesCard(s){
+    const rows = s.gates.map(([name,sub,st,badge,cmd,src]) => `<tr>
+      <td class="dp-g">${esc(name)}<small>${esc(sub)}</small></td>
+      <td><span class="dp-badge ${st}">${I[st==='ok'?'check':st==='fail'?'cross':st==='wait'?'clock':'dash']}${esc(badge)}</span></td>
+      <td><div class="dp-ev"><code>${esc(cmd)}</code><span><b>${esc(src)}</b></span></div></td>
+    </tr>`).join('');
+    return `<section class="dp-card" data-od-id="card-gates">
+      <div class="dp-card-h"><h2>准出门禁</h2><span class="dp-right">证据取自会话日志</span></div>
+      <table class="dp-table">
+        <thead><tr><th style="width:104px">检查</th><th style="width:74px">结果</th><th>证据</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="dp-card-f">${I.log}<span>${esc(s.gateFoot)}</span></div>
+    </section>`;
+  }
+
+  function awaitCard(s){
+    if (!s.await) {
+      return `<section class="dp-card" data-od-id="card-await">
+        <div class="dp-card-h"><h2>当前节点在跑</h2><span class="dp-right">无需你介入</span></div>
+        <div class="dp-hint">门禁通过后自动进入下一节点。需要你拍板时，这里会变成「在等你」。</div>
+      </section>`;
+    }
+    const a = s.await;
+    return `<section class="dp-card" data-od-id="card-await">
+      <div class="dp-card-h">
+        <h2>${esc(a.title)}</h2>
+        <span class="dp-right"><span class="dp-s-wait">${I.clock}</span><span class="dp-num">已等 ${esc(a.time)}</span></span>
+      </div>
+      <div class="dp-await">
+        <div class="dp-ask">${a.ask}</div>
+        <div class="dp-opts">${a.opts.map((o)=>`<button class="dp-opt" type="button">${esc(o)}</button>`).join('')}</div>
+        <div class="dp-creb">${I.user}<span>${a.cred}</span></div>
+        <div class="dp-hint">${esc(a.hint)}</div>
+      </div>
+    </section>`;
+  }
+
+  function traceCard(s){
+    if (!s.trace) return '';
+    return `<div class="dp-trace" data-od-id="trace-skip">${I.flag}<span>${s.trace}</span></div>`;
+  }
+
+  function layersCard(s){
+    const key = s.flow.startsWith('lite') ? 'implement' : (Object.keys(LAYERS).find(k => s.states[NODES.findIndex(n=>n.id===k)] === 'act' || s.states[NODES.findIndex(n=>n.id===k)] === 'wait') || 'spec');
+    const rows = LAYERS[key].map(([lv,name,note,right,st]) => `<div class="dp-lay ${st==='use'?'ok':st==='miss'?'wait':''}">
+      <code>${lv}</code>
+      <em>${esc(name)} · ${esc(note)}</em>
+      <b>${esc(right)}</b>
+    </div>`).join('');
+    return `<section class="dp-card" data-od-id="card-layers">
+      <div class="dp-card-h"><h2>这个节点的作业指引从哪来</h2>
+        <span class="dp-right">L0 必有 · L2 缺了不报错</span>
+      </div>
+      <div class="dp-lays">${rows}</div>
+      <div class="dp-card-f">${I.layers}<span>缺 L2 时用插件内置包跑完整流程，只是派发纪律不如装了 skill 时细</span></div>
+    </section>`;
+  }
+
+  function flowCard(s){
+    const rows = s.kv.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('');
+    return `<section class="dp-card" data-od-id="card-flow">
+      <div class="dp-card-h"><h2>流程与来源</h2></div>
+      <dl class="dp-kv">${rows}</dl>
+    </section>`;
+  }
+
+  function histCard(s){
+    const rows = s.hist.map(([n,d,t]) => `<div><dt>${esc(n)}</dt><dd>${escAllowCode(d)}</dd><span>${esc(t)}</span></div>`).join('');
+    return `<section class="dp-card" data-od-id="card-history">
+      <div class="dp-card-h"><h2>已过节点</h2><span class="dp-right dp-num">${s.hist.length}</span></div>
+      <dl class="dp-hist">${rows}</dl>
+    </section>`;
+  }
+
+  function render(name){
+    const s = SCENES[name];
+    $('view').innerHTML = [
+      `<div class="dp-col">${progressCard(s)}${artifactsCard(s)}${gatesCard(s)}${traceCard(s)}${awaitCard(s)}${layersCard(s)}</div>`,
+      `<div class="dp-col">${flowCard(s)}${histCard(s)}</div>`,
+    ].join('');
+    const waiting = s.states.filter((x) => x === 'wait').length;
+    const badge = $('tabBadge');
+    badge.textContent = String(waiting);
+    badge.style.display = waiting === 0 ? 'none' : 'inline-flex';
+    document.querySelectorAll('.dp-tools [data-scene]').forEach((b) => {
+      const on = b.dataset.scene === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  const demo = $('demo');
+  demo.innerHTML = Object.entries(SCENES)
+    .map(([k,s]) => `<button type="button" data-scene="${k}" aria-pressed="false">${esc(s.label)}</button>`)
+    .join('');
+  demo.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-scene]');
+    if (!btn) return;
+    render(btn.dataset.scene);
+    history.replaceState(null,'', '#' + btn.dataset.scene);
+  });
+
+  $('themeBtn').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.hasAttribute('data-ds-dark-theme');
+    if (dark) root.removeAttribute('data-ds-dark-theme');
+    else root.setAttribute('data-ds-dark-theme','');
+    $('themeBtn').setAttribute('aria-label', dark ? '切换到深色主题' : '切换到浅色主题');
+  });
+
+  const initial = location.hash.slice(1);
+  render(SCENES[initial] ? initial : 'review');
+})();
+</script>
+</body>
+</html>

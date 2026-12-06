@@ -1,6 +1,6 @@
 # 原型 brief · dsh-my-notify
 
-> 前置：[设计基线](设计基线.md)。产物：`docs/原型重构/dsh-my-notify.html`（单文件自包含）。
+> 前置：[设计基线](../../原型重构/设计基线.md)。产物：`docs/原型重构/dsh-my-notify.html`（单文件自包含）。
 > 先读 plugins/dsh-my-notify/README.md、docs/通知提醒/概述.md，以及 src/client/parts/settings.ts、webhook-settings.ts、render.ts、stream.ts；渠道与模板看 src/webhook/adapters.ts、pusher.ts、webhook-store.ts；可看 assets/notify-toast.png。
 
 ## 场景（右下角「场景」胶囊）

@@ -27,7 +27,7 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 
 ## CI 与门禁
 
-> 详见 [CI门禁与巡检假阴性.md](CI门禁与巡检假阴性.md)、[异步落盘与时序.md](异步落盘与时序.md)
+> 详见 [异步落盘与时序.md](异步落盘与时序.md)；巡检假阴性判据见 [工程效率规范](../开发指南/工程效率规范.md) 与 [构建与测试](../开发指南/构建与测试.md)
 
 - 本地 pre-push 门禁「假红」：同一个插件 `npm test` 在 verify / release.mjs 里失败、单独跑却全绿，`release checks` 报 `单步超时 120.0s` → 先 `uptime` 看负载再判缺陷（实测批量发版把这台机 load 5 分钟均值压到 35+，依赖真实时钟的用例——如 webhook 重试链 1s+2s+4s——墙钟随之膨胀）；用 `VERIFY_CONCURRENCY=1` + 放宽 `VERIFY_STEP_TIMEOUT` / `VERIFY_TIMEOUT` 串行复跑，仍红才按真实失败处理
 - Dependabot 面板 `0 条 open`、`ghops actions logs` 少一个失败 job → 只列 open 与归档残缺都不等于「不存在」，要显式查 closed 告警与 jobs 清单
@@ -49,7 +49,7 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 
 ## 插件运行时与宿主 API
 
-> 详见 [宿主运行时陷阱.md](宿主运行时陷阱.md)、[插件资源占用.md](插件资源占用.md)
+> 详见 [宿主运行时陷阱.md](宿主运行时陷阱.md)；写放大与资源失控的分级选型见 [插件资源安全规范](../开发指南/插件资源安全规范.md)
 
 - 插件已加载但事件 0 触发、路由 404、日志无报错 → 监听器注册随插件 fiber 被回收，要挂到常驻 root
 - 页签偶发变纯文字、图标与徽标消失、刷新页面即恢复 → 样式注入排在了服务判空早退之后
@@ -81,10 +81,10 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 
 ## 工具链与脚本
 
-> 详见 [fork池工作流.md](fork池工作流.md)
+> 详见 `skills/dsh-github-triage/references/network-and-fork-pool.md`
 
 - fork 基线落后远端 main、`git cherry` 把已 squash 合并的工作全标未应用 → clone 不复制 remote-tracking refs，判定落地要用 patch-id
 - fork 里 `git commit` 秒过、无 lint-staged 输出，直到 CI 才红 → 钩子挂载信息没随 clone 复制过去
 - 全仓文本扫描脚本无任何输出挂死、被超时杀掉 → 压缩产物的超长单行让正则回溯退化；固化在 `scripts/check-links.mjs`
 - 非 TTY 下写命令只打一行警告就真实执行（曾误触发远端流水线）→ fail-closed 闸门：非 dry-run／`--yes`／TTY 直接退出
-- fork 池里 pre-push verify 恒报「目标路径在临时目录之外时拒绝写入」失败（`24 通过 / 1 失败`），主工作区与 CI 都不复现 → 用例拿 `process.cwd()`（或仓库根）代表「临时目录之外的路径」，而 fork 池工作区就在 `$TMPDIR` 之下，前提不成立 → 每个 agent 只能 `HUSKY=0` 绕过，门禁形同虚设。改用 `join(dirname(tmpdir()), …)` **按构造**取（别用 `homedir()`——容器 `HOME=/tmp` 会重踩）。详见 [fork池工作流.md](fork池工作流.md)
+- fork 池里 pre-push verify 恒报「目标路径在临时目录之外时拒绝写入」失败（`24 通过 / 1 失败`），主工作区与 CI 都不复现 → 用例拿 `process.cwd()`（或仓库根）代表「临时目录之外的路径」，而 fork 池工作区就在 `$TMPDIR` 之下，前提不成立 → 每个 agent 只能 `HUSKY=0` 绕过，门禁形同虚设。改用 `join(dirname(tmpdir()), …)` **按构造**取（别用 `homedir()`——容器 `HOME=/tmp` 会重踩）。fork 池的钩子 / 基线 / TMPDIR 三处失效详见 `skills/dsh-github-triage/references/network-and-fork-pool.md`

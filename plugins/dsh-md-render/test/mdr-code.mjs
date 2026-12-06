@@ -8,7 +8,7 @@
  *    （语言胶囊、默认关的行号与换行、底栏三态）；hljs 未就绪 → 纯文本；
  *  · block-render.ts：div.md-code-block 契约、mountMdrBlock 三视图切换与幂等、不碰宿主节点。
  *
- * 判据来源：docs/原型重构/dsh-md-render.html（围栏块 3386–3517 / CSS 1404–1600）+ 重构契约。
+ * 判据来源：docs/原型重构/dsh-md-render.html（围栏块 3386–3517 / CSS 1404–1600）+ 归档的 `docs/归档/md渲染原型/重构契约.md`。
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'

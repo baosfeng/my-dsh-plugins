@@ -1,3 +1,8 @@
+---
+title: Skill 管理实现契约
+description: dsh-my-skill-manager v0.2.0 重写的实现契约 — 界面真源、数据契约、边界与验收
+---
+
 # 实现契约 · dsh-my-skill-manager v0.2.0（重构）
 
 > 界面唯一真源：[原型](dsh-my-skill-manager.html)（用户已验收）。需求背景：[brief](../归档/原型重构/brief-skill-manager.md)。

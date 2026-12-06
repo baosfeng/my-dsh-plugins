@@ -35,7 +35,7 @@ odops daemon stop
 区块 `data-od-id` / 断点 1440·1024·768 / 无横向溢出 / 对比度达标）；深色态两种入口文本对比度**失败 0**。
 `od tools deliverable-syntax check` 一类需要 `OD_TOOL_TOKEN` 的接口在裸 CLI 下**跑不了**，按「没跑」记。
 
-逐条明细、有意偏离与待办：[08-checklist.md](08-checklist.md)。
+逐条明细、有意偏离与待办已归档：[08-checklist.md](../归档/md渲染原型/08-checklist.md)。
 
 ## 本轮改版（工具条收纳式）
 

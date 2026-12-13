@@ -41,6 +41,8 @@ interface ClientContext {
   effect(callback: () => void | (() => void), label?: string): void
   /** cordis 服务查找；strict=false 时提供者 fiber 未 active 也返回实例。 */
   get(name: string, strict?: boolean): any
+  /** cordis 局部注入：等服务就绪后回调（0.3.0 起 client 插件首屏可能早于服务就绪）。 */
+  inject?(deps: string[], callback: (scope: ClientContext) => void): unknown
 }
 
 /** 会话服务（点击通知/系统通知时跳转会话；openSessionFor 内做能力探测）。 */

@@ -4699,28 +4699,32 @@ function NotifySettingsLoaded(props) {
   return createElement(NotifyPanel, panelProps)
 }
 function attachSettingsTab(ctx) {
-  const slots = ctx.get('slots', false)
-  if (slots === undefined) return
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || typeof document.head === 'undefined') return () => {}
-    const style = document.createElement('style')
-    style.setAttribute('data-dsh-my-notify-settings', 'styles')
-    style.textContent = SETTINGS_STYLES + CARD_PREVIEW_STYLES
-    document.head.appendChild(style)
-    return () => {
-      if (style.parentNode !== null) style.parentNode.removeChild(style)
-    }
-  }, 'dsh-my-notify: settings styles')
-  ctx.effect(
-    () =>
-      slots.inject('settings.section', () =>
-        slots.register(
-          { name: 'settings.section', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
-          NotifySettingsView,
+  const mount = (scope) => {
+    const slots = scope.get('slots', false)
+    if (slots === undefined) return
+    scope.effect(() => {
+      if (typeof document === 'undefined' || typeof document.head === 'undefined') return () => {}
+      const style = document.createElement('style')
+      style.setAttribute('data-dsh-my-notify-settings', 'styles')
+      style.textContent = SETTINGS_STYLES + CARD_PREVIEW_STYLES
+      document.head.appendChild(style)
+      return () => {
+        if (style.parentNode !== null) style.parentNode.removeChild(style)
+      }
+    }, 'dsh-my-notify: settings styles')
+    scope.effect(
+      () =>
+        slots.inject('settings.section', () =>
+          slots.register(
+            { name: 'settings.section', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
+            NotifySettingsView,
+          ),
         ),
-      ),
-    'dsh-my-notify: settings tab registration',
-  )
+      'dsh-my-notify: settings tab registration',
+    )
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['slots'], mount)
+  else mount(ctx)
 }
 
 

@@ -165,27 +165,32 @@ function NotifySettingsLoaded(props: {
 
 /** 设置页 tab 注册（官方 slots 扩展点；服务缺省时静默跳过）。 */
 function attachSettingsTab(ctx: ClientContext): void {
-  // strict=false：首屏加载时 slots 服务（provider fiber 尚未 active）取到实例即可
-  const slots = ctx.get('slots', false)
-  if (slots === undefined) return
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || typeof document.head === 'undefined') return () => {}
-    const style = document.createElement('style')
-    style.setAttribute('data-dsh-my-notify-settings', 'styles')
-    style.textContent = SETTINGS_STYLES + CARD_PREVIEW_STYLES
-    document.head.appendChild(style)
-    return () => {
-      if (style.parentNode !== null) style.parentNode.removeChild(style)
-    }
-  }, 'dsh-my-notify: settings styles')
-  ctx.effect(
-    () =>
-      slots.inject('settings.section', () =>
-        slots.register(
-          { name: 'settings.section', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
-          NotifySettingsView,
+  // 0.3.0 起 client 插件首屏可能早于 slots 服务就绪：`ctx.get` 一次性取值会永久错过
+  // （表现为设置分区静默消失）。用 cordis 局部注入等待服务，再注册。
+  const mount = (scope: ClientContext): void => {
+    const slots = scope.get('slots', false)
+    if (slots === undefined) return
+    scope.effect(() => {
+      if (typeof document === 'undefined' || typeof document.head === 'undefined') return () => {}
+      const style = document.createElement('style')
+      style.setAttribute('data-dsh-my-notify-settings', 'styles')
+      style.textContent = SETTINGS_STYLES + CARD_PREVIEW_STYLES
+      document.head.appendChild(style)
+      return () => {
+        if (style.parentNode !== null) style.parentNode.removeChild(style)
+      }
+    }, 'dsh-my-notify: settings styles')
+    scope.effect(
+      () =>
+        slots.inject('settings.section', () =>
+          slots.register(
+            { name: 'settings.section', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
+            NotifySettingsView,
+          ),
         ),
-      ),
-    'dsh-my-notify: settings tab registration',
-  )
+      'dsh-my-notify: settings tab registration',
+    )
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['slots'], mount)
+  else mount(ctx)
 }

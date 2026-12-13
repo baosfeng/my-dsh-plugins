@@ -59,8 +59,11 @@ const nextMacrotask = () => new Promise((resolve) => setImmediate(resolve))
  * 条件等待：等 `atomicWriteStats().writes` 超过 base —— 也就是「guardian 又完成了一次
  * 原子落盘」。写次数是确定性信号，不是墙钟猜测；用 setImmediate 轮询（让出宏任务），
  * 比定时轮询更快发现刚落盘的写，从而把「其它 entry 的 dispose」精确排在收尾落盘之后。
+ *
+ * 20000 轮上限（0.3.0-rc.1 发版实测）：CI 上 17 个 vitest worker 并发、CPU 被抢时，
+ * 2000 轮宏任务会在落盘完成前耗尽，表现为假红；本机串行 5/5 通过。轮数只影响失败路径耗时。
  */
-async function waitForWritesAbove(base, maxRounds = 2000) {
+async function waitForWritesAbove(base, maxRounds = 20000) {
   for (let round = 0; round < maxRounds; round += 1) {
     if (atomicWriteStats().writes > base) return
     await nextMacrotask()

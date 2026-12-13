@@ -15,7 +15,7 @@
  *
  * 本文件编译为 lib/routes/config.js（产物必须提交）。
  */
-import { createTrustFence, readJsonBody, rootContext, writeError, writeJson } from 'dsh-shared';
+import { createTrustFence, readJsonBody, registerResidentRoute, rootContext, writeError, writeJson } from 'dsh-shared';
 import { normalizeConfigPayload } from '../config.js';
 import { createLangsHandler } from './langs.js';
 import { createProjectLangHandler } from './project-lang.js';
@@ -34,11 +34,10 @@ export { CONFIG_API_PREFIX };
 export function registerConfigRoutes(ctx, current, onConfigChange, langs) {
     const fence = createFence(ctx);
     const target = residentTarget(ctx);
-    const disposers = routeDisposers.get(target) ?? new Map();
-    routeDisposers.set(target, disposers);
-    if (disposers.has(CONFIG_API_PREFIX))
-        return;
-    disposers.set(CONFIG_API_PREFIX, target.effect(() => target.webServer?.register({
+    // 跨模块实例安全：HMR 重载会重新求值本模块，模块级去重表会重置，而旧路由仍挂在
+    // 常驻 root 上 —— 直接用模块级 WeakMap 会撞宿主 duplicate prefix route（见
+    // dsh-shared/resident.ts）。registerResidentRoute 先撤旧再注册，且 handler 指向新实例。
+    registerResidentRoute(target, {
         kind: 'prefix',
         path: CONFIG_API_PREFIX,
         // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
@@ -47,10 +46,8 @@ export function registerConfigRoutes(ctx, current, onConfigChange, langs) {
         // langs（语言索引查询，issue #466）与 project-lang（项目主语言兜底）与 config
         // 共用同一前缀与同一信任围栏，handler 由本文件的 apiHandler 统一分派 —— 不新增路由前缀。
         handler: apiHandler(fence, current, onConfigChange, createLangsHandler(langs), createProjectLangHandler()),
-    }), 'dsh-md-render: /md-render/api routes'));
+    }, 'dsh-md-render: /md-render/api routes');
 }
-/** 已注册路由的 disposer（按常驻 root 去重；WeakMap 不阻止 GC）。 */
-const routeDisposers = new WeakMap();
 /** 常驻注册承载：root fiber 优先（插件 fiber 会被 profile 回收）。 */
 function residentTarget(ctx) {
     // rootContext 兼容两个宿主版本：cordis 4.2 的 ctx.root 是符号键（直接读会抛错），

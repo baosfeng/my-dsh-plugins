@@ -51,7 +51,7 @@ import { resumeActiveTasks, runWatchdog } from './verify.js';
 import { registerListeners } from './events.js';
 import { createApi } from './api.js';
 import { registerTaskCommand } from './command.js';
-import { createTrustFence, currentProfile, patchFileOf, rootContext, writePatchConfig } from 'dsh-shared';
+import { createTrustFence, currentProfile, patchFileOf, registerResidentRoute, rootContext, writePatchConfig, } from 'dsh-shared';
 import { configToPlain } from './util.js';
 import { emitPluginEvent } from './emit.js';
 import { RETRYABLE_CODES, RETRY_MAX, MAX_LOOP, MAX_VERIFY, RETRY_BASE_MS, STEER_COOLDOWN_MS, SAVE_DEBOUNCE_MS, RESUME_GRACE_MS, RATE_MAX_ACTIONS, ASK_TIMEOUT_MS, AUTOPILOT_GRACE_MS, WATCHDOG_INTERVAL_MS, STALL_TIMEOUT_MS, REPEAT_SIM_THRESHOLD, REPEAT_CONSECUTIVE, REPEAT_MAX_PER_SESSION, TOOL_LOOP_BUFFER, TOOL_LOOP_CONSECUTIVE, TOOL_LOOP_WINDOW, TOOL_LOOP_READONLY_TOOLS, NO_PROGRESS_ROUNDS, RESCUE_MAX_PER_SESSION, RESCUE_COOLDOWN_MS, } from './constants.js';
@@ -228,21 +228,22 @@ function createShared(ctx, options) {
  * （DSH 0.3.0-rc.1）把 `ctx.root` 改成符号键，直接读属性会抛
  * `cannot get property "root" without inject`。
  */
-const rootRoutes = new WeakMap();
 function registerApi(ctx, shared) {
     const listenCtx = rootContext(ctx);
     const webServer = ctx.webServer ?? listenCtx.webServer;
     if (webServer === undefined)
         return;
-    rootRoutes.get(listenCtx)?.();
-    rootRoutes.set(listenCtx, webServer.register({
+    // 去重表由 dsh-shared 放在进程级注册表里（按 webServer 实例分区）：HMR 重载会重新
+    // 求值本模块、模块级 WeakMap 会重置，而旧路由仍挂在 root 上 —— 不先撤旧就会撞宿主
+    // 的 `webserver: duplicate prefix route`。registerResidentRoute 先撤旧再注册。
+    registerResidentRoute(listenCtx, {
         kind: 'prefix',
         path: '/task-reliability/api',
         // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
         // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
         auth: 'anonymous',
         handler: createApi(shared),
-    }));
+    }, 'dsh-task-reliability: /task-reliability/api routes', webServer);
 }
 /** 启动恢复（休眠/重启后任务续跑），延迟 resumeGraceMs 执行。 */
 function scheduleResume(ctx, shared) {

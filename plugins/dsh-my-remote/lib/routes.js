@@ -28,51 +28,29 @@
  *  3. 以 root 为键去重：root 常驻意味着上一轮注册不会自动消失，而宿主
  *     `WebServer.register` 对重复 (kind, path) 直接抛错 → 先撤上一轮再注册。
  */
-import { createTrustFence, header, readJsonBody, rootContext, writeJson, writeError } from 'dsh-shared';
+import { createTrustFence, header, readJsonBody, registerResidentRoute, rootContext, writeJson, writeError, } from 'dsh-shared';
 import { processCommand, statusSnapshot } from './commands.js';
 import { SETTINGS_ROUTE_PREFIX, createSettingsHandler } from './settings.js';
 /** 既有远程指令路由路径（命令/状态/审计）。 */
 const API_ROUTE_PATH = '/remote/api';
-/** 已注册路由的 disposer（以常驻 root ctx 为键，用于重复 apply 去重）。 */
-const routeDisposers = new WeakMap();
 /** 从 ctx / scope 取 webServer（晚就绪时为 undefined，由 inject 回调重入保证可用）。 */
 function webServerOf(source) {
     return source.webServer;
 }
 /** 挂载两条路由（既有 /remote/api + 新 /remote/api/settings）；已注册过先撤。 */
 function mountRoutes(hostCtx, scope, shared, port) {
-    for (const dispose of routeDisposers.get(hostCtx) ?? [])
-        dispose();
-    scope.effect(() => {
-        const webServer = webServerOf(scope);
-        if (webServer === undefined)
-            return undefined;
-        const registered = [
-            // auth: 'anonymous' —— 0.3.0 起宿主 WebRoute 缺省 required，而本插件的契约是
-            // 「外部客户端（手机 / IM 中转）直连」：鉴权由本插件自己的 loopback 信任围栏 +
-            // x-remote-token 承担（见文件头安全模型），不能让宿主登录态把远程控制挡成 401。
-            webServer.register({
-                kind: 'prefix',
-                path: API_ROUTE_PATH,
-                handler: apiHandler(fenceOf(shared), shared),
-                auth: 'anonymous',
-            }),
-            webServer.register({
-                kind: 'prefix',
-                path: SETTINGS_ROUTE_PREFIX,
-                handler: createSettingsHandler(port),
-                auth: 'anonymous',
-            }),
-        ];
-        routeDisposers.set(hostCtx, registered);
-        // 关键：effect 回调必须**返回** disposer（返回 undefined = 去掉副作用注册）。
-        return () => {
-            if (routeDisposers.get(hostCtx) === registered)
-                routeDisposers.delete(hostCtx);
-            for (const dispose of registered)
-                dispose();
-        };
-    }, 'dsh-my-remote: /remote/api routes');
+    const webServer = webServerOf(scope);
+    if (webServer === undefined)
+        return;
+    // 去重表由 dsh-shared 放在进程级注册表里（按 webServer 实例分区）：HMR 重载会重新求值
+    // 本模块、模块级 WeakMap 会重置，而旧路由仍挂在常驻 root 上 —— 不先撤旧就撞宿主
+    // 的 `webserver: duplicate prefix route`。registerResidentRoute 先撤旧再注册。
+    const fence = fenceOf(shared);
+    // auth: 'anonymous' —— 0.3.0 起宿主 WebRoute 缺省 required，而本插件的契约是
+    // 「外部客户端（手机 / IM 中转）直连」：鉴权由本插件自己的 loopback 信任围栏 +
+    // x-remote-token 承担（见文件头安全模型），不能让宿主登录态把远程控制挡成 401。
+    registerResidentRoute(hostCtx, { kind: 'prefix', path: API_ROUTE_PATH, handler: apiHandler(fence, shared), auth: 'anonymous' }, 'dsh-my-remote: /remote/api routes', webServer);
+    registerResidentRoute(hostCtx, { kind: 'prefix', path: SETTINGS_ROUTE_PREFIX, handler: createSettingsHandler(port), auth: 'anonymous' }, 'dsh-my-remote: /remote/api/settings route', webServer);
 }
 /** 注册 /remote/api 路由（含设置页端点）；无 webServer 的 profile 下不注册。 */
 export function registerRemoteRoutes(ctx, shared, port) {

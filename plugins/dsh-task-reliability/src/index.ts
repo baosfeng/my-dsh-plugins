@@ -53,7 +53,14 @@ import { resumeActiveTasks, runWatchdog } from './verify.js'
 import { registerListeners } from './events.js'
 import { createApi } from './api.js'
 import { registerTaskCommand } from './command.js'
-import { createTrustFence, currentProfile, patchFileOf, rootContext, writePatchConfig } from 'dsh-shared'
+import {
+  createTrustFence,
+  currentProfile,
+  patchFileOf,
+  registerResidentRoute,
+  rootContext,
+  writePatchConfig,
+} from 'dsh-shared'
 import type { ConfigDict } from 'dsh-shared'
 import { configToPlain } from './util.js'
 import { emitPluginEvent } from './emit.js'
@@ -278,23 +285,25 @@ function createShared(ctx: DshContext, options: ResolvedOptions): SharedContext 
  * （DSH 0.3.0-rc.1）把 `ctx.root` 改成符号键，直接读属性会抛
  * `cannot get property "root" without inject`。
  */
-const rootRoutes = new WeakMap<object, () => void>()
-
 function registerApi(ctx: DshContext, shared: SharedContext): void {
   const listenCtx = rootContext(ctx)
   const webServer = ctx.webServer ?? listenCtx.webServer
   if (webServer === undefined) return
-  rootRoutes.get(listenCtx)?.()
-  rootRoutes.set(
+  // 去重表由 dsh-shared 放在进程级注册表里（按 webServer 实例分区）：HMR 重载会重新
+  // 求值本模块、模块级 WeakMap 会重置，而旧路由仍挂在 root 上 —— 不先撤旧就会撞宿主
+  // 的 `webserver: duplicate prefix route`。registerResidentRoute 先撤旧再注册。
+  registerResidentRoute(
     listenCtx,
-    webServer.register({
+    {
       kind: 'prefix',
       path: '/task-reliability/api',
       // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
       // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
       auth: 'anonymous',
       handler: createApi(shared),
-    }),
+    },
+    'dsh-task-reliability: /task-reliability/api routes',
+    webServer,
   )
 }
 

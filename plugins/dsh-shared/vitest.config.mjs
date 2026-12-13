@@ -28,6 +28,7 @@ export default defineConfig({
         'lib/scheduler.js',
         'lib/resource-guard.js',
         'lib/resource-rules.js',
+        'lib/resident.js',
         // lib/resource-guard-types.js 是纯类型模块（编译产物为空），不计入覆盖率
       ],
       thresholds: {

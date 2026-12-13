@@ -13,6 +13,7 @@
  *  - jsonlAppender / parseJsonlLines — JSON Lines 增量追加（事件流唯一正确原语）
  *  - boundedMap / boundList — 有界容器（淘汰语义 + 淘汰计数）
  *  - createWriteScheduler — 写入调度（防抖 + 最小间隔 + 串行链 + drain/flush）
+ *  - registerResidentRoute — 常驻路由注册（先撤旧再注册，跨 HMR 模块实例去重）
  *  - createResourceGuard — 资源看门狗（采样 → 阈值判定 → 连续确认降级/恢复）
  *  - createProcessSampler — 进程/文件采样源（CPU/RSS/文件字节/写入速率）
  *  - evaluateResourceAlerts / shouldEnterDegrade / shouldExitDegrade — 判定纯函数
@@ -35,5 +36,6 @@ export { jsonlAppender, parseJsonlLines } from './jsonl.js';
 export { BoundedMap, boundedMap, boundList, DEFAULT_BOUND_MAP_SIZE, DEFAULT_BOUND_LIST_SIZE } from './bounded.js';
 export { createWriteScheduler, DEFAULT_DEBOUNCE_MS, DEFAULT_MAX_WRITE_RETRIES, DEFAULT_MIN_WRITE_INTERVAL_MS, } from './scheduler.js';
 export { rootContext, CORDIS_ROOT } from './context.js';
+export { registerResidentRoute } from './resident.js';
 export { DEFAULT_RESOURCE_LIMITS, DEFAULT_GUARD_CONFIRM_COUNT, evaluateResourceAlerts, shouldEnterDegrade, shouldExitDegrade, } from './resource-rules.js';
 export { createResourceGuard, createProcessSampler, DEFAULT_GUARD_INTERVAL_MS, DEFAULT_GUARD_HISTORY_SIZE, } from './resource-guard.js';

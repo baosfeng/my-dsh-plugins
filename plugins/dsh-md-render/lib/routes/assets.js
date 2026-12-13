@@ -14,7 +14,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rootContext } from 'dsh-shared';
+import { registerResidentRoute, rootContext } from 'dsh-shared';
 import { ASSETS_PREFIX, HIGHLIGHTJS_FILE, MARKED_FILE, MERMAID_ENGINE_FILE, PANZOOM_FILE } from './paths.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 /** 静态资源目录：lib/routes/ → 包根 → assets/。 */
@@ -23,20 +23,14 @@ const ASSETS_DIR = join(__dirname, '..', '..', 'assets');
 const ASSET_FILES = [MERMAID_ENGINE_FILE, PANZOOM_FILE, MARKED_FILE, HIGHLIGHTJS_FILE];
 /** 静态资源前缀来自单一真源 `src/routes/paths.ts`（同 config 路由）。 */
 export { ASSETS_PREFIX };
-/** 已注册资源的 disposer（按常驻 root 去重，与配置路由同款）。 */
-const assetDisposers = new WeakMap();
 /** 注册静态资源路由（挂常驻 root + 去重，理由同 routes/config.ts）。 */
 export function registerAssetRoutes(ctx) {
     // root 读法统一走 dsh-shared：0.3.0-rc.1 的 cordis 4.2 把 ctx.root 改成符号键，
     // 直接读普通属性会抛「without inject」（老宿主仍是普通属性，由 rootContext 兜底）。
     const target = rootContext(ctx);
-    if (assetDisposers.has(target))
-        return;
-    assetDisposers.set(target, target.effect(() => target.webServer?.register({
-        kind: 'prefix',
-        path: ASSETS_PREFIX,
-        handler: createAssetHandler(),
-    }), 'dsh-md-render: /md-render/assets static route'));
+    // 跨模块实例安全：HMR 重载后模块级去重表重置，但旧路由仍挂在 root 上；
+    // registerResidentRoute 先撤旧再注册（见 dsh-shared/resident.ts）。
+    registerResidentRoute(target, { kind: 'prefix', path: ASSETS_PREFIX, handler: createAssetHandler() }, 'dsh-md-render: /md-render/assets static route');
 }
 /** URL → 白名单里的资源文件名（未登记 / 形态不符 → null）。 */
 export function assetNameOf(url) {

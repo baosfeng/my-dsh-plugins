@@ -52,6 +52,7 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 > 详见 [宿主运行时陷阱.md](宿主运行时陷阱.md)；写放大与资源失控的分级选型见 [插件资源安全规范](../开发指南/插件资源安全规范.md)
 
 - 插件已加载但事件 0 触发、路由 404、日志无报错 → 监听器注册随插件 fiber 被回收，要挂到常驻 root
+- 插件详情页「包含的组件 · 1 异常」、原因 `webserver: duplicate prefix route "/md-render/api"`，而 API 实际仍 200 → 路由挂在**常驻 root**（为避免插件 fiber 回收后 404）后，HMR 重载会**丢弃 ES 模块缓存并重新求值插件模块**，模块级去重表（WeakMap）随之重置，旧路由却仍在 root 上活着 → 第二次注册撞重复。修法：去重表放**进程级**（`globalThis[Symbol.for(...)]`，按 webServer 实例分区）并「先撤旧再注册」，用 dsh-shared 的 `registerResidentRoute`（`plugins/dsh-shared/src/resident.ts`）；防回归 `plugins/dsh-md-render/test/route-reload.mjs`（用 `?reload=` 二次 import 模拟新模块实例）
 - 页签偶发变纯文字、图标与徽标消失、刷新页面即恢复 → 样式注入排在了服务判空早退之后
 - `yield* (intermediate value) is not async iterable` → `llm/stream` 的 handler 写成 async，把流包成了 Promise
 - 升 0.2.1 后启动打印 `N entries did not activate`、某插件 `pending (waiting for service: webRuntime)` 且无 fatal → 0.2.1 已移除 webRuntime 服务；改用 dsh-shared `createTrustFence(ctx)`，删掉顶层 `inject: ['webRuntime']` 与 `ctx.webRuntime` 读取；详见 [宿主运行时陷阱.md](宿主运行时陷阱.md)

@@ -2,6 +2,12 @@
 
 本文件记录 dsh-shared 的所有版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.0] - 2026-12-13
+
+### 变更
+
+- feat(dsh-shared): rootContext 兼容 cordis 4.2 符号化根上下文
+
 ## [0.1.11] - 2026-12-04
 
 ### 变更

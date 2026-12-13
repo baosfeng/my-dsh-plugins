@@ -12,8 +12,8 @@
  *    preview window itself — clicking outside / Esc / × closes it;
  *  - a document-preview descriptor registers with `ctx.documentPreviews`
  *    (metadata only: the native document owner reads the bytes);
- *  - auto-opens once per session by default, with its toggle in the Web
- *    Settings → Plugins tab (`settings.plugins.tab`).
+ *  - auto-opens once per session by default, with its toggle on its own Web
+ *    Settings page (`settings.section`).
  *
  * Data source: the plugin host half (fs/observed for agent tools) + this
  * half's fetch interception for the plugin's own file routes, both persisted

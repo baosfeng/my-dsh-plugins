@@ -53,7 +53,7 @@ import { resumeActiveTasks, runWatchdog } from './verify.js'
 import { registerListeners } from './events.js'
 import { createApi } from './api.js'
 import { registerTaskCommand } from './command.js'
-import { createTrustFence, currentProfile, patchFileOf, writePatchConfig } from 'dsh-shared'
+import { createTrustFence, currentProfile, patchFileOf, rootContext, writePatchConfig } from 'dsh-shared'
 import type { ConfigDict } from 'dsh-shared'
 import { configToPlain } from './util.js'
 import { emitPluginEvent } from './emit.js'
@@ -273,13 +273,15 @@ function createShared(ctx: DshContext, options: ResolvedOptions): SharedContext 
  * profile 插件的 fiber 会被 loader 回收，注册在插件自身 ctx 上的 effect 随之失效 ——
  * 路由**注册成功但随后静默消失**（`GET /task-reliability/api` 返回宿主 404、无任何
  * 报错）。探针实证：apply enter / effect callback ran / route registered 三段齐全，
- * 路由仍不可达。故注册改挂**常驻 ctx.root**，并以 root 为键去重（loader 会多次
- * apply 同一插件）。
+ * 路由仍不可达。故注册改挂**常驻 root ctx**，并以 root 为键去重（loader 会多次
+ * apply 同一插件）。根上下文一律经 dsh-shared 的 `rootContext` 读取：cordis 4.2
+ * （DSH 0.3.0-rc.1）把 `ctx.root` 改成符号键，直接读属性会抛
+ * `cannot get property "root" without inject`。
  */
 const rootRoutes = new WeakMap<object, () => void>()
 
 function registerApi(ctx: DshContext, shared: SharedContext): void {
-  const listenCtx = (ctx as unknown as { root?: DshContext }).root ?? ctx
+  const listenCtx = rootContext(ctx)
   const webServer = ctx.webServer ?? listenCtx.webServer
   if (webServer === undefined) return
   rootRoutes.get(listenCtx)?.()
@@ -288,6 +290,9 @@ function registerApi(ctx: DshContext, shared: SharedContext): void {
     webServer.register({
       kind: 'prefix',
       path: '/task-reliability/api',
+      // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
+      // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
+      auth: 'anonymous',
       handler: createApi(shared),
     }),
   )

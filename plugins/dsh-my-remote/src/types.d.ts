@@ -32,6 +32,8 @@ export interface WebServerService {
     kind: 'prefix'
     path: string
     handler: (request: ServerRequest, response: ServerResponse) => void | Promise<void>
+    /** 宿主鉴权规则（0.3.0+；缺省 required，旧宿主忽略该字段）。 */
+    auth?: 'anonymous' | 'required'
   }): () => void
 }
 

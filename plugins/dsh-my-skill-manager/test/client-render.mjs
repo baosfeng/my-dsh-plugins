@@ -230,7 +230,7 @@ let capturedTab = null
 const mockSlots = {
   inject: (name, register) => {
     const tab = register()
-    if (name === 'settings.plugins.tab') capturedTab = tab
+    if (name === 'settings.section') capturedTab = tab
     return () => {}
   },
   register: (options, component) => ({ options, component }),
@@ -245,7 +245,7 @@ const ctx = {
 exportsObj.apply(ctx)
 assert.ok(capturedTab, 'settings tab registered without a strict slots provider')
 assert.equal(capturedTab.options.id, 'my-skill-manager')
-assert.equal(capturedTab.options.name, 'settings.plugins.tab')
+assert.equal(capturedTab.options.name, 'settings.section')
 assert.equal(typeof capturedTab.component, 'function')
 
 // ── tree helpers (expand pure function components, then walk) ─────────────

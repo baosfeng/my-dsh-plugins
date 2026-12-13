@@ -4,7 +4,7 @@
  * 设置 → 插件 → 可观测性 页签经宿主原生 slots 扩展点注册：
  *  1. 用 `ctx.get('slots', false)`（**strict=false**：首屏时 slots 提供者
  *     fiber 可能尚未 active，strict 模式返回 undefined 会让页签静默消失）；
- *  2. `slots.inject('settings.plugins.tab', …)` + `slots.register`，descriptor
+ *  2. `slots.inject('settings.section', …)` + `slots.register`，descriptor
  *     的 name 必须是槽位名、id 全局唯一、label 惰性求值（中英双语）；
  *  3. slots 服务缺失（精简上下文/插件未加载）时静默跳过，不影响两个原生面板；
  *  4. 视图：GET 回填 → 改开关/超时 → PUT 保存（成功/失败提示）。
@@ -17,7 +17,7 @@ import fs from 'node:fs'
 
 const BUNDLE = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-const SETTINGS_SLOT = 'settings.plugins.tab'
+const SETTINGS_SLOT = 'settings.section'
 const SETTINGS_ID = 'dsh-my-observability-settings'
 const CONFIG_API = '/observability/api/config'
 /** 根元素类名前缀（样式规范：只用自己的前缀 + 宿主 CSS 变量）。 */
@@ -199,7 +199,7 @@ function setNavigator(language) {
   Object.defineProperty(globalThis, 'navigator', { value: { language }, configurable: true })
 }
 
-test('设置页页签经 ctx.get(slots, strict=false) + inject(settings.plugins.tab) 注册', () => {
+test('设置页页签经 ctx.get(slots, strict=false) + inject(settings.section) 注册', () => {
   const { slotsState, calls } = harness()
   const getCall = calls.find((call) => call.kind === 'get' && call.name === 'slots')
   assert.ok(getCall, '必须经 ctx.get 读取 slots 服务（client 端不声明 slots 为硬依赖）')
@@ -207,7 +207,7 @@ test('设置页页签经 ctx.get(slots, strict=false) + inject(settings.plugins.
   assert.deepEqual(slotsState.injected[0], SETTINGS_SLOT, '设置页签注册必须发生在侧边栏席位注册之前')
   assert.ok(slotsState.injected.includes(SETTINGS_SLOT))
   const seat = slotsState.registered.find((entry) => entry.descriptor.name === SETTINGS_SLOT)
-  assert.ok(seat, '必须注册 settings.plugins.tab 席位')
+  assert.ok(seat, '必须注册 settings.section 席位')
   assert.equal(seat.descriptor.id, SETTINGS_ID)
   assert.equal(typeof seat.component, 'function')
 })

@@ -161,7 +161,7 @@ dsh plugin --profile web add link:<仓库路径>/plugins/dsh-md-render
 
 ## 硬约束（机器可校验）
 
-`test/static-assertions.mjs`（DOM 边界）+ `test/own-visual-language.mjs`（**外观自研**：不引用官方 markdown 排版 shorthand / 官方 shiki 调色板、无硬编码色值、自有 token 与辨识点齐全、焦点可见）对构建产物 `lib/client.js` 钉死：**不注册任何 `conversation.chat.node` 节点级 seat**（只 inject `settings.plugins.tab` + `plugins.bundle.config`）、**不读 React fiber 私有属性**、**不对官方元素写 style / class / aria**、**单 MutationObserver**、不含自绘助手节点 / 思考块、不内联 mermaid 引擎、**不再 require 官方 UI 组件库**、自研 markdown / 代码渲染器**没有任何 innerHTML 路径**。
+`test/static-assertions.mjs`（DOM 边界）+ `test/own-visual-language.mjs`（**外观自研**：不引用官方 markdown 排版 shorthand / 官方 shiki 调色板、无硬编码色值、自有 token 与辨识点齐全、焦点可见）对构建产物 `lib/client.js` 钉死：**不注册任何 `conversation.chat.node` 节点级 seat**（只 inject `settings.section` + `plugins.bundle.config`）、**不读 React fiber 私有属性**、**不对官方元素写 style / class / aria**、**单 MutationObserver**、不含自绘助手节点 / 思考块、不内联 mermaid 引擎、**不再 require 官方 UI 组件库**、自研 markdown / 代码渲染器**没有任何 innerHTML 路径**。
 
 ## 已知限制
 

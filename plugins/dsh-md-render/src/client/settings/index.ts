@@ -1,7 +1,8 @@
 // ── 设置页注册（官方 slots 扩展点）───────────────────────────────────────
 // 两处注册，写入的是**加法型** seat：
-//  1. settings.plugins.tab（list）：id / order / 惰性 label —— DSH < 0.1.7 与
-//     「设置 → 内置插件」分区仍走它；
+//  1. settings.section（list / root）：id / order / 惰性 label —— 宿主设置页
+//     导航分区。0.3.0-rc.1 起旧设置页签席位已被宿主删除（连同
+//     「设置 → 内置插件」页），这里是设置页的唯一入口；
 //  2. plugins.bundle.config（keyed）：key = 组合包 npm 包名（= package.json name），
 //     只在 view: 'page' 时渲染，供 >= 0.1.7 的插件管理器在组合包详情页复用同一视图。
 // 两处共用 MdrSettingsView（渲染 / 关于 双 tab）。
@@ -78,10 +79,10 @@ function mdRenderSaveConfig(draft: MdRenderSettingsConfig, onSaved: () => void, 
     .catch(() => onError('save'))
 }
 /**
- * 注册设置页签。三处刻意的写法：
+ * 注册设置页分区。三处刻意的写法：
  *  · 设置页样式随主样式表注入（parts/styles.ts 聚合 STYLES_SETTINGS），这里**不再**重复注入；
  *  · `ctx.get('slots', false)`：必须传 strict=false —— 服务提供者 fiber 尚未 active
- *    （首屏）时 strict 取法返回 undefined，页签会消失到下次 HMR；
+ *    （首屏）时 strict 取法返回 undefined，设置页分区会消失到下次 HMR；
  *  · 服务缺失（精简上下文 / 老宿主）时静默跳过：设置页是增强，不能拖垮整个 client。
  */
 function attachSettingsTab(ctx: MdRenderSettingsCtx): void {
@@ -89,10 +90,10 @@ function attachSettingsTab(ctx: MdRenderSettingsCtx): void {
     typeof ctx.get === 'function' ? (ctx.get('slots', false) as MdRenderSettingsSlots | undefined) : undefined
   if (slots === undefined || slots === null) return
   ctx.effect(() => {
-    slots.inject('settings.plugins.tab', () =>
+    slots.inject('settings.section', () =>
       slots.register(
         {
-          name: 'settings.plugins.tab',
+          name: 'settings.section',
           id: MD_RENDER_SETTINGS_TAB_ID,
           order: MD_RENDER_SETTINGS_TAB_ORDER,
           // 惰性函数：宿主靠重注册 + 每次求值跟随语言切换（不得写成常量）。

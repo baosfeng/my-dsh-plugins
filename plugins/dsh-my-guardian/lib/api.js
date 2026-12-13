@@ -30,6 +30,9 @@ function ensureApi(ctx, shared) {
         ctx.effect(() => webServer.register({
             kind: 'prefix',
             path: '/guardian/api',
+            // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
+            // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
+            auth: 'anonymous',
             handler: (request, response) => handleApiRequest(ctx, shared, fence, request, response),
         }), 'dsh-my-guardian: /guardian/api routes');
     }

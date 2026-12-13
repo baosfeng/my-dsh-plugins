@@ -28,7 +28,7 @@
  *  3. 以 root 为键去重：root 常驻意味着上一轮注册不会自动消失，而宿主
  *     `WebServer.register` 对重复 (kind, path) 直接抛错 → 先撤上一轮再注册。
  */
-import { createTrustFence, header, readJsonBody, writeJson, writeError } from 'dsh-shared'
+import { createTrustFence, header, readJsonBody, rootContext, writeJson, writeError } from 'dsh-shared'
 import { processCommand, statusSnapshot } from './commands.js'
 import { SETTINGS_ROUTE_PREFIX, createSettingsHandler } from './settings.js'
 import type { SettingsPort } from './settings.js'
@@ -52,8 +52,21 @@ function mountRoutes(hostCtx: object, scope: DshContext, shared: SharedContext, 
     const webServer = webServerOf(scope)
     if (webServer === undefined) return undefined
     const registered = [
-      webServer.register({ kind: 'prefix', path: API_ROUTE_PATH, handler: apiHandler(fenceOf(shared), shared) }),
-      webServer.register({ kind: 'prefix', path: SETTINGS_ROUTE_PREFIX, handler: createSettingsHandler(port) }),
+      // auth: 'anonymous' —— 0.3.0 起宿主 WebRoute 缺省 required，而本插件的契约是
+      // 「外部客户端（手机 / IM 中转）直连」：鉴权由本插件自己的 loopback 信任围栏 +
+      // x-remote-token 承担（见文件头安全模型），不能让宿主登录态把远程控制挡成 401。
+      webServer.register({
+        kind: 'prefix',
+        path: API_ROUTE_PATH,
+        handler: apiHandler(fenceOf(shared), shared),
+        auth: 'anonymous',
+      }),
+      webServer.register({
+        kind: 'prefix',
+        path: SETTINGS_ROUTE_PREFIX,
+        handler: createSettingsHandler(port),
+        auth: 'anonymous',
+      }),
     ]
     routeDisposers.set(hostCtx, registered)
     // 关键：effect 回调必须**返回** disposer（返回 undefined = 去掉副作用注册）。
@@ -66,7 +79,7 @@ function mountRoutes(hostCtx: object, scope: DshContext, shared: SharedContext, 
 
 /** 注册 /remote/api 路由（含设置页端点）；无 webServer 的 profile 下不注册。 */
 export function registerRemoteRoutes(ctx: DshContext, shared: SharedContext, port: SettingsPort): void {
-  const hostCtx = ctx.root ?? ctx
+  const hostCtx = rootContext(ctx)
   if (typeof hostCtx.inject !== 'function') {
     // 极简 / 老宿主 ctx 没有 inject：降级为直接注册（webServer 已就绪时照常工作）。
     mountRoutes(hostCtx, ctx, shared, port)

@@ -1,7 +1,7 @@
 /**
  * Client render-path test: loads the client bundle with a stubbed react
  * (real createElement; hooks stubbed to stateful no-ops), registers the
- * settings tab through a mocked slots service, then invokes the view
+ * settings section through a mocked slots service, then invokes the view
  * component to verify the three-tab settings panel:
  *  - tabs: 全局记忆 / 全局提示词 / Agent 记忆 (one section visible at a time;
  *    项目记忆 tab 已随「项目记忆整体移除」删除),
@@ -46,7 +46,7 @@ const uiPrimitives = {
 
 /** 防回归（React error #130）：遍历渲染树（展开函数组件），断言不存在
  *  `undefined` / 非法元素类型——宿主缺失图标导出时整块内容区白屏。 */
-function assertRenderableTypes(node, path = 'tab[settings.plugins.tab]') {
+function assertRenderableTypes(node, path = 'section[settings.section]') {
   if (node === null || node === undefined || typeof node === 'boolean') return
   if (typeof node === 'string' || typeof node === 'number') return
   if (Array.isArray(node)) {
@@ -147,7 +147,7 @@ function createHarness() {
   const mockSlots = {
     inject: (name, register) => {
       const registeredTab = register()
-      if (name === 'settings.plugins.tab') capturedTab = registeredTab
+      if (name === 'settings.section') capturedTab = registeredTab
       return () => {}
     },
     register: (options, component) => ({ options, component }),
@@ -335,11 +335,11 @@ beforeEach(() => {
 
 // ── bundle / 注册面 ────────────────────────────────────────────────────────
 
-test('bundle registers a my-memory settings tab and exposes apply', () => {
+test('bundle registers a my-memory settings section and exposes apply', () => {
   const api = createHarness()
   assert.ok(registered, 'bundle registered')
   assert.equal(typeof api.exportsObj.apply, 'function')
-  assert.ok(api.tab, 'settings tab registered')
+  assert.ok(api.tab, 'settings section registered')
   assert.equal(api.tab.options.id, 'my-memory')
   assert.equal(typeof api.tab.component, 'function')
 })

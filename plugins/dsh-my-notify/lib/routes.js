@@ -19,6 +19,9 @@ export function registerNotifyRoutes(ctx, options, bus, onConfigChange, emitNoti
     ctx.effect(() => ctx.webServer.register({
         kind: 'prefix',
         path: '/notify/api',
+        // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
+        // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
+        auth: 'anonymous',
         handler: apiHandler(fence, options, bus, onConfigChange, emitNotice, webhookStore),
     }), 'dsh-my-notify: /notify/api routes');
     // 卸载时清理心跳（客户端集合随各 response close 自动清空）。

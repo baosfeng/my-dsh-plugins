@@ -9,7 +9,7 @@
 //       IconRefreshOutline14【0.1.7 缺失】 IconChevronDownOutline14【0.1.7 缺失】
 //       IconCloseOutline16【0.1.7 缺失】   IconFolderOpenOutline16【0.1.7 缺失】
 //     createElement(undefined) → React error #130（"Element type is invalid …
-//     got: undefined"）→ settings.plugins.tab 整块内容区白屏。
+//     got: undefined"）→ settings.section 整块内容区白屏。
 // 修复原则：**逐项兜底**——官方存在且是组件就用官方，缺失/非法则用本插件已有
 // 的本地实现顶上（图标复用 dsh-shared 的 icon 集，原子组件用本地等价实现）；
 // ui 为 null（旧降级路径）时同样得到完整可用的表，语义不劣化。

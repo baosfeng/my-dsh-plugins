@@ -1057,7 +1057,7 @@ const fileIconByExt = (ext, size = 14) => {
 //       IconRefreshOutline14【0.1.7 缺失】 IconChevronDownOutline14【0.1.7 缺失】
 //       IconCloseOutline16【0.1.7 缺失】   IconFolderOpenOutline16【0.1.7 缺失】
 //     createElement(undefined) → React error #130（"Element type is invalid …
-//     got: undefined"）→ settings.plugins.tab 整块内容区白屏。
+//     got: undefined"）→ settings.section 整块内容区白屏。
 // 修复原则：**逐项兜底**——官方存在且是组件就用官方，缺失/非法则用本插件已有
 // 的本地实现顶上（图标复用 dsh-shared 的 icon 集，原子组件用本地等价实现）；
 // ui 为 null（旧降级路径）时同样得到完整可用的表，语义不劣化。
@@ -2405,9 +2405,9 @@ function createCommitHandler({ data, setData, setSaved, setError, setDraft, setE
 
     "use strict";
 // ── plugin body ───────────────────────────────────────────────────────
-// 零第三方依赖：面板挂在官方 slots 扩展点（设置 → 插件 → 记忆），
+// 零第三方依赖：面板挂在官方 slots 扩展点（设置 → 记忆，settings.section 分区），
 // 不依赖 dsh-better-sidebar。slots 服务是官方 client 服务，通过
-// ctx.get 动态获取——服务缺省时静默跳过（不注册 tab，server 端记忆
+// ctx.get 动态获取——服务缺省时静默跳过（不注册设置页，server 端记忆
 // 能力不受影响）。
 //
 // issue #193：额外接管工具侧确认「呈现」——注册 conversation.composer 的
@@ -2533,17 +2533,17 @@ exports.apply = function apply(ctx) {
     // strict=false：首屏加载时 slots 服务（由 @deepseek-ai/dsh-client-ui-renderer
     // 提供）的提供者 fiber 尚未 active，cordis 的 ctx.get(name, strict = true)
     // 在 strict 模式下会返回 undefined，注册代码会静默 return（设置页看不到
-    // tab，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
+    // 分区，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
     // 槽位声明，实际渲染发生在之后，安全。
     const slots = ctx.get('slots', false);
     if (slots === undefined)
         return;
-    ctx.effect(() => slots.inject('settings.plugins.tab', () => slots.register({
-        name: 'settings.plugins.tab',
+    ctx.effect(() => slots.inject('settings.section', () => slots.register({
+        name: 'settings.section',
         id: 'my-memory',
         order: 92,
         label: () => strings.title(),
-    }, MemoryView)), 'dsh-my-memory: settings tab registration');
+    }, MemoryView)), 'dsh-my-memory: settings section registration');
     // 工具侧确认呈现接管（issue #193）：chain 多注册共存，仅记忆写工具的
     // approval 当选；其它工具的审批由宿主条目渲染（priority=1）。
     // 注册失败不得影响面板 tab（记忆能力本身在 server 端，与呈现无关）。

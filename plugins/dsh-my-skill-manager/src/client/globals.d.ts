@@ -222,7 +222,7 @@ interface ClientContext {
   effect(callback: () => void | (() => void), label?: string): void
 }
 
-/** 官方 slots 扩展点服务（settings.plugins.tab 注册）。 */
+/** 官方 slots 扩展点服务（settings.section 注册，DSH 0.3.0 起）。 */
 interface SlotsService {
   inject(name: string, register: () => unknown): () => void
   register(options: TabRegistration, component: unknown): unknown

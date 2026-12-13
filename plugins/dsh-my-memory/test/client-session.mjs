@@ -33,7 +33,7 @@ const uiPrimitives = {
       : createElement('span', { 'data-ui': 'pill', className }, children),
 }
 
-function assertRenderableTypes(node, path = 'tab[settings.plugins.tab]') {
+function assertRenderableTypes(node, path = 'section[settings.section]') {
   if (node === null || node === undefined || typeof node === 'boolean') return
   if (typeof node === 'string' || typeof node === 'number') return
   if (Array.isArray(node)) {
@@ -125,7 +125,7 @@ function createHarness() {
   const mockSlots = {
     inject: (name, register) => {
       const registeredTab = register()
-      if (name === 'settings.plugins.tab') capturedTab = registeredTab
+      if (name === 'settings.section') capturedTab = registeredTab
       return () => {}
     },
     register: (options, component) => ({ options, component }),

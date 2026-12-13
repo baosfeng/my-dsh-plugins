@@ -337,7 +337,7 @@ test('加载失败：按失败原因给针对性提示，重试重新拉取', as
 })
 
 // ── 注册契约里必须固定的对外标识（运行时读取，不镜像源码文本）─────────────
-test('注册契约：页签 order=90、label 是惰性函数（跟随宿主语言）', () => {
+test('注册契约：设置页 order=90、label 是惰性函数（跟随宿主语言）', () => {
   const { page, loaded } = boot()
   const registered = []
   const slots = {
@@ -351,10 +351,10 @@ test('注册契约：页签 order=90、label 是惰性函数（跟随宿主语�
     effect: (fn) => fn(),
     get: (name, strict = true) => (strict ? undefined : slots),
   })
-  const tab = registered.find((entry) => entry.name === 'settings.plugins.tab')
-  assert.ok(tab, '设置页签已注册')
-  assert.equal(tab.options.order, 90, '页签顺序固定为 90（合并前三插件取最前者）')
-  assert.equal(typeof tab.component, 'function', '页签组件是函数')
+  const tab = registered.find((entry) => entry.name === 'settings.section')
+  assert.ok(tab, '设置页分区已注册')
+  assert.equal(tab.options.order, 90, '分区顺序固定为 90（合并前三插件取最前者）')
+  assert.equal(typeof tab.component, 'function', '分区组件是函数')
   assert.equal(typeof tab.options.label, 'function', 'label 是惰性函数（能跟随语言切换）')
   page.document.documentElement.lang = 'zh-CN'
   assert.equal(tab.options.label(), '渲染', '中文宿主 → 渲染')

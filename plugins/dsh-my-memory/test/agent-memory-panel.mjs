@@ -186,7 +186,7 @@ let capturedTab = null
 const mockSlots = {
   inject: (name, register) => {
     const registeredTab = register()
-    if (name === 'settings.plugins.tab') capturedTab = registeredTab
+    if (name === 'settings.section') capturedTab = registeredTab
     return () => {}
   },
   register: (options, component) => ({ options, component }),
@@ -196,7 +196,7 @@ const ctx = {
   effect: (fn) => fn(),
 }
 exportsObj.apply(ctx)
-assert.ok(capturedTab, 'settings tab registered')
+assert.ok(capturedTab, 'settings section registered')
 
 // ── render helpers ─────────────────────────────────────────────────────────
 function renderView() {

@@ -694,8 +694,8 @@ function attachSettingsTab(ctx) {
                 style.parentNode.removeChild(style);
         };
     }, 'dsh-task-reliability: settings styles');
-    ctx.effect(() => slots.inject('settings.plugins.tab', () => slots.register({
-        name: 'settings.plugins.tab',
+    ctx.effect(() => slots.inject('settings.section', () => slots.register({
+        name: 'settings.section',
         id: 'task-reliability-settings',
         order: 92,
         label: () => strings.settingsTitle(),

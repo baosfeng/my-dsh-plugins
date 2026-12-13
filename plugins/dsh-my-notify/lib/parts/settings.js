@@ -142,9 +142,9 @@ function attachSettingsTab(ctx) {
   }, 'dsh-my-notify: settings styles')
   ctx.effect(
     () =>
-      slots.inject('settings.plugins.tab', () =>
+      slots.inject('settings.section', () =>
         slots.register(
-          { name: 'settings.plugins.tab', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
+          { name: 'settings.section', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
           NotifySettingsView,
         ),
       ),

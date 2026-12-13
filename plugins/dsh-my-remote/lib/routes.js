@@ -28,7 +28,7 @@
  *  3. 以 root 为键去重：root 常驻意味着上一轮注册不会自动消失，而宿主
  *     `WebServer.register` 对重复 (kind, path) 直接抛错 → 先撤上一轮再注册。
  */
-import { createTrustFence, header, readJsonBody, writeJson, writeError } from 'dsh-shared';
+import { createTrustFence, header, readJsonBody, rootContext, writeJson, writeError } from 'dsh-shared';
 import { processCommand, statusSnapshot } from './commands.js';
 import { SETTINGS_ROUTE_PREFIX, createSettingsHandler } from './settings.js';
 /** 既有远程指令路由路径（命令/状态/审计）。 */
@@ -63,7 +63,7 @@ function mountRoutes(hostCtx, scope, shared, port) {
 }
 /** 注册 /remote/api 路由（含设置页端点）；无 webServer 的 profile 下不注册。 */
 export function registerRemoteRoutes(ctx, shared, port) {
-    const hostCtx = ctx.root ?? ctx;
+    const hostCtx = rootContext(ctx);
     if (typeof hostCtx.inject !== 'function') {
         // 极简 / 老宿主 ctx 没有 inject：降级为直接注册（webServer 已就绪时照常工作）。
         mountRoutes(hostCtx, ctx, shared, port);

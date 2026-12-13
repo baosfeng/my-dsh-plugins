@@ -3,14 +3,15 @@
  *
  * 新版插件管理器（client-ui-plugin-manager）把插件配置页放在**组合包详情页**，
  * 由它自己声明 `plugins.bundle.config`（keyed slot，key = 组合包 npm 包名，仅在
- * view: 'page' 时渲染；摘要/列表页不渲染）。旧版入口 `settings.plugins.tab`
- * 在 DSH < 0.1.7（以及「设置 → 内置插件」分区）仍然有效，因此本插件**两个都注册**：
+ * view: 'page' 时渲染；摘要/列表页不渲染）。设置页入口 `settings.section`
+ * （宿主设置页导航分区；0.3.0-rc.1 起旧设置页签席位已删）本插件**两个都注册**：
  * 追加，不替换。本文件把这条契约钉死（断言对象是构建产物 lib/client.js）。
  *
  * 覆盖（先红后绿）：
  *  1. 注册契约：`plugins.bundle.config` 已注册、key === package.json 的 name；
  *  2. 视图契约：`view === 'summary'` → null；`'page'` / 缺省 → 同一设置页且开关可用；
- *  3. 防回退：旧 `settings.plugins.tab` 注册仍在（「追加不替换」的核心保证）；
+ *  3. 防回退：`settings.section` 注册仍在（「追加不替换」的核心保证）；
+ *  3. 防回退：`settings.section` 注册仍在（「追加不替换」的核心保证）；
  *  4. 反向验证：不注册重复的 section 名（各 slot 恰好一次）、不覆盖官方内置 key
  *     （不得占用出厂组合包 @deepseek-ai/dsh-experimental-voice-input-bundle）。
  */
@@ -157,14 +158,14 @@ test('注册契约：plugins.bundle.config 已注册，key === package.json 的 
   assert.equal(typeof reg.component, 'function', 'bundle 配置组件是函数')
 })
 
-test('防回退（追加不替换）：旧 settings.plugins.tab 注册仍在', () => {
+test('防回退（追加不替换）：settings.section 注册仍在', () => {
   const { state } = boot()
-  const tab = registrationOf(state, 'settings.plugins.tab')
-  assert.ok(tab, '旧版入口一并保留（兼容 DSH < 0.1.7 / 设置→内置插件）：' + JSON.stringify(state.injected))
-  assert.equal(tab.options.id, 'md-render-settings', '旧页签 id 不变')
-  assert.equal(typeof tab.options.order, 'number', '旧页签 order 仍是数字')
-  assert.equal(typeof tab.options.label, 'function', '旧页签 label 仍是惰性函数')
-  assert.equal(typeof tab.component, 'function', '旧页签组件是函数')
+  const section = registrationOf(state, 'settings.section')
+  assert.ok(section, '设置页入口一并保留：' + JSON.stringify(state.injected))
+  assert.equal(section.options.id, 'md-render-settings', '设置页 id 不变（全局唯一 section key）')
+  assert.equal(typeof section.options.order, 'number', '设置页 order 仍是数字')
+  assert.equal(typeof section.options.label, 'function', '设置页 label 仍是惰性函数')
+  assert.equal(typeof section.component, 'function', '设置页组件是函数')
 })
 
 test('反向验证：两个扩展点各注册恰好一次（不重复注册 section 名）', () => {
@@ -172,12 +173,12 @@ test('反向验证：两个扩展点各注册恰好一次（不重复注册 sect
   const counts = state.injected.reduce((acc, name) => ({ ...acc, [name]: (acc[name] || 0) + 1 }), {})
   assert.deepEqual(
     counts,
-    { 'settings.plugins.tab': 1, 'plugins.bundle.config': 1 },
+    { 'settings.section': 1, 'plugins.bundle.config': 1 },
     '每个 slot 恰好注入一次：' + JSON.stringify(counts),
   )
   assert.deepEqual(
     [...new Set(state.injected)].sort(),
-    ['plugins.bundle.config', 'settings.plugins.tab'],
+    ['plugins.bundle.config', 'settings.section'],
     '只注册这两个加法型扩展点',
   )
 })
@@ -235,13 +236,13 @@ test('视图契约：view === "page" 与缺省都渲染同一设置页且开关�
     pageNodes.map((n) => (n.props && n.props.className) || n.text),
     '缺省 view 与 page 渲染同一设置页',
   )
-  // 复用同一份设置页实现：bundle 配置视图（page）与旧 tab 视图渲染出同一棵元素树
-  const tabReg = registrationOf(state, 'settings.plugins.tab')
+  // 复用同一份设置页实现：bundle 配置视图（page）与 settings.section 视图渲染出同一棵元素树
+  const tabReg = registrationOf(state, 'settings.section')
   const tabNodes = await renderView(react, tabReg.component, undefined)
   assert.deepEqual(
     pageNodes.map((n) => (n.props && n.props.className) || n.text),
     tabNodes.map((n) => (n.props && n.props.className) || n.text),
-    'bundle 配置视图复用同一份设置页实现（与旧页签渲染同构）',
+    'bundle 配置视图复用同一份设置页实现（与设置页分区渲染同构）',
   )
 })
 
@@ -254,11 +255,7 @@ test('生命周期：两处注册在同一个 effect 里（宿主 fiber 回收�
     1,
     '设置页注册只有一个 effect：' + JSON.stringify(labels),
   )
-  assert.deepEqual(
-    state.injected,
-    ['settings.plugins.tab', 'plugins.bundle.config'],
-    '两处注册在同一 effect 内按序执行',
-  )
+  assert.deepEqual(state.injected, ['settings.section', 'plugins.bundle.config'], '两处注册在同一 effect 内按序执行')
   assert.equal(
     effectTeardowns.some((e) => String(e.label).includes('settings tab registration')),
     false,

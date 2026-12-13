@@ -19,6 +19,7 @@
  */
 import { createConfigState, mergeConfig, persistConfig } from './config.js'
 import type { ConfigPatch, MdRenderConfig } from './config.js'
+import { rootContext } from 'dsh-shared'
 import { createLangIndex } from './lang-index.js'
 import type { LangIndex } from './lang-index.js'
 import { createPromptSection } from './prompt.js'
@@ -99,7 +100,9 @@ const sessionListeners = new WeakMap<object, () => void>()
  * 精简上下文（老宿主 / 测试桩）没有 `on` → 直接跳过（索引为空，client 保持官方默认）。
  */
 function attachSessionIndex(ctx: DshContext, index: LangIndex): void {
-  const listenCtx = ctx.root ?? ctx
+  // 0.3.0-rc.1（cordis 4.2）起 `ctx.root` 是符号键，直接读会抛「without inject」；
+  // dsh-shared 的 rootContext 先按符号读、再回退旧属性，两个宿主版本通用。
+  const listenCtx = rootContext(ctx)
   const on = listenCtx.on
   if (typeof on !== 'function') return
   sessionListeners.get(listenCtx)?.()

@@ -52,8 +52,8 @@ interface ClientContext {
 }
 
 /**
- * 设置页槽位服务（`settings.plugins.tab` 是 list 型槽位：descriptor 用
- * **id**（tab key，必须全局唯一，复用别人的 id 会顶掉对方那一格），
+ * 设置页槽位服务（`settings.section` 是 list 型槽位：descriptor 用
+ * **id**（section key，必须全局唯一，复用别人的 id 会顶掉对方那一格），
  * 而侧边栏的 keyed 席位用 key。
  */
 interface SettingsSlotsService {

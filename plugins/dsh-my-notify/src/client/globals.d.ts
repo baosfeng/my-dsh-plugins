@@ -48,7 +48,7 @@ interface SessionsService {
   open(sessionId: string): void
 }
 
-/** 官方 slots 扩展点（设置页 tab 注册，issue #27）。 */
+/** 官方 slots 扩展点（设置页 section 注册，issue #27；DSH 0.3.0 起用 settings.section）。 */
 interface SettingsSlotsService {
   inject(name: string, register: () => unknown): () => void
   register(options: { name: string; id: string; order: number; label: () => string }, component: () => unknown): unknown

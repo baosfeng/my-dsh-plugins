@@ -686,7 +686,7 @@ test('settings tab registers through the slots service and degrades silently wit
       return { descriptor, component }
     },
     inject: (name, register) => {
-      assert.equal(name, 'settings.plugins.tab', 'settings slot name must stay stable')
+      assert.equal(name, 'settings.section', 'settings slot name must stay stable')
       register()
       return () => {}
     },
@@ -701,7 +701,7 @@ test('settings tab registers through the slots service and degrades silently wit
     },
   })
   assert.equal(registered.length, 1, 'settings tab must register exactly once')
-  assert.equal(registered[0].descriptor.name, 'settings.plugins.tab', 'slot name must stay stable')
+  assert.equal(registered[0].descriptor.name, 'settings.section', 'slot name must stay stable')
   assert.equal(registered[0].descriptor.id, 'task-reliability-settings', 'settings tab id must stay stable')
   assert.equal(registered[0].descriptor.order, 92, 'settings tab order must stay stable')
   assert.equal(typeof registered[0].descriptor.label, 'function', 'settings tab label must be a function')

@@ -46,7 +46,7 @@
     }
   },
   "dependencies": {
-    "dsh-shared": "^0.1.4"
+    "dsh-shared": "^0.2.0"
   },
   "peerDependencies": {
     "cordis": "^4.0.0-rc.10",

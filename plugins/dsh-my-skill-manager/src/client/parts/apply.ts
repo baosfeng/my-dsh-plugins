@@ -28,10 +28,10 @@ exports.apply = function apply(ctx: ClientContext): void {
 
   ctx.effect(
     () =>
-      slots.inject('settings.plugins.tab', () =>
+      slots.inject('settings.section', () =>
         slots.register(
           {
-            name: 'settings.plugins.tab',
+            name: 'settings.section',
             id: 'my-skill-manager',
             order: 90,
             // label 用 thunk：宿主每次投影重读，切语言无需重新注册。

@@ -336,10 +336,10 @@ function attachSettingsTab(ctx: ClientContext): void {
   }, 'dsh-task-reliability: settings styles')
   ctx.effect(
     () =>
-      slots.inject('settings.plugins.tab', () =>
+      slots.inject('settings.section', () =>
         slots.register(
           {
-            name: 'settings.plugins.tab',
+            name: 'settings.section',
             id: 'task-reliability-settings',
             order: 92,
             label: () => strings.settingsTitle(),

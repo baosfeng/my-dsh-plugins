@@ -173,7 +173,14 @@ function registerMemoryApi(ctx, deps) {
             runtime: deps.agentMemoryRuntime,
         }),
     });
-    ctx.effect(() => ctx.webServer?.register({ kind: 'prefix', path: '/my-memory/api', handler: apiHandler }), 'dsh-my-memory: /my-memory/api routes');
+    ctx.effect(() => ctx.webServer?.register({
+        kind: 'prefix',
+        path: '/my-memory/api',
+        // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
+        // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
+        auth: 'anonymous',
+        handler: apiHandler,
+    }), 'dsh-my-memory: /my-memory/api routes');
 }
 /**
  * 注册 agent 记忆（issue #502 改版）：一段**正文全量注入** + 一个写入工具。

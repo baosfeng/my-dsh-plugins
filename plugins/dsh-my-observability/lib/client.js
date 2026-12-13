@@ -1052,9 +1052,9 @@ function attachObservabilitySettingsTab(ctx) {
                 style.parentNode.removeChild(style);
         };
     }, 'dsh-my-observability: settings styles');
-    ctx.effect(() => slots.inject('settings.plugins.tab', () => slots.register({
-        name: 'settings.plugins.tab',
-        // id 必须全局唯一（list 型槽位的 tab key）：复用别人的 id 会顶掉
+    ctx.effect(() => slots.inject('settings.section', () => slots.register({
+        name: 'settings.section',
+        // id 必须全局唯一（list 型槽位的 section key）：复用别人的 id 会顶掉
         // 对方那一格（宿主契约：fresh id 追加在已有条目旁）。
         id: 'dsh-my-observability-settings',
         order: 92,

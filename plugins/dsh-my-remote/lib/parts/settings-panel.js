@@ -135,10 +135,13 @@ function attachSettingsTab(ctx) {
   const slots = typeof ctx.get === 'function' ? ctx.get('slots', false) : undefined
   if (slots === undefined || slots === null) return
   ctx.effect(() => {
-    slots.inject('settings.plugins.tab', () =>
+    // 0.3.0-rc.1 起宿主删除了 settings.plugins.tab；设置页改注册官方设置分区
+    // settings.section（list / root，id+order+惰性 label），由设置 shell 的
+    // settings.section.view Factory 渲染，同时也会出现在插件管理器对应 bundle 页。
+    slots.inject('settings.section', () =>
       slots.register(
         {
-          name: 'settings.plugins.tab',
+          name: 'settings.section',
           id: MY_REMOTE_SETTINGS_TAB_ID,
           order: 93,
           // 惰性：宿主靠重注册跟随语言切换，这里每次取都按当前语言判定。

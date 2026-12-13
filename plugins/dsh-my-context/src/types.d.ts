@@ -42,6 +42,8 @@ export interface WebServerService {
   register(options: {
     kind: 'prefix'
     path: string
+    /** 路由鉴权档位：缺省（0.3.0 起）为 'required'；本插件显式 'anonymous'。 */
+    auth?: 'anonymous' | 'required'
     handler: (request: ServerRequest, response: ServerResponse) => void
   }): () => void
 }

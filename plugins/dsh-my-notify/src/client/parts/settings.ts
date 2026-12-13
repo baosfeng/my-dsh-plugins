@@ -1,6 +1,6 @@
 // ── 设置页外壳：加载配置 → 简版面板 → 保存 ─────────────────────────────
 //
-// 席位：settings.plugins.tab 的内容区（宿主设置弹层内，约 860×700）。
+// 席位：settings.section 的内容区（宿主设置弹层内，约 860×700；0.3.0 起）。
 // 主界面只保留「事件 → 文案 → 飞书卡片 → 送达」；渠道 / 呈现 / 高级进
 // 右侧「更多设置」抽屉，默认不占主屏。
 
@@ -180,9 +180,9 @@ function attachSettingsTab(ctx: ClientContext): void {
   }, 'dsh-my-notify: settings styles')
   ctx.effect(
     () =>
-      slots.inject('settings.plugins.tab', () =>
+      slots.inject('settings.section', () =>
         slots.register(
-          { name: 'settings.plugins.tab', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
+          { name: 'settings.section', id: 'notify-settings', order: 91, label: () => strings.panelTabLabel() },
           NotifySettingsView,
         ),
       ),

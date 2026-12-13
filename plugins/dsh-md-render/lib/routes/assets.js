@@ -14,6 +14,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rootContext } from 'dsh-shared';
 import { ASSETS_PREFIX, HIGHLIGHTJS_FILE, MARKED_FILE, MERMAID_ENGINE_FILE, PANZOOM_FILE } from './paths.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 /** 静态资源目录：lib/routes/ → 包根 → assets/。 */
@@ -26,7 +27,9 @@ export { ASSETS_PREFIX };
 const assetDisposers = new WeakMap();
 /** 注册静态资源路由（挂常驻 root + 去重，理由同 routes/config.ts）。 */
 export function registerAssetRoutes(ctx) {
-    const target = (ctx.root ?? ctx);
+    // root 读法统一走 dsh-shared：0.3.0-rc.1 的 cordis 4.2 把 ctx.root 改成符号键，
+    // 直接读普通属性会抛「without inject」（老宿主仍是普通属性，由 rootContext 兜底）。
+    const target = rootContext(ctx);
     if (assetDisposers.has(target))
         return;
     assetDisposers.set(target, target.effect(() => target.webServer?.register({

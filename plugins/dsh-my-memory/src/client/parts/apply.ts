@@ -1,7 +1,7 @@
 // ── plugin body ───────────────────────────────────────────────────────
-// 零第三方依赖：面板挂在官方 slots 扩展点（设置 → 插件 → 记忆），
+// 零第三方依赖：面板挂在官方 slots 扩展点（设置 → 记忆，settings.section 分区），
 // 不依赖 dsh-better-sidebar。slots 服务是官方 client 服务，通过
-// ctx.get 动态获取——服务缺省时静默跳过（不注册 tab，server 端记忆
+// ctx.get 动态获取——服务缺省时静默跳过（不注册设置页，server 端记忆
 // 能力不受影响）。
 //
 // issue #193：额外接管工具侧确认「呈现」——注册 conversation.composer 的
@@ -19,7 +19,7 @@ interface ClientContext {
   get<T>(name: string, strict?: boolean): T | undefined
 }
 
-/** slots 注册选项（设置页 tab 与 composer chain 两个扩展点共用）。 */
+/** slots 注册选项（设置页分区与 composer chain 两个扩展点共用）。 */
 interface SlotRegisterOptions {
   name: string
   id?: string
@@ -163,17 +163,17 @@ exports.apply = function apply(ctx: ClientContext): void {
   // strict=false：首屏加载时 slots 服务（由 @deepseek-ai/dsh-client-ui-renderer
   // 提供）的提供者 fiber 尚未 active，cordis 的 ctx.get(name, strict = true)
   // 在 strict 模式下会返回 undefined，注册代码会静默 return（设置页看不到
-  // tab，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
+  // 分区，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
   // 槽位声明，实际渲染发生在之后，安全。
   const slots = ctx.get<SlotsService>('slots', false)
   if (slots === undefined) return
 
   ctx.effect(
     () =>
-      slots.inject('settings.plugins.tab', () =>
+      slots.inject('settings.section', () =>
         slots.register(
           {
-            name: 'settings.plugins.tab',
+            name: 'settings.section',
             id: 'my-memory',
             order: 92,
             label: () => strings.title(),
@@ -181,7 +181,7 @@ exports.apply = function apply(ctx: ClientContext): void {
           MemoryView,
         ),
       ),
-    'dsh-my-memory: settings tab registration',
+    'dsh-my-memory: settings section registration',
   )
 
   // 工具侧确认呈现接管（issue #193）：chain 多注册共存，仅记忆写工具的

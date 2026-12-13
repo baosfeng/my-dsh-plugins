@@ -83,7 +83,7 @@ function makeSlots() {
   const state = { tab: null }
   const slots = {
     inject: (name, register) => {
-      if (name === 'settings.plugins.tab') state.tab = register()
+      if (name === 'settings.section') state.tab = register()
       return () => {}
     },
     register: (options, component) => ({ options, component }),

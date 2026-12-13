@@ -141,7 +141,7 @@ function applyPlugin(exportsObj) {
       register: (options, component) => {
         if (options.name === 'sidebar.right.pane.tab') seen.capturedTabBody = component
         else if (options.name === 'shell.overlay') seen.capturedOverlay = component
-        else if (options.name === 'settings.plugins.tab') registeredSettings.push({ options, component })
+        else if (options.name === 'settings.section') registeredSettings.push({ options, component })
         return () => {}
       },
     },

@@ -12,6 +12,7 @@
  * ⚠️ waterfall 契约：agent/pre-step 监听器必须先 await next() 拿到下游
  * 决策再决定是否覆盖；warn 模式一律原样返回下游决策。绝不吞掉 next()。
  */
+import { rootContext } from 'dsh-shared';
 import { estimateMessage, estimateSystem, estimateTools, isEmptyMessage } from './meter.js';
 import { checkBudget } from './budget.js';
 import { whenReadyOf } from './store.js';
@@ -31,7 +32,7 @@ const rootListeners = new WeakMap();
 export function attachContextListeners(ctx, store, options) {
     const cooldown = new Map();
     const overflowCooldown = new Map();
-    const listenCtx = ctx.root ?? ctx;
+    const listenCtx = rootContext(ctx);
     // 重复 apply（loader 重载）时先移除上一轮注册，避免同一事件被多份监听器重复处理。
     for (const dispose of rootListeners.get(listenCtx) ?? [])
         dispose();

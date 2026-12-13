@@ -3525,8 +3525,8 @@ exports.apply = function apply(ctx) {
     const slots = ctx.get('slots', false);
     if (slots === undefined)
         return;
-    ctx.effect(() => slots.inject('settings.plugins.tab', () => slots.register({
-        name: 'settings.plugins.tab',
+    ctx.effect(() => slots.inject('settings.section', () => slots.register({
+        name: 'settings.section',
         id: 'my-skill-manager',
         order: 90,
         label: () => strings.title(),

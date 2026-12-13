@@ -15,7 +15,7 @@
  *
  * 本文件编译为 lib/routes/config.js（产物必须提交）。
  */
-import { createTrustFence, readJsonBody, writeError, writeJson } from 'dsh-shared'
+import { createTrustFence, readJsonBody, rootContext, writeError, writeJson } from 'dsh-shared'
 import { normalizeConfigPayload } from '../config.js'
 import { createLangsHandler } from './langs.js'
 import { createProjectLangHandler } from './project-lang.js'
@@ -35,7 +35,7 @@ export { CONFIG_API_PREFIX }
 export type OnConfigChange = (next: ConfigPatch) => Promise<void>
 
 /**
- * 注册配置路由。**挂常驻 root fiber**（`ctx.root ?? ctx`）+ WeakMap 去重：
+ * 注册配置路由。**挂常驻 root fiber**（`rootContext(ctx)`，见 dsh-shared）+ WeakMap 去重：
  * 插件自身 fiber 被 profile 回收时路由会静默 404（仓库已记录该坑），且重复 apply
  * 不能重复注册（test/registration-idempotent.mjs 钉住）。
  */
@@ -57,6 +57,9 @@ export function registerConfigRoutes(
         target.webServer?.register({
           kind: 'prefix',
           path: CONFIG_API_PREFIX,
+          // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
+          // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
+          auth: 'anonymous',
           // langs（语言索引查询，issue #466）与 project-lang（项目主语言兜底）与 config
           // 共用同一前缀与同一信任围栏，handler 由本文件的 apiHandler 统一分派 —— 不新增路由前缀。
           handler: apiHandler(fence, current, onConfigChange, createLangsHandler(langs), createProjectLangHandler()),
@@ -71,8 +74,9 @@ const routeDisposers = new WeakMap<object, Map<string, () => void>>()
 
 /** 常驻注册承载：root fiber 优先（插件 fiber 会被 profile 回收）。 */
 function residentTarget(ctx: DshContext): DshContext & { effect: DshContext['effect'] } {
-  const root = (ctx as { root?: DshContext }).root
-  return (root ?? ctx) as DshContext & { effect: DshContext['effect'] }
+  // rootContext 兼容两个宿主版本：cordis 4.2 的 ctx.root 是符号键（直接读会抛错），
+  // 4.1 及以前是普通属性；helper 同时处理两种读法并回退到自身。
+  return rootContext(ctx) as DshContext & { effect: DshContext['effect'] }
 }
 
 /** loopback 信任围栏（来源每次请求现读，服务晚于 fence 创建就绪也能生效）。 */

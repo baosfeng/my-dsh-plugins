@@ -104,6 +104,8 @@ export interface SkillsService {
 export interface WebServerRoute {
   kind: 'prefix'
   path: string
+  /** 宿主 0.3.0+ 的路由认证策略（缺省 required）；本插件显式 anonymous，鉴权由自有 fence 承担。 */
+  auth?: 'anonymous' | 'required'
   handler: (request: ServerRequest, response: ServerResponse) => void | Promise<void>
 }
 

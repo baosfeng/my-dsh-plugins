@@ -12,8 +12,8 @@
  *    preview window itself — clicking outside / Esc / × closes it;
  *  - a document-preview descriptor registers with `ctx.documentPreviews`
  *    (metadata only: the native document owner reads the bytes);
- *  - auto-opens once per session by default, with its toggle in the Web
- *    Settings → Plugins tab (`settings.plugins.tab`).
+ *  - auto-opens once per session by default, with its toggle on its own Web
+ *    Settings page (`settings.section`).
  *
  * Data source: the plugin host half (fs/observed for agent tools) + this
  * half's fetch interception for the plugin's own file routes, both persisted
@@ -1098,7 +1098,7 @@ const STYLES = `
   border:1px solid var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
 .dfa-degraded-title { font:var(--dsw-font-xs-13); color:var(--dsw-alias-state-error-primary); }
 .dfa-degraded-hint { margin-top:2px; font:var(--dsw-font-xxs-12); opacity:.8; }
-/* 设置页（settings.plugins.tab）：开关行 + 百分比输入行（issue #384）。 */
+/* 设置页（settings.section）：开关行 + 百分比输入行（issue #384）。 */
 .dfa-set { display:flex; flex-direction:column; gap:10px; padding:10px 2px; }
 .dfa-set-title { font:var(--dsw-font-sm-14); }
 .dfa-set-row { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
@@ -2094,15 +2094,15 @@ function installRightbarDefaultWidth(ctx) {
 }
 
     'use strict'
-// ── settings tab (replaces 迁移前的 settings.pluginToggles) ────
+// ── settings page (replaces 迁移前的 settings.pluginToggles) ────
 //
-// The host renders no per-plugin toggle UI for third-party tabs, so this
-// plugin contributes its own tab to the Web Settings → Plugins section
-// ('settings.plugins.tab': a list seat declared by the settings section). The
-// section only exists while it is mounted, so the seat is declared with
-// ctx.slots.inject — the declarative form that survives HMR and late mounts
-// (a plain register on a not-yet-mounted seat would silently contribute
-// nothing).
+// The host renders no per-plugin toggle UI for third-party plugins, so this
+// plugin contributes its own page to the Web Settings navigation
+// ('settings.section': a list seat declared by the settings shell). The shell
+// only exists while the Settings panel is mounted, so the seat is declared
+// with ctx.slots.inject — the declarative form that survives HMR and late
+// mounts (a plain register on a not-yet-mounted seat would silently
+// contribute nothing).
 /** Auto-open preference (plugin-owned; 迁移前的插件偏好已不存在). */
 function autoOpenEnabled() {
   try {
@@ -2188,17 +2188,17 @@ function FileActivitySettings() {
     }),
   )
 }
-/** Register the settings tab into the settings section's list seat. */
+/** Register the plugin settings page into the settings navigation list seat. */
 function registerSettingsTab(ctx) {
   ctx.effect(
     () =>
-      ctx.slots.inject('settings.plugins.tab', () =>
+      ctx.slots.inject('settings.section', () =>
         ctx.slots.register(
-          { name: 'settings.plugins.tab', id: TAB_ID, order: 60, label: () => strings.title() },
+          { name: 'settings.section', id: TAB_ID, order: 60, label: () => strings.title() },
           FileActivitySettings,
         ),
       ),
-    'dsh-file-activity: settings tab',
+    'dsh-file-activity: settings page',
   )
 }
 

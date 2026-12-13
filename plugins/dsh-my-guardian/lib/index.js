@@ -31,6 +31,7 @@
  * (staged/promoted mount pipeline) · api.ts (/guardian/api routes) ·
  * startup-check.ts (roster pre-check). This file only wires them together.
  */
+import { rootContext } from 'dsh-shared';
 import { watch } from 'node:fs';
 import { join } from 'node:path';
 import { createPersister, createState } from './state.js';
@@ -79,7 +80,7 @@ export function apply(ctx) {
 function applyWithScopedServices(ctx) {
     // 优先用常驻 root ctx 承载局部 inject（issue #242：profile 插件自身的 ctx 可能
     // 在加载时序里 inactive；root 常驻）。
-    const hostCtx = ctx.root ?? ctx;
+    const hostCtx = rootContext(ctx);
     const inject = hostCtx.inject;
     if (typeof inject !== 'function')
         return applyInner(ctx);

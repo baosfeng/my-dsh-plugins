@@ -63,7 +63,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "dsh-shared": "^0.1.4",
+    "dsh-shared": "^0.2.0",
     "tmp": "^0.2.7"
   }
 }

@@ -331,7 +331,7 @@ function bootPlugin() {
   const routes = []
   const listeners = new Map()
   // 路由与监听都注册到**常驻 root**（profile fiber 会被回收），因此 root 必须带
-  // webServer：host 半走 ctx.root ?? ctx。
+  // webServer：host 半走 rootContext(ctx)（dsh-shared，兼容新老宿主的 root 读法）。
   const root = {
     effect(fn) {
       const dispose = fn()

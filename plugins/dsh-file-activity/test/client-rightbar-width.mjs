@@ -255,7 +255,7 @@ function findNumberInput(node) {
 
 /** 渲染设置页签组件并返回其元素树。 */
 function renderSettings() {
-  const seat = registrations.find((r) => r.name === 'settings.plugins.tab')
+  const seat = registrations.find((r) => r.name === 'settings.section')
   assert.ok(seat, '设置页签未注册')
   hookIndex = 0
   hookStore.length = 0
@@ -345,7 +345,7 @@ test('合法边界 10% / 70% 原样生效', () => {
 /** 降级用例的公共断言：插件其它四件事照常注册，且无 error/warn。 */
 function assertPluginIntact() {
   const names = registrations.map((r) => r.name)
-  assert.ok(names.includes('settings.plugins.tab'), '设置页签仍注册')
+  assert.ok(names.includes('settings.section'), '设置页仍注册')
   assert.ok(names.includes('sidebar.right.pane.tab'), '正文席位仍注册')
   assert.ok(names.includes('sidebar.right.pane.tab.title'), '标题席位仍注册')
   assert.ok(names.includes('shell.overlay'), '浮窗席位仍注册')

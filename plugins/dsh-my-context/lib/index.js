@@ -23,6 +23,7 @@
  * /context/api 404，且无任何报错）。因此会话监听与路由都注册到**常驻 root**，
  * 详见 events.ts 的 rootListeners 与 routes.ts 的 rootRoutes。
  */
+import { rootContext } from 'dsh-shared';
 import { createStore } from './store.js';
 import { attachContextListeners } from './events.js';
 import { registerContextRoutes } from './routes.js';
@@ -42,6 +43,6 @@ export function apply(ctx, config) {
     // ── 卸载冲刷：清防抖定时器 + 立即落盘 ────────────────────────────────
     // 同样挂到常驻 root：若挂插件 fiber，fiber 被回收时 store.dispose 会被立即
     // 调用（清掉防抖定时器 → 统计不再落盘）。
-    const listenCtx = ctx.root ?? ctx;
+    const listenCtx = rootContext(ctx);
     listenCtx.effect(() => store.dispose, 'dsh-my-context: persistence teardown');
 }

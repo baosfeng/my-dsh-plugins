@@ -1,13 +1,13 @@
 'use strict'
-// ── settings tab (replaces 迁移前的 settings.pluginToggles) ────
+// ── settings page (replaces 迁移前的 settings.pluginToggles) ────
 //
-// The host renders no per-plugin toggle UI for third-party tabs, so this
-// plugin contributes its own tab to the Web Settings → Plugins section
-// ('settings.plugins.tab': a list seat declared by the settings section). The
-// section only exists while it is mounted, so the seat is declared with
-// ctx.slots.inject — the declarative form that survives HMR and late mounts
-// (a plain register on a not-yet-mounted seat would silently contribute
-// nothing).
+// The host renders no per-plugin toggle UI for third-party plugins, so this
+// plugin contributes its own page to the Web Settings navigation
+// ('settings.section': a list seat declared by the settings shell). The shell
+// only exists while the Settings panel is mounted, so the seat is declared
+// with ctx.slots.inject — the declarative form that survives HMR and late
+// mounts (a plain register on a not-yet-mounted seat would silently
+// contribute nothing).
 /** Auto-open preference (plugin-owned; 迁移前的插件偏好已不存在). */
 function autoOpenEnabled() {
   try {
@@ -93,16 +93,16 @@ function FileActivitySettings() {
     }),
   )
 }
-/** Register the settings tab into the settings section's list seat. */
+/** Register the plugin settings page into the settings navigation list seat. */
 function registerSettingsTab(ctx) {
   ctx.effect(
     () =>
-      ctx.slots.inject('settings.plugins.tab', () =>
+      ctx.slots.inject('settings.section', () =>
         ctx.slots.register(
-          { name: 'settings.plugins.tab', id: TAB_ID, order: 60, label: () => strings.title() },
+          { name: 'settings.section', id: TAB_ID, order: 60, label: () => strings.title() },
           FileActivitySettings,
         ),
       ),
-    'dsh-file-activity: settings tab',
+    'dsh-file-activity: settings page',
   )
 }

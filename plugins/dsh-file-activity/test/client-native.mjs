@@ -104,7 +104,7 @@ const makeCtx = (overrides = {}) => ({
             ? calls.titles
             : options.name === 'shell.overlay'
               ? calls.overlays
-              : options.name === 'settings.plugins.tab'
+              : options.name === 'settings.section'
                 ? calls.settings
                 : null
       assert.ok(bucket, 'unexpected slot: ' + options.name)
@@ -235,7 +235,7 @@ test('activation registers the tab type, its guide entry and both seats under on
   assert.equal(calls.overlays[0].options.name, 'shell.overlay')
   assert.equal(calls.overlays[0].options.id, 'dsh-file-activity-preview')
   assert.equal(calls.settings.length, 1, 'settings tab registered')
-  assert.equal(calls.settings[0].options.name, 'settings.plugins.tab')
+  assert.equal(calls.settings[0].options.name, 'settings.section')
 })
 
 test('activation persists no synthetic record (no mount probe)', () => {

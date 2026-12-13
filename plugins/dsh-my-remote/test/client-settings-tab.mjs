@@ -2,7 +2,7 @@ import { test } from 'vitest'
 /**
  * dsh-my-remote — 设置页签（设置 → 插件 → 远程控制）单测（issue #385）。
  *
- * 需求：client 半通过官方 slots 扩展点 `settings.plugins.tab` 注册页签，可视化编辑
+ * 需求：client 半通过官方 slots 扩展点 `settings.section` 注册设置分区，可视化编辑
  * 本插件 4 项配置（apiToken 掩码 / askTimeoutMs / approvalTimeoutMs / webhooks[]）
  * → PUT /remote/settings/api/settings 保存写回 profile patch（行 id `remote`）并热生效。
  *
@@ -112,7 +112,7 @@ function makeSlots() {
   const slots = {
     inject: (name, register) => {
       state.injected.push(name)
-      if (name === 'settings.plugins.tab') state.tab = register()
+      if (name === 'settings.section') state.tab = register()
       return () => {}
     },
     register: (options, component) => ({ options, component }),
@@ -209,7 +209,7 @@ test('设置页 tab 注册：id 精确唯一、slots 未 active 时也能注册�
   const { slots, state } = makeSlots()
   exportsObj.apply(makeBootCtx({ slots }))
   assert.ok(state.tab, 'slots 服务 provider fiber 未 active 时也注册成功（ctx.get strict=false）')
-  assert.equal(state.tab.options.name, 'settings.plugins.tab', '注册到官方设置页扩展点')
+  assert.equal(state.tab.options.name, 'settings.section', '注册到官方设置分区扩展点')
   assert.equal(state.tab.options.id, 'my-remote-settings', '页签 id 精确 = my-remote-settings（不与其它插件撞名）')
   assert.equal(typeof state.tab.options.order, 'number', 'order 为数字')
   assert.equal(typeof state.tab.options.label, 'function', 'label 是惰性函数（宿主靠重注册跟随语言切换）')

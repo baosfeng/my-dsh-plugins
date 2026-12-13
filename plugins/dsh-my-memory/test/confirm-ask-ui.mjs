@@ -94,7 +94,7 @@ global.fetch = () =>
 const BUNDLE_SOURCE = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
 /**
- * 加载产物并 apply 一次，返回两个席位条目（settings.plugins.tab 与
+ * 加载产物并 apply 一次，返回两个席位条目（settings.section 与
  * conversation.composer）。每条用例各自一份产物，模块级状态互不串味。
  */
 function mountPlugin() {
@@ -119,7 +119,7 @@ function mountPlugin() {
   const mockSlots = {
     inject: (name, register) => {
       const entry = register()
-      if (name === 'settings.plugins.tab') capturedTab = entry
+      if (name === 'settings.section') capturedTab = entry
       if (name === 'conversation.composer') capturedComposer = entry
       return () => {}
     },
@@ -509,7 +509,7 @@ function renderPanel(capturedTab) {
 
 test('C: the settings panel confirm shares the same ask contract as the tool side', async () => {
   const { capturedTab } = mountPlugin()
-  assert.ok(capturedTab, 'settings tab still registered (no regression)')
+  assert.ok(capturedTab, 'settings section still registered (no regression)')
   hookValues = []
   renderPanel(capturedTab)
   await settle()

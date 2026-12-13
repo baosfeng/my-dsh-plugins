@@ -12,7 +12,7 @@
  *  - POST /budget                  — 更新预算配置（body { perTurn, perSession, mode }）
  *  - POST /overflow                — 更新溢出阈值（body { warnThreshold, alertThreshold }）
  */
-import { createTrustFence, readJsonBody, writeError, writeJson } from 'dsh-shared'
+import { createTrustFence, readJsonBody, rootContext, writeError, writeJson } from 'dsh-shared'
 import { whenReadyOf } from './store.js'
 import { normalizeBudgetConfig } from './budget.js'
 import { normalizeOverflowConfig } from './overflow.js'
@@ -37,7 +37,7 @@ export function registerContextRoutes(
     overflow: { warnThreshold: number; alertThreshold: number }
   },
 ): void {
-  const listenCtx = (ctx as unknown as { root?: DshContext }).root ?? ctx
+  const listenCtx = rootContext(ctx)
   const webServer = ctx.webServer ?? listenCtx.webServer
   if (webServer === undefined) return
   const fence = createTrustFence(ctx)
@@ -48,6 +48,9 @@ export function registerContextRoutes(
     webServer.register({
       kind: 'prefix',
       path: '/context/api',
+      // 0.3.0 起宿主 WebRoute 缺省 required；本路由面向本机/受信代理，
+      // 鉴权由自有 fence 承担，显式 anonymous 保持 0.2.x 契约。
+      auth: 'anonymous',
       handler: apiHandler(fence, store, options),
     }),
   )

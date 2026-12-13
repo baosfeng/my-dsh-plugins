@@ -32,7 +32,7 @@
 | [dsh-md-render](plugins/dsh-md-render/README.md)                                   | 0.8.2 | markdown 内容渲染增强：text 围栏块 / 上下文注入块 / mermaid 图表卡片 / 思考块默认展开 + 整段复制 |
 | [dsh-my-notify](plugins/dsh-my-notify/README.md)                                   | 0.4.6 | 通知提醒：会话结束 / ask / 审批时浏览器通知 + 提示音，点击跳转；远程 hook 触发 + 出站 webhook |
 | [dsh-my-remote](plugins/dsh-my-remote/README.md)                                   | 0.2.2 | 远程控制：ask / approval / 会话结束事件下行到手机或 IM，可远程回答、批准、查询、继续          |
-| [dsh-my-guardian](plugins/dsh-my-guardian/README.md)                               | 0.4.13 | 插件治理：新装插件先进候选区逐个热挂载，失败自动隔离，一键安全模式 + 诊断面板                 |
+| [dsh-my-guardian](plugins/dsh-my-guardian/README.md)                               | 0.4.14 | 插件治理：新装插件先进候选区逐个热挂载，失败自动隔离，一键安全模式 + 诊断面板                 |
 | [dsh-task-reliability](plugins/dsh-task-reliability/README.md)                     | 0.4.14 | 任务可靠性：超时重试、未完成自动继续、完成度校验 agent、思考重复干预、重启恢复、自主决策      |
 | [dsh-my-skill-manager](plugins/dsh-my-skill-manager/README.md)                     | 0.2.4 | Skill 管理：全量目录 + 全局/项目双作用域启停 + 搜索筛选排序 + 详情与 SKILL.md 预览 + 诊断     |
 | [dsh-my-memory](plugins/dsh-my-memory/README.md)                                   | 0.7.1 | 记忆：全局记忆与「全局+本项目」agent 记忆每轮全量注入；面板管理 + 一个写入工具                  |

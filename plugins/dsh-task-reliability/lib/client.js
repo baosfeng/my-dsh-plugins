@@ -672,34 +672,42 @@ function TaskReliabilitySettingsView() {
     const num = (key) => (value) => patch(key, Number(value));
     return createElement('div', { className: 'dtr-settings' }, ...SETTINGS_SECTIONS.map((section) => settingsSection(section, draft, patch, num)), createElement('div', { className: 'dtr-settings-actions' }, createElement('button', { className: 'dtr-btn', onClick: save }, strings.save()), saved ? createElement('span', { className: 'dtr-settings-saved' }, strings.saved()) : null, error ? createElement('span', { className: 'dtr-settings-error' }, strings.saveFailed()) : null));
 }
-/** 设置页 tab 注册（官方 slots 扩展点；服务缺省时静默跳过）。 */
+/**
+ * 设置页 tab 注册（官方 slots 扩展点；服务确实缺省时静默跳过）。
+ *
+ * 0.3.0 起 client 插件首屏的 apply 可能早于 slots 服务就绪：一次性
+ * `ctx.get('slots', false)` 取到 undefined 就永久放弃注册（表现为设置导航里
+ * 分区静默消失、无任何报错）。改用 cordis `ctx.inject(['slots'], cb)` 等服务
+ * 就绪后再注册；测试桩没有 inject 时走 else 分支直接 mount。
+ */
 function attachSettingsTab(ctx) {
-    // strict=false：首屏加载时 slots 服务（由 @deepseek-ai/dsh-client-ui-renderer
-    // 提供）的提供者 fiber 尚未 active，cordis 的 ctx.get(name, strict = true)
-    // 在 strict 模式下会返回 undefined，注册代码会静默 return（设置页看不到
-    // tab，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
-    // 槽位声明，实际渲染发生在之后，安全。
-    const slots = ctx.get('slots', false);
-    if (slots === undefined)
-        return;
-    ctx.effect(() => {
-        if (typeof document === 'undefined' || typeof document.head === 'undefined')
-            return () => { };
-        const style = document.createElement('style');
-        style.setAttribute('data-dsh-task-reliability-settings', 'styles');
-        style.textContent = SETTINGS_STYLES;
-        document.head.appendChild(style);
-        return () => {
-            if (style.parentNode !== null)
-                style.parentNode.removeChild(style);
-        };
-    }, 'dsh-task-reliability: settings styles');
-    ctx.effect(() => slots.inject('settings.section', () => slots.register({
-        name: 'settings.section',
-        id: 'task-reliability-settings',
-        order: 92,
-        label: () => strings.settingsTitle(),
-    }, TaskReliabilitySettingsView)), 'dsh-task-reliability: settings tab registration');
+    const mount = (scope) => {
+        const slots = scope.get('slots', false);
+        if (slots === undefined)
+            return;
+        scope.effect(() => {
+            if (typeof document === 'undefined' || typeof document.head === 'undefined')
+                return () => { };
+            const style = document.createElement('style');
+            style.setAttribute('data-dsh-task-reliability-settings', 'styles');
+            style.textContent = SETTINGS_STYLES;
+            document.head.appendChild(style);
+            return () => {
+                if (style.parentNode !== null)
+                    style.parentNode.removeChild(style);
+            };
+        }, 'dsh-task-reliability: settings styles');
+        scope.effect(() => slots.inject('settings.section', () => slots.register({
+            name: 'settings.section',
+            id: 'task-reliability-settings',
+            order: 92,
+            label: () => strings.settingsTitle(),
+        }, TaskReliabilitySettingsView)), 'dsh-task-reliability: settings tab registration');
+    };
+    if (typeof ctx.inject === 'function')
+        ctx.inject(['slots'], mount);
+    else
+        mount(ctx);
 }
 
     "use strict";
@@ -728,20 +736,30 @@ function injectStyles(ctx) {
  *  - `slots.register` 在 `sidebar.right.pane.tab` / `.title` 两个 keyed 席位
  *    注册面板本体与页签标题（key = 类型 id）。
  *
- * 降级语义（迁移前的「动态查第三方服务 + 缺省静默跳过」已不适用）：
- * 时序由**声明式 inject**（`exports.inject = ['slots', 'sidebarRightTabs']`）
- * 负责——宿主保证两个服务可用后才激活本插件，不再需要 strict=false 绕开
- * 「首屏提供者 fiber 未 active」；服务实例仍按防御式判空，缺失（旧宿主/测试
- * 桩）时静默跳过页签注册，样式注入不受影响。页签注册本身由 `slots.inject`
- * 等待槽位声明，实际渲染发生在之后。
+ * 时序：`exports.inject` 声明两个服务为硬依赖，另外挂载时再用局部
+ * `ctx.inject(['slots', 'sidebarRightTabs'], cb)` 等就绪——0.3.0 起首屏 apply
+ * 可能早于服务就绪，一次性 `ctx.get` 取到 undefined 就永久放弃注册（表现为
+ * 侧边栏页签 / 设置分区静默消失）。服务确实缺失（旧宿主 / 测试桩）时静默跳过，
+ * 样式注入不受影响。页签注册本身由 `slots.inject` 等待槽位声明，实际渲染发生
+ * 在之后。
  */
 function attachSidebarTab(ctx) {
-    const tabs = ctx.get('sidebarRightTabs', false);
-    const slots = ctx.get('slots', false);
-    if (tabs === undefined || tabs === null)
-        return;
-    if (slots === undefined || slots === null)
-        return;
+    const mount = (scope) => {
+        const tabs = scope.get('sidebarRightTabs', false);
+        const slots = scope.get('slots', false);
+        if (tabs === undefined || tabs === null)
+            return;
+        if (slots === undefined || slots === null)
+            return;
+        registerSidebarSeats(scope, tabs, slots);
+    };
+    if (typeof ctx.inject === 'function')
+        ctx.inject(['slots', 'sidebarRightTabs'], mount);
+    else
+        mount(ctx);
+}
+/** 两个服务就绪后的实际注册（页签类型 + tab body / title 两个 keyed 席位）。 */
+function registerSidebarSeats(ctx, tabs, slots) {
     ctx.effect(() => tabs.register({
         id: TAB_ID_PKG,
         kind: TAB_ID,

@@ -669,42 +669,49 @@ function myRemoteSaveRow(draft, token, onSaved, saved, failed, setSaved, setFail
 // ── 页签注册 ───────────────────────────────────────────────────────────────
 
 /**
- * 注册设置页签。两处刻意的写法：
- *  - `ctx.get('slots', false)`：**必须传 strict=false** —— cordis 的
- *    `ctx.get(name, strict = true)` 在服务提供者 fiber 尚未 active（首屏）时返回
- *    undefined，页签会消失到下次 HMR；只有 strict=false 才拿得到实例。
- *  - 服务缺失（精简上下文 / 老宿主）时静默跳过：设置页是增强，不能因为拿不到
- *    slots 就让整个 client 挂掉。
+ * 注册设置页签。三处刻意的写法：
+ *  - 用 cordis `ctx.inject(['slots'], cb)` 等服务就绪后再注册：0.3.0 起首屏
+ *    apply 可能早于 slots 服务就绪，一次性 `ctx.get('slots', false)` 取到
+ *    undefined 就永久放弃（表现为设置导航里分区静默消失、无任何报错）。
+ *  - 子 scope 内仍用 `get('slots', false)`（strict=false）：取到实例即可，
+ *    注册本身由 slots.inject 等待槽位声明。
+ *  - 服务确实缺失（精简上下文 / 老宿主）时静默跳过：设置页是增强，不能因为
+ *    拿不到 slots 就让整个 client 挂掉。测试桩没有 inject 时走 else 直接 mount。
  */
 function attachSettingsTab(ctx) {
-  // 样式注入位置在任何早退分支之前（服务判空 / HMR 时样式不会丢）。
+  // 样式注入位置在任何服务判定之前（服务缺失 / HMR 时样式不会丢）。
   installStyles(ctx, 'data-dsh-my-remote-settings', MY_REMOTE_SETTINGS_STYLES, 'dsh-my-remote: settings styles')
-  const slots = typeof ctx.get === 'function' ? ctx.get('slots', false) : undefined
-  if (slots === undefined || slots === null) return
-  ctx.effect(() => {
-    // 0.3.0-rc.1 起宿主删除了 settings.plugins.tab；设置页改注册官方设置分区
-    // settings.section（list / root，id+order+惰性 label），由设置 shell 的
-    // settings.section.view Factory 渲染，同时也会出现在插件管理器对应 bundle 页。
-    slots.inject('settings.section', () =>
-      slots.register(
-        {
-          name: 'settings.section',
-          id: MY_REMOTE_SETTINGS_TAB_ID,
-          order: 93,
-          // 惰性：宿主靠重注册跟随语言切换，这里每次取都按当前语言判定。
-          label: () => MY_REMOTE_STRINGS.tabLabel(),
-        },
-        MyRemoteSettingsView,
-      ),
-    )
-    return undefined
-  }, 'dsh-my-remote: settings tab registration')
+  const mount = (scope) => {
+    const slots = typeof scope.get === 'function' ? scope.get('slots', false) : undefined
+    if (slots === undefined || slots === null) return
+    scope.effect(() => {
+      // 0.3.0-rc.1 起宿主删除了 settings.plugins.tab；设置页改注册官方设置分区
+      // settings.section（list / root，id+order+惰性 label），由设置 shell 的
+      // settings.section.view Factory 渲染，同时也会出现在插件管理器对应 bundle 页。
+      slots.inject('settings.section', () =>
+        slots.register(
+          {
+            name: 'settings.section',
+            id: MY_REMOTE_SETTINGS_TAB_ID,
+            order: 93,
+            // 惰性：宿主靠重注册跟随语言切换，这里每次取都按当前语言判定。
+            label: () => MY_REMOTE_STRINGS.tabLabel(),
+          },
+          MyRemoteSettingsView,
+        ),
+      )
+      return undefined
+    }, 'dsh-my-remote: settings tab registration')
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['slots'], mount)
+  else mount(ctx)
 }
 
     // 插件入口：只注册设置页签（attachSettingsTab 由上面的片段声明、同处本作用域）。
-    // 刻意**不声明 inject: ['slots']**：设置页是增强能力，用 ctx.get('slots', false)
-    // 主动查询并在缺失时静默跳过——硬 inject 会让本 client 在没有 slots 的宿主上
-    // 永远 PENDING。
+    // 刻意**不声明模块级 inject: ['slots']**：设置页是增强能力，硬 inject 会让本
+    // client 在没有 slots 的宿主上永远 PENDING。改成 attachSettingsTab 内部用
+    // 局部 `ctx.inject(['slots'], cb)` 等服务就绪再注册（0.3.0 起首屏 apply 可能
+    // 早于 slots 就绪，一次性 get 会永久错过），服务确实缺失时才静默跳过。
     module.exports.apply = function apply(ctx) {
       attachSettingsTab(ctx)
     }

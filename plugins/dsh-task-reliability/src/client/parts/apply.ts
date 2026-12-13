@@ -23,19 +23,27 @@ function injectStyles(ctx: ClientContext): void {
  *  - `slots.register` 在 `sidebar.right.pane.tab` / `.title` 两个 keyed 席位
  *    注册面板本体与页签标题（key = 类型 id）。
  *
- * 降级语义（迁移前的「动态查第三方服务 + 缺省静默跳过」已不适用）：
- * 时序由**声明式 inject**（`exports.inject = ['slots', 'sidebarRightTabs']`）
- * 负责——宿主保证两个服务可用后才激活本插件，不再需要 strict=false 绕开
- * 「首屏提供者 fiber 未 active」；服务实例仍按防御式判空，缺失（旧宿主/测试
- * 桩）时静默跳过页签注册，样式注入不受影响。页签注册本身由 `slots.inject`
- * 等待槽位声明，实际渲染发生在之后。
+ * 时序：`exports.inject` 声明两个服务为硬依赖，另外挂载时再用局部
+ * `ctx.inject(['slots', 'sidebarRightTabs'], cb)` 等就绪——0.3.0 起首屏 apply
+ * 可能早于服务就绪，一次性 `ctx.get` 取到 undefined 就永久放弃注册（表现为
+ * 侧边栏页签 / 设置分区静默消失）。服务确实缺失（旧宿主 / 测试桩）时静默跳过，
+ * 样式注入不受影响。页签注册本身由 `slots.inject` 等待槽位声明，实际渲染发生
+ * 在之后。
  */
 function attachSidebarTab(ctx: ClientContext): void {
-  const tabs = ctx.get('sidebarRightTabs', false) as SidebarRightTabsService | undefined
-  const slots = ctx.get('slots', false) as SlotsService | undefined
-  if (tabs === undefined || tabs === null) return
-  if (slots === undefined || slots === null) return
+  const mount = (scope: ClientContext): void => {
+    const tabs = scope.get('sidebarRightTabs', false) as SidebarRightTabsService | undefined
+    const slots = scope.get('slots', false) as SlotsService | undefined
+    if (tabs === undefined || tabs === null) return
+    if (slots === undefined || slots === null) return
+    registerSidebarSeats(scope, tabs, slots)
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['slots', 'sidebarRightTabs'], mount)
+  else mount(ctx)
+}
 
+/** 两个服务就绪后的实际注册（页签类型 + tab body / title 两个 keyed 席位）。 */
+function registerSidebarSeats(ctx: ClientContext, tabs: SidebarRightTabsService, slots: SlotsService): void {
   ctx.effect(
     () =>
       tabs.register({

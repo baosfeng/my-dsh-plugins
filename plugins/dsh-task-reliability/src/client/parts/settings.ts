@@ -315,38 +315,44 @@ function TaskReliabilitySettingsView(): ElementLike {
   )
 }
 
-/** 设置页 tab 注册（官方 slots 扩展点；服务缺省时静默跳过）。 */
+/**
+ * 设置页 tab 注册（官方 slots 扩展点；服务确实缺省时静默跳过）。
+ *
+ * 0.3.0 起 client 插件首屏的 apply 可能早于 slots 服务就绪：一次性
+ * `ctx.get('slots', false)` 取到 undefined 就永久放弃注册（表现为设置导航里
+ * 分区静默消失、无任何报错）。改用 cordis `ctx.inject(['slots'], cb)` 等服务
+ * 就绪后再注册；测试桩没有 inject 时走 else 分支直接 mount。
+ */
 function attachSettingsTab(ctx: ClientContext): void {
-  // strict=false：首屏加载时 slots 服务（由 @deepseek-ai/dsh-client-ui-renderer
-  // 提供）的提供者 fiber 尚未 active，cordis 的 ctx.get(name, strict = true)
-  // 在 strict 模式下会返回 undefined，注册代码会静默 return（设置页看不到
-  // tab，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
-  // 槽位声明，实际渲染发生在之后，安全。
-  const slots = ctx.get('slots', false) as SlotsService | undefined
-  if (slots === undefined) return
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || typeof document.head === 'undefined') return () => {}
-    const style = document.createElement('style')
-    style.setAttribute('data-dsh-task-reliability-settings', 'styles')
-    style.textContent = SETTINGS_STYLES
-    document.head.appendChild(style)
-    return () => {
-      if (style.parentNode !== null) style.parentNode.removeChild(style)
-    }
-  }, 'dsh-task-reliability: settings styles')
-  ctx.effect(
-    () =>
-      slots.inject('settings.section', () =>
-        slots.register(
-          {
-            name: 'settings.section',
-            id: 'task-reliability-settings',
-            order: 92,
-            label: () => strings.settingsTitle(),
-          },
-          TaskReliabilitySettingsView,
+  const mount = (scope: ClientContext): void => {
+    const slots = scope.get('slots', false) as SlotsService | undefined
+    if (slots === undefined) return
+    scope.effect(() => {
+      if (typeof document === 'undefined' || typeof document.head === 'undefined') return () => {}
+      const style = document.createElement('style')
+      style.setAttribute('data-dsh-task-reliability-settings', 'styles')
+      style.textContent = SETTINGS_STYLES
+      document.head.appendChild(style)
+      return () => {
+        if (style.parentNode !== null) style.parentNode.removeChild(style)
+      }
+    }, 'dsh-task-reliability: settings styles')
+    scope.effect(
+      () =>
+        slots.inject('settings.section', () =>
+          slots.register(
+            {
+              name: 'settings.section',
+              id: 'task-reliability-settings',
+              order: 92,
+              label: () => strings.settingsTitle(),
+            },
+            TaskReliabilitySettingsView,
+          ),
         ),
-      ),
-    'dsh-task-reliability: settings tab registration',
-  )
+      'dsh-task-reliability: settings tab registration',
+    )
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['slots'], mount)
+  else mount(ctx)
 }

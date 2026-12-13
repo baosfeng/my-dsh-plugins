@@ -1032,34 +1032,45 @@ function ObservabilitySettingsView() {
         saveError,
     }));
 }
-/** 附加设置页签：slots 服务缺失（精简上下文 / 宿主未提供）时静默跳过。 */
+/**
+ * 附加设置页签：等 slots 服务就绪后注册，服务确实不存在（精简上下文 /
+ * 宿主未提供）时静默跳过。
+ *
+ * 0.3.0 起 client 插件首屏的 apply 可能早于 slots 服务就绪：一次性
+ * `ctx.get('slots', false)` 取到 undefined 就永久放弃注册（表现为设置导航里
+ * 分区静默消失、无任何报错）。改用 cordis `ctx.inject(['slots'], cb)` 等服务
+ * 就绪后再注册；测试桩没有 inject 时走 else 分支直接 mount。
+ */
 function attachObservabilitySettingsTab(ctx) {
-    // strict=false：首屏时 slots 提供者 fiber 可能尚未 active，strict 模式的
-    // ctx.get 返回 undefined → 页签静默消失（要等 HMR 才出现）。取到实例即可，
-    // 注册本身由 slots.inject 等待槽位声明。
-    const slots = typeof ctx.get === 'function' ? ctx.get('slots', false) : undefined;
-    if (slots === undefined || slots === null)
-        return;
-    ctx.effect(() => {
-        if (typeof document === 'undefined' || typeof document.head === 'undefined')
-            return () => { };
-        const style = document.createElement('style');
-        style.setAttribute('data-dsh-my-observability-settings', 'styles');
-        style.textContent = SETTINGS_STYLES;
-        document.head.appendChild(style);
-        return () => {
-            if (style.parentNode !== null)
-                style.parentNode.removeChild(style);
-        };
-    }, 'dsh-my-observability: settings styles');
-    ctx.effect(() => slots.inject('settings.section', () => slots.register({
-        name: 'settings.section',
-        // id 必须全局唯一（list 型槽位的 section key）：复用别人的 id 会顶掉
-        // 对方那一格（宿主契约：fresh id 追加在已有条目旁）。
-        id: 'dsh-my-observability-settings',
-        order: 92,
-        label: () => strings.settingsTitle(),
-    }, ObservabilitySettingsView)), 'dsh-my-observability: settings tab registration');
+    const mount = (scope) => {
+        const slots = typeof scope.get === 'function' ? scope.get('slots', false) : undefined;
+        if (slots === undefined || slots === null)
+            return;
+        scope.effect(() => {
+            if (typeof document === 'undefined' || typeof document.head === 'undefined')
+                return () => { };
+            const style = document.createElement('style');
+            style.setAttribute('data-dsh-my-observability-settings', 'styles');
+            style.textContent = SETTINGS_STYLES;
+            document.head.appendChild(style);
+            return () => {
+                if (style.parentNode !== null)
+                    style.parentNode.removeChild(style);
+            };
+        }, 'dsh-my-observability: settings styles');
+        scope.effect(() => slots.inject('settings.section', () => slots.register({
+            name: 'settings.section',
+            // id 必须全局唯一（list 型槽位的 section key）：复用别人的 id 会顶掉
+            // 对方那一格（宿主契约：fresh id 追加在已有条目旁）。
+            id: 'dsh-my-observability-settings',
+            order: 92,
+            label: () => strings.settingsTitle(),
+        }, ObservabilitySettingsView)), 'dsh-my-observability: settings tab registration');
+    };
+    if (typeof ctx.inject === 'function')
+        ctx.inject(['slots'], mount);
+    else
+        mount(ctx);
 }
 
     "use strict";

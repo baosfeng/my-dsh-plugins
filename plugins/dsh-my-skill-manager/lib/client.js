@@ -3522,16 +3522,25 @@ exports.apply = function apply(ctx) {
                 style.parentNode.removeChild(style);
         };
     }, 'dsh-my-skill-manager: styles');
-    const slots = ctx.get('slots', false);
-    if (slots === undefined)
-        return;
-    ctx.effect(() => slots.inject('settings.section', () => slots.register({
-        name: 'settings.section',
-        id: 'my-skill-manager',
-        order: 90,
-        label: () => strings.title(),
-    }, SkillManagerView)), 'dsh-my-skill-manager: settings tab registration');
+    attachSettingsTab(ctx);
 };
+function attachSettingsTab(ctx) {
+    const mount = (scope) => {
+        const slots = scope.get('slots', false);
+        if (slots === undefined)
+            return;
+        scope.effect(() => slots.inject('settings.section', () => slots.register({
+            name: 'settings.section',
+            id: 'my-skill-manager',
+            order: 90,
+            label: () => strings.title(),
+        }, SkillManagerView)), 'dsh-my-skill-manager: settings tab registration');
+    };
+    if (typeof ctx.inject === 'function')
+        ctx.inject(['slots'], mount);
+    else
+        mount(ctx);
+}
 
 
     return module.exports

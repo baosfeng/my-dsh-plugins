@@ -48,6 +48,11 @@ declare const POLL_MS: number
 interface ClientContext {
   effect(callback: () => void | (() => void), label?: string): void
   get(name: string, strict?: boolean): unknown
+  /**
+   * cordis 可选依赖的局部注入：依赖就绪后以子 scope 回调。首屏 apply 可能早于
+   * slots 服务就绪（DSH 0.3.0），用它等待而不是一次性 `get` 早退。
+   */
+  inject?(deps: string[], callback: (scope: ClientContext) => void): unknown
 }
 
 /** 页签类型注册表（@deepseek-ai/dsh-client-ui-sidebar-right 的服务面子集）。 */

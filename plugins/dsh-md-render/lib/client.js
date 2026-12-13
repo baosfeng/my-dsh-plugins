@@ -7126,31 +7126,48 @@ function mdRenderSaveConfig(draft, onSaved, onError) {
         .catch(() => onError('save'));
 }
 /**
- * 注册设置页分区。三处刻意的写法：
+ * 注册设置页分区。四处刻意的写法：
  *  · 设置页样式随主样式表注入（parts/styles.ts 聚合 STYLES_SETTINGS），这里**不再**重复注入；
- *  · `ctx.get('slots', false)`：必须传 strict=false —— 服务提供者 fiber 尚未 active
- *    （首屏）时 strict 取法返回 undefined，设置页分区会消失到下次 HMR；
- *  · 服务缺失（精简上下文 / 老宿主）时静默跳过：设置页是增强，不能拖垮整个 client。
+ *  · 用 cordis 局部注入 `ctx.inject(['slots'], mount)` 等服务就绪后再注册：0.3.0 起
+ *    client 插件首屏的 apply 可能早于 slots 服务 active，早期实现「一次性取值 + 早退」
+ *    会永久放弃注册（表现为设置分区在设置导航里静默消失，无任何报错）；
+ *  · mount 内仍用 `scope.get('slots', false)` + strict=false 兜底：等待回调已保证服务
+ *    可达，但精简上下文 / 老宿主可能根本没有 slots，此时静默跳过（设置页是增强）；
+ *  · `else mount(ctx)` 兜底：测试桩（以及无 inject 方法的老 cordis）没有 inject，
+ *    直接同步注册，行为与此前一致。
  */
 function attachSettingsTab(ctx) {
-    const slots = typeof ctx.get === 'function' ? ctx.get('slots', false) : undefined;
-    if (slots === undefined || slots === null)
-        return;
-    ctx.effect(() => {
-        slots.inject('settings.section', () => slots.register({
-            name: 'settings.section',
-            id: MD_RENDER_SETTINGS_TAB_ID,
-            order: MD_RENDER_SETTINGS_TAB_ORDER,
-            // 惰性函数：宿主靠重注册 + 每次求值跟随语言切换（不得写成常量）。
-            label: MD_RENDER_STRINGS.tab,
-        }, MdrSettingsView));
-        // 字面量（不用常量）：静态断言从**产物**里抽取 inject('…') 的字面量做白名单校验。
-        slots.inject('plugins.bundle.config', () => slots.register({
-            name: MD_RENDER_BUNDLE_CONFIG_SLOT,
-            key: MD_RENDER_PACKAGE_NAME,
-        }, mdRenderBundleConfigView));
-        return undefined;
-    }, 'dsh-md-render: settings tab registration');
+    const mount = (scope) => {
+        // 局部 inject 回调内抛错会被宿主报成 fatal load failure（docs/踩坑/宿主运行时陷阱.md:12,26）：
+        // 设置页是增强，注册失败只降级为「没有分区」，绝不拖垮整个 client。
+        try {
+            const slots = typeof scope.get === 'function' ? scope.get('slots', false) : undefined;
+            if (slots === undefined || slots === null)
+                return;
+            scope.effect(() => {
+                slots.inject('settings.section', () => slots.register({
+                    name: 'settings.section',
+                    id: MD_RENDER_SETTINGS_TAB_ID,
+                    order: MD_RENDER_SETTINGS_TAB_ORDER,
+                    // 惰性函数：宿主靠重注册 + 每次求值跟随语言切换（不得写成常量）。
+                    label: MD_RENDER_STRINGS.tab,
+                }, MdrSettingsView));
+                // 字面量（不用常量）：静态断言从**产物**里抽取 inject('…') 的字面量做白名单校验。
+                slots.inject('plugins.bundle.config', () => slots.register({
+                    name: MD_RENDER_BUNDLE_CONFIG_SLOT,
+                    key: MD_RENDER_PACKAGE_NAME,
+                }, mdRenderBundleConfigView));
+                return undefined;
+            }, 'dsh-md-render: settings tab registration');
+        }
+        catch (err) {
+            console.warn('[dsh-md-render] settings registration skipped:', err);
+        }
+    };
+    if (typeof ctx.inject === 'function')
+        ctx.inject(['slots'], mount);
+    else
+        mount(ctx);
 }
 
     // 插件入口：样式注入 + 扫描器装配 + 设置页

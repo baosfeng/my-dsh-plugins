@@ -33,9 +33,10 @@ window.__ModuleLoader__.load({
     /*__PART_SETTINGS__*/
 
     // 插件入口：只注册设置页签（attachSettingsTab 由上面的片段声明、同处本作用域）。
-    // 刻意**不声明 inject: ['slots']**：设置页是增强能力，用 ctx.get('slots', false)
-    // 主动查询并在缺失时静默跳过——硬 inject 会让本 client 在没有 slots 的宿主上
-    // 永远 PENDING。
+    // 刻意**不声明模块级 inject: ['slots']**：设置页是增强能力，硬 inject 会让本
+    // client 在没有 slots 的宿主上永远 PENDING。改成 attachSettingsTab 内部用
+    // 局部 `ctx.inject(['slots'], cb)` 等服务就绪再注册（0.3.0 起首屏 apply 可能
+    // 早于 slots 就绪，一次性 get 会永久错过），服务确实缺失时才静默跳过。
     module.exports.apply = function apply(ctx) {
       attachSettingsTab(ctx)
     }

@@ -1,7 +1,7 @@
 // ── plugin body ───────────────────────────────────────────────────────
 // 零第三方依赖：面板挂在官方 slots 扩展点（设置 → 插件 → Skill 管理），
-// 不依赖 dsh-better-sidebar。slots 服务通过 ctx.get 动态获取——服务缺省时
-// 静默跳过（不注册 tab，server 端禁用能力不受影响）。
+// 不依赖 dsh-better-sidebar。slots 服务经 ctx.inject 等就绪后注册——服务确实
+// 缺省时静默跳过（不注册 tab，server 端禁用能力不受影响）。
 exports.apply = function apply(ctx: ClientContext): void {
   // 样式只做一次静态注入：不能放在任何服务判定之后，否则 HMR 重建 / 服务
   // 重载会让已渲染的 tab 失去样式。disposer 只移除本 fiber 自己的 <style>。
@@ -18,28 +18,38 @@ exports.apply = function apply(ctx: ClientContext): void {
     }
   }, 'dsh-my-skill-manager: styles')
 
-  // strict=false：首屏加载时 slots 服务（由 @deepseek-ai/dsh-client-ui-renderer
-  // 提供）的提供者 fiber 尚未 active，cordis 的 ctx.get(name, strict = true)
-  // 在 strict 模式下返回 undefined，注册代码会静默 return（设置页看不到
-  // tab，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
-  // 槽位声明，实际渲染发生在之后，安全。
-  const slots = ctx.get('slots', false) as SlotsService | undefined
-  if (slots === undefined) return
+  attachSettingsTab(ctx)
+}
 
-  ctx.effect(
-    () =>
-      slots.inject('settings.section', () =>
-        slots.register(
-          {
-            name: 'settings.section',
-            id: 'my-skill-manager',
-            order: 90,
-            // label 用 thunk：宿主每次投影重读，切语言无需重新注册。
-            label: () => strings.title(),
-          },
-          SkillManagerView,
+/**
+ * 注册设置分区（官方 slots 扩展点）。
+ *
+ * 0.3.0 起 client 插件首屏的 apply 可能早于 slots 服务就绪：一次性
+ * `ctx.get('slots', false)` 取到 undefined 就永久放弃注册（表现为设置导航里
+ * 分区静默消失、无任何报错）。改用 cordis `ctx.inject(['slots'], cb)` 等服务
+ * 就绪后再注册；测试桩没有 inject 时走 else 分支直接 mount。
+ */
+function attachSettingsTab(ctx: ClientContext): void {
+  const mount = (scope: ClientContext): void => {
+    const slots = scope.get('slots', false) as SlotsService | undefined
+    if (slots === undefined) return
+    scope.effect(
+      () =>
+        slots.inject('settings.section', () =>
+          slots.register(
+            {
+              name: 'settings.section',
+              id: 'my-skill-manager',
+              order: 90,
+              // label 用 thunk：宿主每次投影重读，切语言无需重新注册。
+              label: () => strings.title(),
+            },
+            SkillManagerView,
+          ),
         ),
-      ),
-    'dsh-my-skill-manager: settings tab registration',
-  )
+      'dsh-my-skill-manager: settings tab registration',
+    )
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['slots'], mount)
+  else mount(ctx)
 }

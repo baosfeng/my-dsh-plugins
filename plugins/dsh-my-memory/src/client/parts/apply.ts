@@ -1,8 +1,8 @@
 // ── plugin body ───────────────────────────────────────────────────────
 // 零第三方依赖：面板挂在官方 slots 扩展点（设置 → 记忆，settings.section 分区），
-// 不依赖 dsh-better-sidebar。slots 服务是官方 client 服务，通过
-// ctx.get 动态获取——服务缺省时静默跳过（不注册设置页，server 端记忆
-// 能力不受影响）。
+// 不依赖 dsh-better-sidebar。slots 服务是官方 client 服务，0.3.0 起用
+// ctx.inject(['slots'], …) 等它就绪后再注册——服务缺省时静默跳过（不注册设置页，
+// server 端记忆能力不受影响）。
 //
 // issue #193：额外接管工具侧确认「呈现」——注册 conversation.composer 的
 // chain 条目（宿主 dsh-client-ui-approval 用同一扩展点渲染原生审批卡，
@@ -17,6 +17,8 @@
 interface ClientContext {
   effect(callback: () => void | (() => void), label?: string): void
   get<T>(name: string, strict?: boolean): T | undefined
+  /** cordis 局部注入：等服务就绪后回调（0.3.0 起 client 插件首屏可能早于 slots 就绪）。 */
+  inject?(deps: string[], callback: (scope: ClientContext) => void): unknown
 }
 
 /** slots 注册选项（设置页分区与 composer chain 两个扩展点共用）。 */
@@ -148,27 +150,11 @@ function MemoryApprovalCard(props: { matched?: unknown }): ReactNode {
   return createElement(AskConfirmCard, approvalCardProps(matched, busy, respond))
 }
 
-exports.apply = function apply(ctx: ClientContext): void {
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || document === null || typeof document.head === 'undefined') return () => {}
-    const style = document.createElement('style')
-    style.setAttribute(STYLE_TAG, 'styles')
-    style.textContent = STYLES
-    document.head.appendChild(style)
-    return () => {
-      if (style.parentNode) style.parentNode.removeChild(style)
-    }
-  }, 'dsh-my-memory: styles')
-
-  // strict=false：首屏加载时 slots 服务（由 @deepseek-ai/dsh-client-ui-renderer
-  // 提供）的提供者 fiber 尚未 active，cordis 的 ctx.get(name, strict = true)
-  // 在 strict 模式下会返回 undefined，注册代码会静默 return（设置页看不到
-  // 分区，HMR 重载后才出现）；取到实例即可——注册本身由 slots.inject 等待
-  // 槽位声明，实际渲染发生在之后，安全。
-  const slots = ctx.get<SlotsService>('slots', false)
+/** 设置分区注册（0.3.0 起 client 首屏可能早于 slots 就绪，统一等 inject 回调）。 */
+function registerMemorySettings(scope: ClientContext): void {
+  const slots = scope.get<SlotsService>('slots', false)
   if (slots === undefined) return
-
-  ctx.effect(
+  scope.effect(
     () =>
       slots.inject('settings.section', () =>
         slots.register(
@@ -183,11 +169,13 @@ exports.apply = function apply(ctx: ClientContext): void {
       ),
     'dsh-my-memory: settings section registration',
   )
+}
 
-  // 工具侧确认呈现接管（issue #193）：chain 多注册共存，仅记忆写工具的
-  // approval 当选；其它工具的审批由宿主条目渲染（priority=1）。
-  // 注册失败不得影响面板 tab（记忆能力本身在 server 端，与呈现无关）。
-  ctx.effect(
+/** approval 呈现接管（issue #193：chain 多注册共存，仅记忆写工具当选）。 */
+function registerApprovalTakeover(scope: ClientContext): void {
+  const slots = scope.get<SlotsService>('slots', false)
+  if (slots === undefined) return
+  scope.effect(
     () =>
       slots.inject('conversation.composer', () => {
         try {
@@ -205,4 +193,32 @@ exports.apply = function apply(ctx: ClientContext): void {
       }),
     'dsh-my-memory: memory approval composer takeover',
   )
+}
+
+exports.apply = function apply(ctx: ClientContext): void {
+  ctx.effect(() => {
+    if (typeof document === 'undefined' || document === null || typeof document.head === 'undefined') return () => {}
+    const style = document.createElement('style')
+    style.setAttribute(STYLE_TAG, 'styles')
+    style.textContent = STYLES
+    document.head.appendChild(style)
+    return () => {
+      if (style.parentNode) style.parentNode.removeChild(style)
+    }
+  }, 'dsh-my-memory: styles')
+
+  // 依赖 slots 的两处注册统一收进 mount：0.3.0 起 client 插件首屏的 apply 可能
+  // 早于 slots 服务就绪，用 cordis 局部注入等待，再交给两个注册辅助函数。
+  const mount = (scope: ClientContext): void => {
+    // 局部 inject 回调内抛错会被宿主报成 fatal load failure：失败降级为「没有面板」。
+    try {
+      registerMemorySettings(scope)
+      registerApprovalTakeover(scope)
+    } catch (err) {
+      console.warn('[dsh-my-memory] client slot registration skipped:', err)
+    }
+  }
+  // 兜底：测试桩 / 无 inject 的旧 cordis 直接同步注册，行为与改造前一致。
+  if (typeof ctx.inject === 'function') ctx.inject(['slots'], mount)
+  else mount(ctx)
 }

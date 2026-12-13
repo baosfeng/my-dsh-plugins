@@ -18,6 +18,8 @@ exports.inject = []
 exports.apply = function apply(ctx: {
   effect: (fn: () => void | (() => void), label?: string) => void
   get?: (name: string, strict?: boolean) => unknown
+  /** cordis 局部注入：设置页注册用它等 slots 服务就绪（0.3.0 首屏时序）。 */
+  inject?: (deps: string[], callback: (scope: MdRenderSettingsCtx) => void) => unknown
 }): void {
   // 增强功能开关：默认全开；真实配置异步经 GET /md-render/api/config 拉取应用
   // （client 端不能访问 ctx.config——Cordis inject 限制，访问抛

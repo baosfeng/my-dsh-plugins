@@ -270,3 +270,62 @@ test('生命周期：两处注册在同一个 effect 里（宿主 fiber 回收�
     '设置页注册仍在同一个 effect label 下：' + JSON.stringify(labels),
   )
 })
+
+/**
+ * 防回归（0.3.0-rc.1 设置分区静默消失）：client 插件首屏的 apply 可能早于 slots
+ * 服务 active，旧实现「一次性 ctx.get + 早退」会**永久放弃注册**（设置导航里没有
+ * 分区、也没有任何报错）。新实现在 ctx 提供 inject 时必须先订阅 ['slots']，等回调
+ * 触发后才注册。本用例覆盖 inject 等待分支（其它用例的桩 ctx 没有 inject，走
+ * `else mount(ctx)` 同步兜底，行为与改造前一致）。
+ */
+test("0.3.0 时序：有 inject 时先订阅 ['slots']，就绪后才注册两个扩展点", () => {
+  const page = installGlobals(createPage())
+  const react = createStatefulReact()
+  const loaded = loadBundle({ page, react })
+  const { slots, state } = makeSlots()
+  const injections = []
+  const ctx = {
+    effect: (fn) => fn(),
+    get: (name, strict = true) => (strict ? undefined : slots),
+    inject: (deps, callback) => {
+      injections.push({ deps, callback })
+    },
+  }
+  globalThis.fetch = () =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, value: {} }) })
+  loaded.exports.apply(ctx)
+
+  assert.equal(injections.length, 1, 'apply 应发起一次 cordis 局部注入')
+  assert.deepEqual(injections[0].deps, ['slots'], '依赖声明必须恰好是 slots')
+  assert.deepEqual(state.injected, [], '服务未就绪前不得注册（旧实现会永久错过）')
+
+  injections[0].callback(ctx)
+  assert.deepEqual(state.injected, ['settings.section', 'plugins.bundle.config'], '服务就绪后两处注册按序完成')
+})
+
+/** 降级（docs/踩坑/宿主运行时陷阱.md:12）：局部 inject 回调内抛错会被宿主报成 fatal。 */
+test('0.3.0 时序：slots 注册抛错时降级为「没有分区」，绝不 fatal', () => {
+  const page = installGlobals(createPage())
+  const react = createStatefulReact()
+  const loaded = loadBundle({ page, react })
+  const injections = []
+  const ctx = {
+    effect: (fn) => fn(),
+    get: (name, strict = true) =>
+      strict
+        ? undefined
+        : {
+            inject: () => {
+              throw new Error('slot missing')
+            },
+            register: () => ({}),
+          },
+    inject: (deps, callback) => {
+      injections.push({ deps, callback })
+    },
+  }
+  globalThis.fetch = () =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, value: {} }) })
+  loaded.exports.apply(ctx)
+  assert.doesNotThrow(() => injections[0].callback(ctx), '注册异常不得冒泡成 fatal load failure')
+})

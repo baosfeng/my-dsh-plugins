@@ -402,7 +402,8 @@ describe('真实仓库自检', () => {
     const parsed = JSON.parse(out)
     expect(parsed.findings).toEqual([])
     expect(parsed.services.code).toContain('webServer')
-    expect(parsed.slots.code).toContain('settings.plugins.tab')
+    // settings.section 是两段名，不在 SLOT_RE（要求 ≥3 段）范围内；用三段名验证代码面提取能力。
+    expect(parsed.slots.code).toContain('plugins.bundle.config')
   })
 
   it('真实仓库里 ctx.config 未被当成"代码在用"（注释剥离的实战证据）', () => {

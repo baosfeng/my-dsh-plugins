@@ -68,3 +68,5 @@ package-lock.json
 .open-design/
 # 原型定稿（单文件自包含 HTML，由原型流水线产出，格式即交付件本身）：不参与 prettier 门禁。
 docs/原型重构/*.html
+# 归档原型（同一流水线的历史字节，归档只保留原样，不重排版）：不参与 prettier 门禁。
+docs/归档/md渲染原型/

@@ -1,13 +1,13 @@
 ---
 name: plugin-runtime-debug
-description: 使用当 已安装的 DSH Web 插件只在浏览器运行时行为异常——粘贴/附件/合成器功能第一次成功后续失败、chips/面板显示陈旧占位状态、更新芯片报错版本——且修复必须对照精确宿主 API 语义诊断而非按名字猜测时。也用于发版前对照宿主源码契约，审查插件对 ctx.slots / ctx.sidebarRightTabs / settings.plugins.tab 等宿主服务的调用。
+description: 使用当 已安装的 DSH Web 插件只在浏览器运行时行为异常——粘贴/附件/合成器功能第一次成功后续失败、chips/面板显示陈旧占位状态、更新芯片报错版本——且修复必须对照精确宿主 API 语义诊断而非按名字猜测时。也用于发版前对照宿主源码契约，审查插件对 ctx.slots / ctx.sidebarRightTabs / settings.section 等宿主服务的调用。
 ---
 
 # 调试 DSH Web 插件运行时行为（plugin-runtime-debug）
 
 外部 Web 插件调用宿主 client API，其契约在 DSH 源码树里，不在插件自己的类型里。运行时行为偏离意图时，失败几乎总是契约误读——诊断必须来自宿主源码，绝不来自 API 名字。
 
-> **适用范围提示**：下文以 `ctx.slots` / `ctx.sidebarRightTabs` / `settings.plugins.tab` 等**本仓库实际在用的宿主服务**为示例载体。方法论（读宿主源码契约、逐个值核对）通用，换成插件实际调用的任何宿主服务同样适用；各能力的本仓库实际用法与官方页对照见 [本仓库重点](../../docs/官方文档/本仓库重点.md)。
+> **适用范围提示**：下文以 `ctx.slots` / `ctx.sidebarRightTabs` / `settings.section` 等**本仓库实际在用的宿主服务**为示例载体（0.3.0-rc.1 起旧 `settings.plugins.tab` 已删）。方法论（读宿主源码契约、逐个值核对）通用，换成插件实际调用的任何宿主服务同样适用；各能力的本仓库实际用法与官方页对照见 [本仓库重点](../../docs/官方文档/本仓库重点.md)。
 
 ## 铁律：先在宿主源码里读 verb 的契约
 

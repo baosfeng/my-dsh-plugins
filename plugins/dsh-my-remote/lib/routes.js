@@ -48,8 +48,21 @@ function mountRoutes(hostCtx, scope, shared, port) {
         if (webServer === undefined)
             return undefined;
         const registered = [
-            webServer.register({ kind: 'prefix', path: API_ROUTE_PATH, handler: apiHandler(fenceOf(shared), shared) }),
-            webServer.register({ kind: 'prefix', path: SETTINGS_ROUTE_PREFIX, handler: createSettingsHandler(port) }),
+            // auth: 'anonymous' —— 0.3.0 起宿主 WebRoute 缺省 required，而本插件的契约是
+            // 「外部客户端（手机 / IM 中转）直连」：鉴权由本插件自己的 loopback 信任围栏 +
+            // x-remote-token 承担（见文件头安全模型），不能让宿主登录态把远程控制挡成 401。
+            webServer.register({
+                kind: 'prefix',
+                path: API_ROUTE_PATH,
+                handler: apiHandler(fenceOf(shared), shared),
+                auth: 'anonymous',
+            }),
+            webServer.register({
+                kind: 'prefix',
+                path: SETTINGS_ROUTE_PREFIX,
+                handler: createSettingsHandler(port),
+                auth: 'anonymous',
+            }),
         ];
         routeDisposers.set(hostCtx, registered);
         // 关键：effect 回调必须**返回** disposer（返回 undefined = 去掉副作用注册）。

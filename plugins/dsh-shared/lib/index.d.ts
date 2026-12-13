@@ -35,6 +35,7 @@ export { atomicWriteJson, atomicWriteStats, DEFAULT_MAX_BYTES, DEFAULT_MIN_INTER
 export { jsonlAppender, parseJsonlLines } from './jsonl.js';
 export { BoundedMap, boundedMap, boundList, DEFAULT_BOUND_MAP_SIZE, DEFAULT_BOUND_LIST_SIZE } from './bounded.js';
 export { createWriteScheduler, DEFAULT_DEBOUNCE_MS, DEFAULT_MAX_WRITE_RETRIES, DEFAULT_MIN_WRITE_INTERVAL_MS, } from './scheduler.js';
+export { rootContext, CORDIS_ROOT } from './context.js';
 export { DEFAULT_RESOURCE_LIMITS, DEFAULT_GUARD_CONFIRM_COUNT, evaluateResourceAlerts, shouldEnterDegrade, shouldExitDegrade, } from './resource-rules.js';
 export { createResourceGuard, createProcessSampler, DEFAULT_GUARD_INTERVAL_MS, DEFAULT_GUARD_HISTORY_SIZE, } from './resource-guard.js';
 export type { IncomingHeaders, IncomingRequest, ServerResponse, Logger, ConfigValue, ConfigDict } from './types.js';

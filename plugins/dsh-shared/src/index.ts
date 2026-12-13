@@ -40,6 +40,7 @@ export {
   DEFAULT_MAX_WRITE_RETRIES,
   DEFAULT_MIN_WRITE_INTERVAL_MS,
 } from './scheduler.js'
+export { rootContext, CORDIS_ROOT } from './context.js'
 
 export {
   DEFAULT_RESOURCE_LIMITS,

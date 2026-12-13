@@ -5,6 +5,7 @@
 ## 功能
 
 - **信任源解析** `trustedHostsOf` / `bindHostOf` / `createTrustFence`：从 `webStartup.trustedHosts`（DSH 0.2.1+，`--trusted-host`）+ `webServer.host`（监听地址字面量）取信任源，旧宿主（≤0.2.0）自动回退 `webRuntime.trustedHosts`。**插件不要自己读 `webRuntime`**——0.2.1 已移除该服务，硬注入会让整条插件永久 pending。可选服务一律经 `ctx.get(name, false)` 机会性读取并容错（Cordis 代理对未 inject 的属性访问会抛错），`createTrustFence` 每次请求现读，服务晚就绪也不受影响。
+- **根上下文** `rootContext(ctx)` / `CORDIS_ROOT`：cordis 4.2（DSH 0.3.0-rc.1 起）把 `ctx.root` 从普通属性改成符号键 `Symbol.for('cordis.root')`，直接读旧属性会抛 `cannot get property "root" without inject`（Context 是 Proxy），`ctx.root ?? ctx` 兜不住；本函数先按符号读、再回退旧属性、最后返回自身。插件统一用它取常驻 root（监听 / 路由注册）。
 - **信任围栏** `isTrustedApiRequest` / `header`：Host-header 信任校验（loopback / 受信权威 / 监听地址、非 cross-site、origin 与 host 同源）。
 - **HTTP JSON** `readJsonBody` / `writeJson` / `writeError`：有界 JSON 请求体读取（超过 1,000,000 字符即抛错，空体返回 `{}`）与带 `cache-control: no-cache` 的 JSON 响应写入。
 - **配置持久化** `currentProfile` / `profileDirOf` / `patchFileOf` / `extractConfig` / `writePatchConfig`：`cordis.patch.yml` 的 YAML 子集读写（原子写 tmp+rename）。

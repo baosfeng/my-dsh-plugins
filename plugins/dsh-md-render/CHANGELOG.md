@@ -4,6 +4,21 @@
 
 > 公共 API 承诺面：`MarkdownView`（导出 / props / 自有 DOM 类名清单见 [README「公共 API 契约」](README.md)）；改类名清单 = 破坏性变更，须同步 README 与本文件。
 
+## [0.8.2] - 2026-12-13
+
+### 变更
+
+- fix(host-compat): client 设置分区改等 slots 服务就绪（0.3.0 首屏顺序）
+- fix(host-compat): 适配 DSH 0.3.0-rc.1（设置席位 / 常驻 root / 路由鉴权）
+- docs: 合并概览、压缩模块文档、删除重复分篇
+- docs: 文档精简与去重，原型过程稿归档
+- chore(release): bump 12 个插件 patch 版本（icon + locale 批次）
+- docs: 12 个插件补齐 icon + locale 的 README 与 CHANGELOG
+- feat(icons): 插件图标改为多色方案（对齐官方 dsh-context 造型）
+- fix(pack): files 里的 locale 用目录而非 glob，并加显示面门禁
+- feat: 插件补 icon + locale，插件列表页显示图标与中文介绍
+- test: 清理无效测试——空测试体改真用例 + 删 84 条源码文本镜像断言 (#537)
+
 ## [0.8.1] - 2026-12-04
 
 ### 变更

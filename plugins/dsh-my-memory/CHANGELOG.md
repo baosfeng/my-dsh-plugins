@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.1] - 2026-12-13
+
+### 变更
+
+- fix(host-compat): client 设置分区改等 slots 服务就绪（0.3.0 首屏顺序）
+- fix(host-compat): 适配 DSH 0.3.0-rc.1（设置席位 / 常驻 root / 路由鉴权）
+- fix(dsh-my-memory): lib 产物按 tsc 输出重建，修复产物同源检查
+- feat(dsh-my-memory): 语言锚点独立成段排到系统提示词最末，PTC 自救段随之后移
+
 ## [0.7.0] - 2026-12-05
 
 ### 变更

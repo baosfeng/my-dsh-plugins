@@ -12,7 +12,7 @@
  * 条目住在 user.md 还是 feedback.md，改 / 删就会选错 target。
  */
 import { renderInjection } from './inject.js';
-import { AGENT_MEMORY_SECTION_ORDER } from '../section-orders.js';
+import { AGENT_MEMORY_SECTION_ORDER, replacementNoticeOf } from '../section-orders.js';
 import { freezeBySession } from '../session-snapshot.js';
 /**
  * 构造系统提示词 section。
@@ -36,6 +36,7 @@ export function createAgentMemorySection(source) {
     return {
         name: 'dsh-my-memory:agent-memory',
         order: AGENT_MEMORY_SECTION_ORDER,
+        replacement: replacementNoticeOf('dsh-my-memory:agent-memory'),
         // 记忆正文是用户数据，绝不能当模板解析：一条含 {{...}} 的记忆曾让整轮组装抛错。
         interpolate: false,
         text: (context) => {

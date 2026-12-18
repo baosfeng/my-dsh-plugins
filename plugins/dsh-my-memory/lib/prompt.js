@@ -17,7 +17,7 @@
  * 更新，新建会话才读取新记忆（`freezeBySession`）。
  */
 import { DEFAULT_MAX_DESC_LENGTH, summarizeDesc, summarizeForInjection } from './memory-text.js';
-import { MEMORY_SECTION_ORDER } from './section-orders.js';
+import { MEMORY_SECTION_ORDER, replacementNoticeOf } from './section-orders.js';
 import { freezeBySession } from './session-snapshot.js';
 /**
  * Truncate one desc to the length cap, preferring the full first sentence
@@ -52,6 +52,7 @@ export function createMemorySection(globalStore, config) {
     return {
         name: 'dsh-my-memory',
         order: MEMORY_SECTION_ORDER,
+        replacement: replacementNoticeOf('dsh-my-memory'),
         // 记忆正文是用户数据，绝不能被宿主的 {{变量}} 解析器当成模板：
         // 一条含 {{...}} 的记忆曾让整个 prompt 组装抛错、所有回合失败。
         interpolate: false,

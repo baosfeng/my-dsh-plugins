@@ -13,7 +13,7 @@
  */
 import { renderInjection } from './inject.js'
 import type { InjectGroup } from './inject.js'
-import { AGENT_MEMORY_SECTION_ORDER } from '../section-orders.js'
+import { AGENT_MEMORY_SECTION_ORDER, replacementNoticeOf } from '../section-orders.js'
 import { freezeBySession } from '../session-snapshot.js'
 
 /** 宿主组装时传给 section provider 的上下文（只用到 agent id 定位会话 cwd）。 */
@@ -43,6 +43,7 @@ export function createAgentMemorySection(source: AgentMemoryInjectSource): {
   order: number
   text: (context?: AssembleContextLike) => string
   interpolate: false
+  replacement: string
 } {
   let lastCwd: string | undefined
   let lastText = ''
@@ -59,6 +60,7 @@ export function createAgentMemorySection(source: AgentMemoryInjectSource): {
   return {
     name: 'dsh-my-memory:agent-memory',
     order: AGENT_MEMORY_SECTION_ORDER,
+    replacement: replacementNoticeOf('dsh-my-memory:agent-memory'),
     // 记忆正文是用户数据，绝不能当模板解析：一条含 {{...}} 的记忆曾让整轮组装抛错。
     interpolate: false,
     text: (context) => {

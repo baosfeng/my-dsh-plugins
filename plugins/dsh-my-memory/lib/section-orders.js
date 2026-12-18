@@ -28,3 +28,11 @@ export const PTC_DECLARATION_SECTION_ORDER = 10225;
 export const AGENT_MEMORY_SECTION_ORDER = 10210;
 /** 全局记忆段（用户增删时变）。 */
 export const MEMORY_SECTION_ORDER = 10220;
+/**
+ * 宿主默认的 section 更新前言是英文（`The following replaces...`）。
+ * 给 `PromptSection.replacement` 传这份中文前言，避免每步语言锚点更新时
+ * 夹带一行英文——正文本来就只有中文规则。
+ */
+export function replacementNoticeOf(sectionName) {
+    return `以下内容替换早先来自 ${sectionName} 的指令。`;
+}

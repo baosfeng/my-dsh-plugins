@@ -17,7 +17,7 @@
  * （AGENT_MEMORY 10210 → MEMORY 10220 → PTC 10225 → 语言锚点 10230），
  * 紧贴系统提示词末尾——模型在调用 run_code 前最后读到的就是这段自救路径。
  */
-import { PTC_DECLARATION_SECTION_ORDER } from './section-orders.js';
+import { PTC_DECLARATION_SECTION_ORDER, replacementNoticeOf } from './section-orders.js';
 /** section 名：固定字面量，宿主按 name 去重。 */
 export const PTC_DECLARATION_SECTION_NAME = 'dsh-my-memory:ptc-declaration';
 /** section 顺序：排在记忆段之后、语言锚点之前（见 section-orders.ts）。 */
@@ -46,6 +46,7 @@ export function createPtcDeclarationSection(options) {
     return {
         name: PTC_DECLARATION_SECTION_NAME,
         order: PTC_DECLARATION_SECTION_ORDER,
+        replacement: replacementNoticeOf(PTC_DECLARATION_SECTION_NAME),
         // 正文含反引号与花括号片段，是给模型的字面说明，不是宿主模板。
         interpolate: false,
         text: () => (options.retainsState() ? PTC_DECLARATION_TEXT : ''),

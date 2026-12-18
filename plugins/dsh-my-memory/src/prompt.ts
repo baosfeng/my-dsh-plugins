@@ -18,7 +18,7 @@
  */
 import { DEFAULT_MAX_DESC_LENGTH, summarizeDesc, summarizeForInjection } from './memory-text.js'
 import type { MemoryItem, StoreInstance } from './memory-types.js'
-import { MEMORY_SECTION_ORDER } from './section-orders.js'
+import { MEMORY_SECTION_ORDER, replacementNoticeOf } from './section-orders.js'
 import { freezeBySession, type SessionContextLike } from './session-snapshot.js'
 
 /** 插件配置接口（prompt 相关）。 */
@@ -65,11 +65,13 @@ export function createMemorySection(
   order: number
   text: (context?: SessionContextLike) => string
   interpolate: false
+  replacement: string
 } {
   const maxDescLength = positiveInt(config?.maxDescLength, DEFAULT_MAX_DESC_LENGTH)
   return {
     name: 'dsh-my-memory',
     order: MEMORY_SECTION_ORDER,
+    replacement: replacementNoticeOf('dsh-my-memory'),
     // 记忆正文是用户数据，绝不能被宿主的 {{变量}} 解析器当成模板：
     // 一条含 {{...}} 的记忆曾让整个 prompt 组装抛错、所有回合失败。
     interpolate: false,

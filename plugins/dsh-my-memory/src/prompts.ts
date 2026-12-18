@@ -16,7 +16,7 @@
  */
 import type { PromptBuiltin, PromptItem } from './prompt-types.js'
 import { byPromptOrder, DEFAULT_MAX_PROMPT_ITEMS, DEFAULT_MAX_PROMPT_LENGTH } from './prompt-types.js'
-import { PROMPTS_SECTION_ORDER } from './section-orders.js'
+import { PROMPTS_SECTION_ORDER, replacementNoticeOf } from './section-orders.js'
 
 /** section 名：**固定字面量**——它是重复注册的幂等键，也参与「同 order 按
  *  name code-unit 排序」，绝不能由用户输入或条目 id 派生。 */
@@ -110,7 +110,7 @@ function createWarnOnce(logger: PromptsSectionConfig['logger']) {
 export function createPromptsSection(
   source: PromptSource,
   config: PromptsSectionConfig | undefined,
-): { name: string; order: number; text: () => string; interpolate: false } {
+): { name: string; order: number; text: () => string; interpolate: false; replacement: string } {
   const maxItems =
     Number.isInteger(config?.maxItems) && config!.maxItems! > 0 ? config!.maxItems! : DEFAULT_MAX_PROMPT_ITEMS
   const maxLength =
@@ -119,6 +119,7 @@ export function createPromptsSection(
   return {
     name: PROMPT_SECTION_NAME,
     order: PROMPT_SECTION_ORDER,
+    replacement: replacementNoticeOf(PROMPT_SECTION_NAME),
     // 提示词正文是用户数据，保持字面量：宿主的 {{变量}} 解析器不得介入。
     interpolate: false,
     text: () => {

@@ -19,7 +19,7 @@
  * **关闭方式**：在设置页把该条停用或删除，本段输出空串，渲染器丢弃。
  */
 import { DEFAULT_MAX_PROMPT_LENGTH } from './prompt-types.js';
-import { LANGUAGE_ANCHOR_SECTION_ORDER } from './section-orders.js';
+import { LANGUAGE_ANCHOR_SECTION_ORDER, replacementNoticeOf } from './section-orders.js';
 /** section 名：固定字面量，宿主按 name 去重（也是同 order 的排序键）。 */
 export const LANGUAGE_ANCHOR_SECTION_NAME = 'dsh-my-memory:language-anchor';
 /** 承接语言锚点的内置条目标识。 */
@@ -32,6 +32,7 @@ export function createLanguageAnchorSection(source, config) {
     return {
         name: LANGUAGE_ANCHOR_SECTION_NAME,
         order: LANGUAGE_ANCHOR_SECTION_ORDER,
+        replacement: replacementNoticeOf(LANGUAGE_ANCHOR_SECTION_NAME),
         // 正文是用户数据，保持字面量：宿主不得把 `{{...}}` 当模板解析。
         interpolate: false,
         text: () => {

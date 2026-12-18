@@ -21,7 +21,7 @@
 
 import type { PromptBuiltin, PromptItem } from './prompt-types.js'
 import { DEFAULT_MAX_PROMPT_LENGTH } from './prompt-types.js'
-import { LANGUAGE_ANCHOR_SECTION_ORDER } from './section-orders.js'
+import { LANGUAGE_ANCHOR_SECTION_ORDER, replacementNoticeOf } from './section-orders.js'
 
 /** section 名：固定字面量，宿主按 name 去重（也是同 order 的排序键）。 */
 export const LANGUAGE_ANCHOR_SECTION_NAME = 'dsh-my-memory:language-anchor'
@@ -44,7 +44,7 @@ export interface LanguageAnchorConfig {
 export function createLanguageAnchorSection(
   source: LanguageAnchorSource,
   config?: LanguageAnchorConfig,
-): { name: string; order: number; text: () => string; interpolate: false } {
+): { name: string; order: number; text: () => string; interpolate: false; replacement: string } {
   const maxLength =
     Number.isInteger(config?.maxLength) && config!.maxLength! > 0 ? config!.maxLength! : DEFAULT_MAX_PROMPT_LENGTH
   // 每步递增：只用于触发宿主对 section 的增量更新，规则正文保持不变。
@@ -52,6 +52,7 @@ export function createLanguageAnchorSection(
   return {
     name: LANGUAGE_ANCHOR_SECTION_NAME,
     order: LANGUAGE_ANCHOR_SECTION_ORDER,
+    replacement: replacementNoticeOf(LANGUAGE_ANCHOR_SECTION_NAME),
     // 正文是用户数据，保持字面量：宿主不得把 `{{...}}` 当模板解析。
     interpolate: false,
     text: () => {

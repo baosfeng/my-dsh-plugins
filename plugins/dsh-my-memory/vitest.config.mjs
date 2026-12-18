@@ -22,6 +22,7 @@ export default defineConfig({
         'lib/memory-text.js',
         'lib/memory-scoring.js',
         'lib/prompt.js',
+        'lib/session-snapshot.js',
         'lib/save-policy.js',
         'lib/tool.js',
         'lib/write-tools.js',

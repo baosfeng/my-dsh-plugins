@@ -458,3 +458,56 @@ test('panel read does NOT bump readCount (browsing must not revive dead memories
   await store.readForPanel('user.md')
   assert.equal(index.metaOf('user.md').readCount, before, 'panel browsing leaves readCount untouched')
 })
+
+test('agent 记忆按会话冻结：进行中会话不因写入而追加 system 更新，新会话读新内容', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
+  let line = '首轮记忆'
+  let calls = 0
+  const section = createAgentMemorySection({
+    groups: () => {
+      calls += 1
+      return {
+        global: { label: '全局层', files: [{ file: 'user.md', role: '用户要求 / 习惯', lines: [line] }] },
+        project: { label: '本项目', files: [] },
+      }
+    },
+    cwdOf: () => '/work/a',
+  })
+
+  const agent = { id: 'session-a' }
+  const first = section.text({ agent })
+  assert.match(first, /首轮记忆/)
+  assert.equal(calls, 1, '首次组装读取记忆')
+
+  line = '会话中途写入的新记忆'
+  assert.equal(section.text({ agent }), first, '同一会话不重读新记忆，文本不变即不广播')
+  assert.equal(calls, 1, '冻结后不再调用数据源')
+
+  const fresh = section.text({ agent: { id: 'session-b' } })
+  assert.match(fresh, /会话中途写入的新记忆/, '新建会话读到最新记忆')
+  assert.equal(calls, 2)
+  assert.equal(section.text({ agent }), first, '另一个会话取快照不影响原会话')
+})
+
+test('有会话键时读取抛错返回空串，恢复后取快照并保持稳定', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
+  let fail = true
+  let line = '恢复后的记忆'
+  const section = createAgentMemorySection({
+    groups: () => {
+      if (fail) throw new Error('boom')
+      return {
+        global: { label: '全局层', files: [{ file: 'user.md', role: '用户要求 / 习惯', lines: [line] }] },
+        project: { label: '本项目', files: [] },
+      }
+    },
+    cwdOf: () => '/work/a',
+  })
+  const agent = { id: 'session-a' }
+  assert.equal(section.text({ agent }), '', '首次失败不挂掉组装')
+  fail = false
+  const recovered = section.text({ agent })
+  assert.match(recovered, /恢复后的记忆/)
+  line = '之后写入的新记忆'
+  assert.equal(section.text({ agent }), recovered, '恢复后冻结，不再因写入变化')
+})

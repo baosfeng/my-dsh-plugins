@@ -178,7 +178,7 @@ export function createMemoryQueryTool({ globalStore }: StoreDeps) {
   return {
     name: 'memory_query',
     description:
-      '查询全局记忆（只读）：列出全部条目，可按关键词过滤。全局记忆每轮全量注入系统提示词；此工具用于查看完整条目（注入侧是压缩后的概要）。',
+      '查询全局记忆（只读）：列出全部条目，可按关键词过滤。全局记忆在每个会话开始时全量注入系统提示词；此工具用于查看完整条目（注入侧是压缩后的概要）。',
     parameters: QUERY_PARAMETERS,
     output: {
       schema: QUERY_OUTPUT,
@@ -231,9 +231,9 @@ export function renderSaveResult(value: SaveResult): string {
  */
 export function saveToolDescription(proactivePropose?: boolean): string {
   if (proactivePropose === true) {
-    return '保存记忆（写操作，需用户确认）：将一条值得记住的信息存为全局记忆（每轮全量注入系统提示词）。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。发现值得记住的信息时，可主动向用户提议保存；用户同意后调用本工具。保存后 memory_query 立即可查、后续会话注入生效。'
+    return '保存记忆（写操作，需用户确认）：将一条值得记住的信息存为全局记忆（新会话开始时全量注入系统提示词）。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。发现值得记住的信息时，可主动向用户提议保存；用户同意后调用本工具。保存后 memory_query 立即可查、后续会话注入生效。'
   }
-  return '保存记忆（写操作，需用户确认）：按用户要求将一条信息存为全局记忆（每轮全量注入系统提示词）。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。调用后需用户确认才会真正写入。保存后 memory_query 立即可查、后续会话注入生效。'
+  return '保存记忆（写操作，需用户确认）：按用户要求将一条信息存为全局记忆（新会话开始时全量注入系统提示词）。内容只写结论（≤60 字、一句话），不写理由、举例与操作步骤——注入时只带结论，细节留到需要时 memory_query。调用后需用户确认才会真正写入。保存后 memory_query 立即可查、后续会话注入生效。'
 }
 
 /** The memory_save tool definition (write; gated by the approval listener). */

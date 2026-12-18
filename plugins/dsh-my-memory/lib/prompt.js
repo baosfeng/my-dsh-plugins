@@ -13,10 +13,12 @@
  * 省 token 的事交给单条摘要（默认 200 字）与 agent 侧的 `memory_query`。
  *
  * 空记忆渲染空 section（被 prompt 渲染器丢弃）——没存记忆时一分 token 不花。
- * 文本每次组装重新求值，会话中途保存的记忆下一轮即可见，无需重启。
+ * 文本按会话在首次组装时取一次快照：记忆修改不再向进行中的会话追加 system
+ * 更新，新建会话才读取新记忆（`freezeBySession`）。
  */
 import { DEFAULT_MAX_DESC_LENGTH, summarizeDesc, summarizeForInjection } from './memory-text.js';
 import { MEMORY_SECTION_ORDER } from './section-orders.js';
+import { freezeBySession } from './session-snapshot.js';
 /**
  * Truncate one desc to the length cap, preferring the full first sentence
  * (semantic truncation — never cuts mid-sentence when a sentence boundary
@@ -53,6 +55,6 @@ export function createMemorySection(globalStore, config) {
         // 记忆正文是用户数据，绝不能被宿主的 {{变量}} 解析器当成模板：
         // 一条含 {{...}} 的记忆曾让整个 prompt 组装抛错、所有回合失败。
         interpolate: false,
-        text: () => renderMemorySection(globalStore.list(), { maxDescLength }),
+        text: freezeBySession(() => renderMemorySection(globalStore.list(), { maxDescLength })),
     };
 }

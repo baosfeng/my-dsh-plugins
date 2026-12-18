@@ -5,11 +5,11 @@
  *  - 持久化：全局 `$DSH_HOME/memory.json`，原子写（tmp+rename）+ 防抖
  *    （300ms 合并写盘），启动时 load() 恢复缓存。项目级记忆（原
  *    `$DSH_HOME/memory/projects/<id>.json`）已整体移除——项目层该记的东西
- *    归 agent 记忆的 `projects/<id>/`，它每轮注入、有独立工具；
+ *    归 agent 记忆的 `projects/<id>/`，它在会话开始时注入、有独立工具；
  *  - 结构化索引（issue #78）：条目带 category / source / confidence / updatedAt /
  *    relatedIds / history / status 元数据，旧数据读取时自动回退默认值（不丢不崩）；
  *    同主题渐进合并（置信度提升 / 内容更新 / 矛盾标记）——见 lib/memory-scoring.js；
- *    注入侧每轮**全量注入**全局记忆（不评分、不截条数），见 prompt.ts；
+ *    注入侧在会话开始时把全局记忆**全量注入**（不评分、不截条数），见 prompt.ts；
  *  - 工具：`memory_query`（只读）、`memory_save`（写——经 `tools/pre-execute` 确认门
  *    触发 DSH 原生审批，用户确认后才写入，绝不静默变更）；
  *  - 写操作 API：`POST /my-memory/api/memory`（add/update/delete）强制
@@ -61,7 +61,7 @@ export function apply(ctx, config) {
             promptsStore.dispose();
         };
     }, 'dsh-my-memory: store lifecycle');
-    // ── 系统提示词注入（每次组装求值，记忆变更即时生效）────────────────
+    // ── 系统提示词注入（记忆段按会话冻结：首次组装取快照，中途修改不广播）────
     ctx.effect(() => ctx.systemPrompt?.section(createMemorySection(globalStore, { maxDescLength: config?.maxDescLength })), 'dsh-my-memory: system prompt section');
     registerPromptsSection(ctx, promptsStore, config);
     // 语言锚点：从全局提示词 store 取 builtin:think-zh，单独排到系统提示词最末

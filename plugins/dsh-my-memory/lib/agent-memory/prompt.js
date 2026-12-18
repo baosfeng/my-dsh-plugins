@@ -13,22 +13,41 @@
  */
 import { renderInjection } from './inject.js';
 import { AGENT_MEMORY_SECTION_ORDER } from '../section-orders.js';
+import { freezeBySession } from '../session-snapshot.js';
 /**
  * 构造系统提示词 section。
  *
  * 同步求值：宿主 section.text() 是同步契约，异步读只会注入上一轮的空值。
- * 读失败 / 计算异常只回退到**同一个 cwd** 上一次的文本——绝不把别的项目的
- * 缓存借给当前会话，也不让组装挂掉。
+ * 文本按会话在首次组装时冻结（`freezeBySession`）：记忆修改不再向进行中的
+ * 会话追加 system 更新。读失败 / 计算异常只回退到**同一个 cwd** 上一次的
+ * 文本——绝不把别的项目的缓存借给当前会话，也不让组装挂掉；有会话键时
+ * 首次失败返回空串（不冻结失败结果，下次组装可重试）。
  */
 export function createAgentMemorySection(source) {
     let lastCwd;
     let lastText = '';
+    const frozen = freezeBySession((context) => {
+        const cwd = source.cwdOf(context);
+        const text = renderInjection(source.groups(cwd));
+        lastCwd = cwd;
+        lastText = text;
+        return text;
+    });
     return {
         name: 'dsh-my-memory:agent-memory',
         order: AGENT_MEMORY_SECTION_ORDER,
         // 记忆正文是用户数据，绝不能当模板解析：一条含 {{...}} 的记忆曾让整轮组装抛错。
         interpolate: false,
         text: (context) => {
+            if (context?.agent !== undefined) {
+                try {
+                    return frozen(context);
+                }
+                catch {
+                    // 有会话快照时，失败不借用其它 cwd 的文本；下次组装允许重试。
+                    return '';
+                }
+            }
             let cwd;
             try {
                 cwd = source.cwdOf(context);

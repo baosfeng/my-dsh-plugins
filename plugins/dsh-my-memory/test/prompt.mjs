@@ -141,3 +141,21 @@ test('renderMemorySection renders every item it is given, in list order', () => 
   assert.ok(text.indexOf('第一条') < text.indexOf('第二条'), 'store order preserved (newest first)')
   assert.equal(renderMemorySection([], { maxDescLength: 200 }), '', 'empty list → empty text')
 })
+
+test('全局记忆按会话冻结：会话中途修改不广播，新建会话才读新内容', () => {
+  let items = [{ id: 'a', desc: '会话开始时的一条', createdAt: 1, updatedAt: 2 }]
+  const section = createMemorySection({ list: () => items }, {})
+  const agent = { id: 'session-a' }
+
+  const first = section.text({ agent })
+  assert.ok(first.includes('会话开始时的一条'))
+
+  items = [
+    { id: 'a', desc: '会话开始时的一条', createdAt: 1, updatedAt: 2 },
+    { id: 'b', desc: '会话中途保存的新记忆', createdAt: 1, updatedAt: 3 },
+  ]
+  assert.equal(section.text({ agent }), first, '同一会话反复组装仍是首轮快照，不追加 system 更新')
+
+  const fresh = section.text({ agent: { id: 'session-b' } })
+  assert.ok(fresh.includes('会话中途保存的新记忆'), '新会话读取最新全局记忆')
+})

@@ -87,8 +87,8 @@ const strings = {
     saved: () => (isZh() ? '已保存' : 'Saved'),
     saveFailed: () => (isZh() ? '操作失败' : 'Operation failed'),
     globalNote: () => isZh()
-        ? '全局记忆每轮全量注入系统提示词（agent 始终携带，不评分不截断）；存于 $DSH_HOME/memory.json'
-        : 'Every global memory is injected into the system prompt each turn (never scored, never truncated); stored in $DSH_HOME/memory.json',
+        ? '全局记忆在会话开始时全量注入系统提示词（不评分不截断）；进行中修改不追加系统更新，新会话生效；存于 $DSH_HOME/memory.json'
+        : 'Each session gets a full snapshot of global memory in its system prompt at start (never scored, never truncated); later edits apply to new sessions only; stored in $DSH_HOME/memory.json',
     confirmHint: () => isZh() ? '所有新增 / 修改 / 删除都需要你确认' : 'Every add / edit / delete needs your confirmation',
     updatedPrefix: () => (isZh() ? '更新于 ' : 'Updated '),
     updatedAt: (ts) => isZh() ? `更新于 ${new Date(ts).toLocaleString()}` : `Updated ${new Date(ts).toLocaleString()}`,
@@ -147,8 +147,8 @@ const strings = {
     // ── agent 记忆（issue #502）：第四个 tab ──
     agentMemorySection: () => (isZh() ? 'Agent 记忆' : 'Agent memory'),
     agentMemoryNote: () => isZh()
-        ? 'agent 自主维护的跨会话记忆，与上面的全局记忆相互独立。**全局层 + 当前项目的条目每轮全量注入上下文**（其他项目不注入）；这里的时间与副本只给你看，agent 看不到也改不了。项目级记忆只有这一套。'
-        : 'Cross-session memory the agent maintains on its own, independent of the global memory above. Every entry of the global layer and the current project is injected into context each turn (other projects never are); the timestamps and counts below are for you only (the agent cannot see or change them). Project-scoped memory lives only here.',
+        ? 'agent 自主维护的跨会话记忆，与上面的全局记忆相互独立。**全局层 + 当前项目的条目在会话开始时全量注入上下文**（其他项目不注入；进行中修改不追加系统更新，新会话生效）；这里的时间与副本只给你看，agent 看不到也改不了。项目级记忆只有这一套。'
+        : 'Cross-session memory the agent maintains on its own, independent of the global memory above. Every entry of the global layer and the current project is injected at session start (other projects never are; later edits apply to new sessions only); the timestamps and counts below are for you only (the agent cannot see or change them). Project-scoped memory lives only here.',
     agentMemoryEmpty: () => (isZh() ? '还没有记忆' : 'No memories yet'),
     agentMemoryEmptyHint: () => isZh()
         ? '这是正常状态——agent 只在遇到下次会话仍有用、且代码里推不出来的信息时才会写。'

@@ -155,3 +155,31 @@ test('projectPrefixOf 按项目根（最近的 .git 祖先）算前缀', async (
   assert.equal(projectPrefixOf(''), '')
   await rm(root, { recursive: true, force: true })
 })
+
+test('缓存按项目前缀隔离：同一个 1 秒窗口内切换 cwd 不会拿到上一个项目的记忆', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-inject-switch-'))
+  process.env.DSH_HOME = home
+  const base = join(home, 'agent-memory', 'projects')
+  await mkdir(join(base, 'proj-a'), { recursive: true })
+  await mkdir(join(base, 'proj-b'), { recursive: true })
+  await writeFile(join(base, 'proj-a', 'decisions.md'), '- A 项目的决策\n', 'utf8')
+  await writeFile(join(base, 'proj-b', 'decisions.md'), '- B 项目的决策\n', 'utf8')
+
+  let t = 1000
+  const prefixes = { a: 'projects/proj-a/', b: 'projects/proj-b/' }
+  const view = createInjectView({
+    projectNames: () => ({ 'proj-a': 'A', 'proj-b': 'B' }),
+    revalidateMs: 1000,
+    now: () => t,
+    prefixOf: (cwd) => prefixes[cwd] ?? '',
+  })
+
+  assert.match(JSON.stringify(view.groups('a')), /A 项目的决策/)
+  t = 1100
+  const b = view.groups('b')
+  assert.match(JSON.stringify(b), /B 项目的决策/, 'B 项目拿自己的记忆')
+  assert.ok(!JSON.stringify(b).includes('A 项目的决策'), 'B 项目绝不拿到 A 项目的缓存')
+  t = 1200
+  assert.match(JSON.stringify(view.groups('a')), /A 项目的决策/, 'A 的缓存仍独立有效')
+  await rm(home, { recursive: true, force: true })
+})

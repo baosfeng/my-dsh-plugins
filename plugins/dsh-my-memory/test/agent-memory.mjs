@@ -272,6 +272,35 @@ test('读取抛错时保留上一次的正文（绝不让组装挂掉）', async
   assert.match(section.text(), /- 稳定的一条/, '异常沿用上一次结果')
 })
 
+test('异常回退只复用同一 cwd 的正文，绝不能把别的项目的缓存串进来', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
+  let fail = false
+  let cwd = '/work/a'
+  const section = createAgentMemorySection({
+    groups: (requested) => {
+      if (fail) throw new Error('boom')
+      const line = requested === '/work/a' ? 'A 项目的记忆' : 'B 项目的记忆'
+      return {
+        global: {
+          label: '全局层',
+          files: [{ file: 'user.md', role: '用户要求 / 习惯', lines: [line] }],
+        },
+        project: { label: '本项目', files: [] },
+      }
+    },
+    cwdOf: () => cwd,
+  })
+  assert.match(section.text(), /A 项目的记忆/)
+  fail = true
+  assert.match(section.text(), /A 项目的记忆/, '同一个 cwd 允许沿用上一次')
+  cwd = '/work/b'
+  assert.equal(section.text(), '', '换 cwd 后不得拿到 A 项目的回退正文')
+  fail = false
+  assert.match(section.text(), /B 项目的记忆/, '恢复正常后读到 B 项目')
+  fail = true
+  assert.match(section.text(), /B 项目的记忆/, 'B 项目自己的回退正文')
+})
+
 test('memory_list of an unknown prefix is empty', async () => {
   const { createIndexStore, createAgentMemoryStore } = await mods()
   const index = createIndexStore({})

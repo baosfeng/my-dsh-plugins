@@ -17,23 +17,29 @@ import { AGENT_MEMORY_SECTION_ORDER } from '../section-orders.js';
  * 构造系统提示词 section。
  *
  * 同步求值：宿主 section.text() 是同步契约，异步读只会注入上一轮的空值。
- * 读失败 / 计算异常一律保留上一次的文本——宁可旧一轮，也不让组装挂掉。
+ * 读失败 / 计算异常只回退到**同一个 cwd** 上一次的文本——绝不把别的项目的
+ * 缓存借给当前会话，也不让组装挂掉。
  */
 export function createAgentMemorySection(source) {
-    let cached = '';
+    let lastCwd;
+    let lastText = '';
     return {
         name: 'dsh-my-memory:agent-memory',
         order: AGENT_MEMORY_SECTION_ORDER,
         // 记忆正文是用户数据，绝不能当模板解析：一条含 {{...}} 的记忆曾让整轮组装抛错。
         interpolate: false,
         text: (context) => {
+            let cwd;
             try {
-                cached = renderInjection(source.groups(source.cwdOf(context)));
+                cwd = source.cwdOf(context);
+                const text = renderInjection(source.groups(cwd));
+                lastCwd = cwd;
+                lastText = text;
+                return text;
             }
             catch {
-                // 保留上一次的正文
+                return cwd !== undefined && cwd === lastCwd ? lastText : '';
             }
-            return cached;
         },
     };
 }

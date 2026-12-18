@@ -2,8 +2,8 @@
  * dsh-my-memory — agent 记忆的**当前会话视图**（全量注入的数据源）。
  *
  * 为什么同步：宿主组装系统提示词时 section.text() 是同步契约，异步读首轮必空
- * （注入直接丢一轮）。这里同步读 4 个小文件（各 ≤16 KB），并用「路径 + 文件
- * 名 + mtime + 大小」指纹配 1 秒节流，把成本压到窗口内一次 stat。
+ * （注入直接丢一轮）。这里同步读 4 个小文件（各 ≤16 KB），按项目前缀各自
+ * 缓存 1 秒；缓存键是项目前缀，绝不把上一个项目的缓存给另一个项目。
  *
  * 只读两组：全局层（user.md / feedback.md）与**当前项目**（decisions.md /
  * pitfalls.md）。其他项目在这里就不进结果——跨项目污染在数据源处根除。
@@ -128,10 +128,16 @@ function projectLabelOf(prefix: string, names: Record<string, string>): string {
   return label === '' ? '本项目 ' + id.slice(0, 6) : label + '（本项目）'
 }
 
-/** 注入视图：每次组装取一次当前分组（内部节流，窗口内不重复读盘）。 */
+/** 注入视图：每次组装取一次当前分组（按项目前缀节流，窗口内不重复读盘）。 */
 export interface InjectView {
   groups: (cwd: string) => { global: InjectGroup; project: InjectGroup }
 }
+
+/** 注入视图值：全局层 + 一个项目层。 */
+type InjectViewValue = { global: InjectGroup; project: InjectGroup }
+
+/** 按项目前缀保留的缓存条目上限；超出时淘汰最早插入的条目。 */
+const MAX_CACHED_PROJECTS = 32
 
 /** 注入视图的依赖（阈值 / 时钟可注入，测试不必 sleep 真实的一秒）。 */
 export interface InjectViewDeps {
@@ -150,37 +156,47 @@ export function createInjectView(deps: InjectViewDeps): InjectView {
   const revalidateMs = deps.revalidateMs ?? DEFAULT_REVALIDATE_MS
   const now = deps.now ?? Date.now
   const prefixOf = deps.prefixOf ?? projectPrefixOf
-  let checkedAt = Number.NEGATIVE_INFINITY
-  let fingerprint = ''
-  let globalGroup: InjectGroup = { label: '全局层', files: [] }
-  let projectGroup: InjectGroup = { label: '本项目', files: [] }
+  const cache = new Map<string, { checkedAt: number; value: InjectViewValue }>()
+  const empty: InjectViewValue = { global: { label: '全局层', files: [] }, project: { label: '本项目', files: [] } }
 
-  /** 重建两组；读或算失败时抛给调用方吞掉（保留上一次结果）。 */
-  const rebuild = (cwd: string): void => {
-    const prefix = prefixOf(cwd)
+  /** 只按当前项目前缀读两组，不读写其它项目的缓存。 */
+  const build = (prefix: string): InjectViewValue => {
     const globalRead = readGroup('', GLOBAL_FILES)
     const projectRead: ReadGroup =
       prefix === '' ? { stamp: '', perFile: PROJECT_FILES.map(() => []) } : readGroup(prefix, PROJECT_FILES)
-    fingerprint = prefix + '#' + globalRead.stamp + '#' + projectRead.stamp
-    globalGroup = { label: '全局层', files: toFiles(GLOBAL_FILES, globalRead) }
-    projectGroup = {
-      label: prefix === '' ? '本项目' : projectLabelOf(prefix, { ...syncProjectNames(), ...deps.projectNames() }),
-      // 没有项目上下文时整层留空：不猜项目，注入里连空标题都不出现。
-      files: prefix === '' ? [] : toFiles(PROJECT_FILES, projectRead),
+    return {
+      global: { label: '全局层', files: toFiles(GLOBAL_FILES, globalRead) },
+      project: {
+        label: prefix === '' ? '本项目' : projectLabelOf(prefix, { ...syncProjectNames(), ...deps.projectNames() }),
+        // 没有项目上下文时整层留空：不猜项目，注入里连空标题都不出现。
+        files: prefix === '' ? [] : toFiles(PROJECT_FILES, projectRead),
+      },
     }
   }
 
   return {
     groups: (cwd) => {
-      const at = now()
-      if (at - checkedAt < revalidateMs) return { global: globalGroup, project: projectGroup }
-      checkedAt = at
+      let prefix: string
       try {
-        rebuild(cwd)
+        prefix = prefixOf(cwd)
       } catch {
-        // 读失败保留上一次的分组：宁可旧一轮，也不让组装挂掉
+        return empty
       }
-      return { global: globalGroup, project: projectGroup }
+      const at = now()
+      const cached = cache.get(prefix)
+      if (cached !== undefined && at - cached.checkedAt < revalidateMs) return cached.value
+      try {
+        const value = build(prefix)
+        cache.set(prefix, { checkedAt: at, value })
+        if (cache.size > MAX_CACHED_PROJECTS) {
+          const oldest = cache.keys().next().value
+          if (oldest !== undefined) cache.delete(oldest)
+        }
+        return value
+      } catch {
+        // 只回退到**本项目**上一次的结果；没有就返回空，绝不拿别的项目的缓存。
+        return cached?.value ?? empty
+      }
     },
   }
 }

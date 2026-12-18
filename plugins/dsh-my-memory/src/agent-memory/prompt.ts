@@ -46,13 +46,16 @@ export function createAgentMemorySection(source: AgentMemoryInjectSource): {
 } {
   let lastCwd: string | undefined
   let lastText = ''
-  const frozen = freezeBySession<AssembleContextLike>((context) => {
-    const cwd = source.cwdOf(context)
-    const text = renderInjection(source.groups(cwd))
-    lastCwd = cwd
-    lastText = text
-    return text
-  })
+  const frozen = freezeBySession<AssembleContextLike>(
+    (context) => {
+      const cwd = source.cwdOf(context)
+      const text = renderInjection(source.groups(cwd))
+      lastCwd = cwd
+      lastText = text
+      return text
+    },
+    { persist: 'agent-memory' },
+  )
   return {
     name: 'dsh-my-memory:agent-memory',
     order: AGENT_MEMORY_SECTION_ORDER,

@@ -32,7 +32,7 @@ export function createAgentMemorySection(source) {
         lastCwd = cwd;
         lastText = text;
         return text;
-    });
+    }, { persist: 'agent-memory' });
     return {
         name: 'dsh-my-memory:agent-memory',
         order: AGENT_MEMORY_SECTION_ORDER,

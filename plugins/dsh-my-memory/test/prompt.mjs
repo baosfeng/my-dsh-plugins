@@ -8,9 +8,17 @@
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createMemorySection, renderMemorySection, truncateDesc } from '../lib/prompt.js'
 import { DEFAULT_MAX_DESC_LENGTH } from '../lib/memory-text.js'
 import { MEMORY_SECTION_ORDER } from '../lib/section-orders.js'
+
+/** 会话快照会落盘：所有测试都跑在临时 DSH_HOME 上，不写用户真实 ~/.dsh。 */
+const home = mkdtempSync(join(tmpdir(), 'dsh-prompt-'))
+process.env.DSH_HOME = home
+process.on('exit', () => rmSync(home, { recursive: true, force: true }))
 
 /** A fake global store with a fixed item list. */
 function fakeStore(items) {
@@ -158,4 +166,20 @@ test('全局记忆按会话冻结：会话中途修改不广播，新建会话�
 
   const fresh = section.text({ agent: { id: 'session-b' } })
   assert.ok(fresh.includes('会话中途保存的新记忆'), '新会话读取最新全局记忆')
+})
+
+test('会话快照落盘：同一 sessionId 重启后仍用首轮文本，新会话读新内容', () => {
+  let items = [{ id: 'a', desc: '落盘前的初始记忆', createdAt: 1, updatedAt: 2 }]
+  const before = createMemorySection({ list: () => items }, {})
+  const first = before.text({ agent: { id: 'persist-global-session' } })
+  assert.match(first, /落盘前的初始记忆/)
+
+  items = [
+    { id: 'a', desc: '落盘前的初始记忆', createdAt: 1, updatedAt: 2 },
+    { id: 'b', desc: '重启后新写入的记忆', createdAt: 1, updatedAt: 3 },
+  ]
+  // 新实例 = 新进程（WeakMap 已清空）；同一 sessionId 仍应读回首轮落盘快照。
+  const after = createMemorySection({ list: () => items }, {})
+  assert.equal(after.text({ agent: { id: 'persist-global-session' } }), first)
+  assert.match(after.text({ agent: { id: 'persist-global-fresh' } }), /重启后新写入的记忆/)
 })

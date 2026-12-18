@@ -503,11 +503,32 @@ test('有会话键时读取抛错返回空串，恢复后取快照并保持稳�
     },
     cwdOf: () => '/work/a',
   })
-  const agent = { id: 'session-a' }
+  const agent = { id: 'session-error-recover' }
   assert.equal(section.text({ agent }), '', '首次失败不挂掉组装')
   fail = false
   const recovered = section.text({ agent })
   assert.match(recovered, /恢复后的记忆/)
   line = '之后写入的新记忆'
   assert.equal(section.text({ agent }), recovered, '恢复后冻结，不再因写入变化')
+})
+
+test('agent 记忆快照落盘：同一 sessionId 重启后仍用首轮文本，新会话读新内容', async () => {
+  const { createAgentMemorySection } = await import('../lib/agent-memory/prompt.js')
+  let line = '落盘首轮记忆'
+  const makeSection = () =>
+    createAgentMemorySection({
+      groups: () => ({
+        global: { label: '全局层', files: [{ file: 'user.md', role: '用户要求 / 习惯', lines: [line] }] },
+        project: { label: '本项目', files: [] },
+      }),
+      cwdOf: () => '/work/a',
+    })
+
+  const first = makeSection().text({ agent: { id: 'persist-agent-session' } })
+  assert.match(first, /落盘首轮记忆/)
+  line = '重启后新写入的记忆'
+  // 新实例 = 新进程（WeakMap 已清空）；同一 sessionId 仍应读回首轮落盘快照。
+  const after = makeSection()
+  assert.equal(after.text({ agent: { id: 'persist-agent-session' } }), first)
+  assert.match(after.text({ agent: { id: 'persist-agent-fresh' } }), /重启后新写入的记忆/)
 })

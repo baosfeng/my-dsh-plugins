@@ -73,6 +73,8 @@ export function createMemorySection(
     // 记忆正文是用户数据，绝不能被宿主的 {{变量}} 解析器当成模板：
     // 一条含 {{...}} 的记忆曾让整个 prompt 组装抛错、所有回合失败。
     interpolate: false,
-    text: freezeBySession(() => renderMemorySection(globalStore.list(), { maxDescLength })),
+    text: freezeBySession(() => renderMemorySection(globalStore.list(), { maxDescLength }), {
+      persist: 'global-memory',
+    }),
   }
 }

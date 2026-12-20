@@ -6,16 +6,6 @@
     "complexity": 10
   },
   "files": {
-    "plugins/dsh-my-memory/src/index.ts": {
-      "lines": 191,
-      "functions": {
-        "apply": {
-          "line": 83,
-          "lines": 77,
-          "complexity": 3
-        }
-      }
-    },
     "plugins/dsh-my-memory/src/prompts-route.ts": {
       "lines": 186,
       "functions": {
@@ -23,16 +13,6 @@
           "line": 130,
           "lines": 17,
           "complexity": 12
-        }
-      }
-    },
-    "plugins/dsh-my-notify/src/webhook/pusher.ts": {
-      "lines": 135,
-      "functions": {
-        "pushWebhook": {
-          "line": 67,
-          "lines": 38,
-          "complexity": 22
         }
       }
     },
@@ -50,10 +30,6 @@
           "complexity": 1
         }
       }
-    },
-    "plugins/dsh-my-skill-manager/src/client/parts/view.ts": {
-      "lines": 481,
-      "functions": {}
     },
     "plugins/dsh-task-reliability/src/client/parts/settings.ts": {
       "lines": 352,

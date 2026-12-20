@@ -45,6 +45,23 @@ function writeSnapshot(file, text) {
         }
     }
 }
+/** 该会话的落盘快照路径；未配置 persist 分区或无 session id 时 undefined。 */
+function snapshotFileOf(persist, agent) {
+    if (persist === undefined)
+        return undefined;
+    const id = typeof agent.id === 'string' && agent.id !== '' ? agent.id : undefined;
+    return id === undefined ? undefined : snapshotFile(persist, id);
+}
+/** 复用首轮落盘的快照并写进进程内缓存；没有可用快照时 undefined。 */
+function reuseSnapshot(file, agent, frozen) {
+    if (file === undefined)
+        return undefined;
+    const saved = readSnapshot(file);
+    if (saved === undefined)
+        return undefined;
+    frozen.set(agent, saved);
+    return saved;
+}
 /**
  * 把 section 文本按会话冻结：同一 Agent 对象第一次渲染的结果此后原样返回；
  * 给了 persist 分区时，同一 sessionId 跨进程也复用首轮落盘的快照。
@@ -62,15 +79,10 @@ export function freezeBySession(render, options = {}) {
         const hit = frozen.get(agent);
         if (hit !== undefined)
             return hit;
-        const id = typeof agent.id === 'string' && agent.id !== '' ? agent.id : undefined;
-        const file = options.persist !== undefined && id !== undefined ? snapshotFile(options.persist, id) : undefined;
-        if (file !== undefined) {
-            const saved = readSnapshot(file);
-            if (saved !== undefined) {
-                frozen.set(agent, saved);
-                return saved;
-            }
-        }
+        const file = snapshotFileOf(options.persist, agent);
+        const saved = reuseSnapshot(file, agent, frozen);
+        if (saved !== undefined)
+            return saved;
         const text = render(context);
         frozen.set(agent, text);
         if (file !== undefined)

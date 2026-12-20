@@ -141,7 +141,8 @@ export function createPromptsStore(options = {}) {
             if (core !== undefined)
                 core.dispose();
         },
-        list: () => core.list(),
+        // 首启时种子迁移/首读是异步的：core 尚未创建前 list() 不能抛（系统提示词组装是同步的）
+        list: () => core?.list() ?? [],
         ...actions,
     };
 }

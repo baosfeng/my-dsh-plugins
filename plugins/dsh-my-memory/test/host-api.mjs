@@ -102,7 +102,7 @@ async function boot(overrides) {
     },
     ...(overrides ?? {}),
   }
-  apply(ctx)
+  await apply(ctx)
   return { ctx, logs, getRoute: () => apiHolder.get() }
 }
 
@@ -153,7 +153,7 @@ test('apply registers memory_save and its pre-execute user-consent gate (issue #
       return () => {}
     },
   }
-  apply(ctx)
+  await apply(ctx)
   const saveTool = registered.find((t) => t.name === 'memory_save')
   assert.ok(saveTool, 'memory_save tool registered')
   assert.deepEqual(saveTool.parameters.required, ['desc'], 'desc is the only required parameter')
@@ -403,7 +403,7 @@ test('fence: explicitly trusted hosts are allowed', async () => {
       return () => {}
     },
   }
-  apply(ctx)
+  await apply(ctx)
   const res = makeResponse()
   await holder.get().handler(
     makeRequest('GET', '/my-memory/api/memory?scope=global', undefined, {
@@ -439,7 +439,7 @@ test('fence: DSH 0.2.1 从 webStartup.trustedHosts 取信任源（webRuntime 已
       return () => {}
     },
   }
-  apply(ctx)
+  await apply(ctx)
   const res = makeResponse()
   await holder.get().handler(
     makeRequest('GET', '/my-memory/api/memory?scope=global', undefined, {

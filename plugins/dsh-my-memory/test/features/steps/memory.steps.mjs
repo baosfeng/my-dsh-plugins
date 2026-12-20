@@ -5,7 +5,7 @@
  * section and the memory_query tool — mirroring test/host-api.mjs,
  * test/prompt.mjs and test/tool.mjs.
  */
-import { When, Then, After, setWorldConstructor } from '@cucumber/cucumber'
+import { When, Then, After, Before, setWorldConstructor } from '@cucumber/cucumber'
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { dirSync } from 'tmp'
@@ -28,10 +28,10 @@ class World {
     this.policy = 'ask'
     this.sessionId = undefined
     this.lastDesc = ''
-    this.boot()
+    this.ready = this.boot()
   }
 
-  boot(config) {
+  async boot(config) {
     const ctx = {
       logger: { info: () => {}, warn: () => {} },
       webRuntime: { trustedHosts: [] },
@@ -69,7 +69,7 @@ class World {
       },
     }
     this.ctx = ctx
-    apply(ctx, config ?? this.defaultConfig())
+    await apply(ctx, config ?? this.defaultConfig())
   }
 
   /** 本次挂载的插件配置（saveApproval 仅在场景显式设置时出现）。 */
@@ -80,14 +80,14 @@ class World {
   }
 
   /** 设置本会话的审批策略 + saveApproval 并重新挂载（issue #208）。 */
-  setPolicy(sessionId, policy, saveApproval) {
+  async setPolicy(sessionId, policy, saveApproval) {
     this.sessionId = sessionId
     this.policy = policy
     this.saveApproval = saveApproval
     this.events.length = 0
     this.sections.length = 0
     this.tools.length = 0
-    this.boot()
+    await this.boot()
   }
 
   /** 本会话的假 session（宿主 Session 的 seq + eventAt 契约，issue #208）。 */
@@ -199,6 +199,10 @@ function makeRequest(method, url, body) {
 }
 
 setWorldConstructor(World)
+
+Before(async function () {
+  await this.ready
+})
 
 // 落盘是 fire-and-forget 的（防抖 timer → 异步 writeFile+rename 串行链），写链没结清就
 // 删除会撞 ENOTEMPTY。交给 Node 内置重试（覆盖 EBUSY/EMFILE/ENFILE/ENOTEMPTY/EPERM，
@@ -389,9 +393,12 @@ Then('section 文本不包含 {string}', function (desc) {
 })
 
 // ── 场景 15-17：权限模式感知的保存策略（issue #208）+ 来源标记（#209）────
-When('会话 {string} 的审批策略为 {string} 且 saveApproval 为 {string}', function (sessionId, policy, saveApproval) {
-  this.setPolicy(sessionId, policy, saveApproval)
-})
+When(
+  '会话 {string} 的审批策略为 {string} 且 saveApproval 为 {string}',
+  async function (sessionId, policy, saveApproval) {
+    await this.setPolicy(sessionId, policy, saveApproval)
+  },
+)
 
 Then('未写入任何记忆', async function () {
   const value = await this.callTool({})
@@ -692,7 +699,7 @@ When('用户删除提示词 {string}', async function (title) {
   assert.equal(r.status, 200, 'delete succeeded')
 })
 
-When('以 maxPromptItems 为 {int} 重载提示词能力', function (maxPromptItems) {
+When('以 maxPromptItems 为 {int} 重载提示词能力', async function (maxPromptItems) {
   // 换全新 DSH_HOME 重挂载（提示词文件不存在 → 只迁入种子），并把条目上限压到
   // maxPromptItems（安全阀断言：超出即拒绝，绝不静默扩容）。
   const home = dirSync({ unsafeCleanup: true, prefix: 'dmm-feature-prompts-' }).name
@@ -701,5 +708,5 @@ When('以 maxPromptItems 为 {int} 重载提示词能力', function (maxPromptIt
   this.sections.length = 0
   this.tools.length = 0
   this.events.length = 0
-  this.boot({ maxPromptItems })
+  await this.boot({ maxPromptItems })
 })

@@ -82,7 +82,7 @@ function maxEntryLengthOf(config: MemoryConfig | undefined): number {
     : DEFAULT_MAX_ENTRY_LENGTH
 }
 
-export function apply(ctx: DshContext, config: MemoryConfig): void {
+export async function apply(ctx: DshContext, config: MemoryConfig): Promise<void> {
   const globalStore = createStore({ file: globalMemoryFile() })
   // 全局提示词（issue #465）：**独立文件 + 独立 store**，与记忆不共享任何结构。
   // 种子迁移发生在 store 首次读之前（见 prompts-store.ts 的顺序约束）。
@@ -91,6 +91,11 @@ export function apply(ctx: DshContext, config: MemoryConfig): void {
     logger: ctx.logger,
     maxItems: config?.maxPromptItems,
     maxLength: config?.maxPromptLength,
+  })
+  // 首次启动（prompts.json 不存在）要先等种子迁移与首读完成，再注册 section：
+  // 否则首次系统提示词组装会在 core 创建前同步调用 list()（实测报 TypeError）。
+  await promptsStore.load().catch((error) => {
+    ctx.logger?.warn(`[dsh-my-memory] 全局提示词加载失败（继续运行，提示词暂缺）：${String(error)}`)
   })
 
   const loadPromise = globalStore.load().catch(() => {})

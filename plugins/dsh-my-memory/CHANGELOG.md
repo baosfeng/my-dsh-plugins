@@ -4,6 +4,7 @@
 
 ### 修复
 
+- fix(dsh-my-memory): 修复全新 DSH_HOME 首启竞态——提示词种子迁移/首读是异步的，首次系统提示词组装会在内核创建前同步调用 `list()` 抛 `Cannot read properties of undefined (reading 'list')`；`apply` 现等待 prompt store 就绪，`list()` 就绪前返回 `[]`
 - fix(dsh-my-memory): 五个 system prompt section 传入中文 replacement 前言，覆盖宿主默认英文模板（`The following replaces...`）
 - fix(dsh-my-memory): 全局记忆与 agent 记忆按会话首次组装冻结快照并落盘；记忆写入不再向进行中的会话追加 system 提示词更新，重启/续跑同一会话也不重读，新会话才读取新内容
 - fix(dsh-my-memory): 撤回语言锚点每步重申——真实会话 201 次锚点更新期间 97% 的 reasoning 仍为英文，单会话还累积约 24 万字符重复文本；锚点改回恒定文本，只在会话首次组装注入一次

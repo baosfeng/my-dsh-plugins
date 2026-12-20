@@ -173,7 +173,8 @@ export function createPromptsStore(options: PromptsStoreOptions = {}): PromptSto
       // 内核尚未创建（种子迁移在飞）时无挂起写需要 drain
       if (core !== undefined) core.dispose()
     },
-    list: () => core.list(),
+    // 首启时种子迁移/首读是异步的：core 尚未创建前 list() 不能抛（系统提示词组装是同步的）
+    list: () => core?.list() ?? [],
     ...actions,
   }
 }

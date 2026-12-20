@@ -29,6 +29,15 @@ test('prompts live in their own file, separate from every memory file', () => {
   assert.ok(!promptsFile().includes('/projects/'), 'no project scope')
 })
 
+test('list() before the async seed/load is ready returns [] instead of throwing', async () => {
+  const file = join(dir, 'seed-first-sync.json')
+  const store = createPromptsStore({ file, debounceMs: 30 })
+  assert.deepEqual(store.list(), [], '首次组装同步 list() 不能抛（core 尚未创建）')
+  await store.load()
+  assert.equal(store.list().length, 1, 'load 完成后种子可用')
+  store.dispose()
+})
+
 test('seed migration writes builtin:think-zh enabled once, non-destructively', async () => {
   const file = join(dir, 'seed-a.json')
   const store = createPromptsStore({ file, debounceMs: 30 })

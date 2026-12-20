@@ -88,7 +88,7 @@ async function boot(overrides, config) {
     },
     ...(overrides ?? {}),
   }
-  apply(ctx, config)
+  await apply(ctx, config)
   return { ctx, sections, getRoute: () => route }
 }
 

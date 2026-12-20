@@ -10,11 +10,9 @@
  * 改完下一轮组装即生效；全局提示词段通过 `excludeBuiltins` 把这条让出来，
  * 保证同一份正文在初始系统提示词里只出现一次。
  *
- * **每次组装都重申**：宿主的 system prompt 是增量更新——section 文本不变时不会重发。
- * 只注入一次时，1214 在 8 个五轮会话里有 4 个中途切回英文思考；让本段文本每步
- * 带上递增的重申序号和时间戳（规则正文不变），宿主便会在每步追加一次 system 更新
- * 携带锚点。隔离实例：基线 4/8 个会话全程中文；同机制变体 12/12（p=0.014），
- * 与实现等价的「单锚点 + 时间戳」组 8/8（p=0.0385），真实 dsh-my-memory 集成 4/4。
+ * **只在首次组装注入（文本恒定）**：此前曾在正文末尾追加「第 N 次重申 +
+ * 时间戳」触发宿主每步增量更新；真实会话里 201 次锚点更新期间 97% 的 reasoning
+ * 仍是英文，且单会话累积 24 万字符重复文本，既贵又无效，已撤回。
  *
  * **关闭方式**：在设置页把该条停用或删除，本段输出空串，渲染器丢弃。
  */
@@ -27,8 +25,6 @@ export const LANGUAGE_ANCHOR_BUILTIN = 'builtin:think-zh';
 /** 构建语言锚点 section（text 为 provider：每次组装读内存态，改动下一轮生效）。 */
 export function createLanguageAnchorSection(source, config) {
     const maxLength = Number.isInteger(config?.maxLength) && config.maxLength > 0 ? config.maxLength : DEFAULT_MAX_PROMPT_LENGTH;
-    // 每步递增：只用于触发宿主对 section 的增量更新，规则正文保持不变。
-    let reassertions = 0;
     return {
         name: LANGUAGE_ANCHOR_SECTION_NAME,
         order: LANGUAGE_ANCHOR_SECTION_ORDER,
@@ -45,8 +41,7 @@ export function createLanguageAnchorSection(source, config) {
             if (item === undefined)
                 return '';
             const text = (item.text.length <= maxLength ? item.text : item.text.slice(0, maxLength) + '…').trim();
-            reassertions += 1;
-            return `${text}\n\n（以上语言规则第 ${reassertions} 次重申，${new Date().toISOString()}，始终有效。）`;
+            return text;
         },
     };
 }

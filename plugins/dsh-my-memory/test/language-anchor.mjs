@@ -45,24 +45,22 @@ test('carries the builtin:think-zh body from the prompts store', () => {
   assert.ok(section.text({}).startsWith(body.trim()), '正文逐字来自全局提示词条目')
 })
 
-test('reasserts the anchor on every assembly with a fresh revision suffix', () => {
+test('text is stable across assemblies (no per-step system update / no reassertion cost)', () => {
   const body = '## 输出语言规则\n\n思考过程必须使用简体中文。'
   const section = createLanguageAnchorSection(fakeStore([seed(body)]), {})
   const first = section.text({})
   const second = section.text({})
-  assert.notEqual(first, second, '每次组装都必须变化，否则宿主不会重发 section')
-  assert.ok(first.startsWith(body.trim()), '规则正文不变')
-  assert.ok(second.startsWith(body.trim()))
-  assert.match(first, /第 1 次重申/)
-  assert.match(second, /第 2 次重申/)
+  assert.equal(first, second, '文本恒定：宿主不会每步追加 system 更新')
+  assert.equal(first, body.trim(), '只返回正文，不附加序号/时间戳')
+  assert.ok(!first.includes('重申'))
 })
 
-test('a disabled entry costs no reassertion and re-enabling starts at one', () => {
+test('disabled → empty; re-enabling returns to the body', () => {
   const items = [seed('规则', false)]
   const section = createLanguageAnchorSection(fakeStore(items), {})
   assert.equal(section.text({}), '')
   items[0] = seed('规则', true)
-  assert.match(section.text({}), /第 1 次重申/)
+  assert.equal(section.text({}), '规则')
 })
 
 test('disabled / deleted / missing entry → empty string (zero cost)', () => {

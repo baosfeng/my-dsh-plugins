@@ -29,7 +29,13 @@ import { createTrustFence } from 'dsh-shared'
 import { DEFAULT_MAX_ENTRY_LENGTH } from './memory-text.js'
 import { createMemorySection } from './prompt.js'
 import { createPromptsSection } from './prompts.js'
-import { createLanguageAnchorSection, LANGUAGE_ANCHOR_BUILTIN } from './language-anchor.js'
+import { LANGUAGE_ANCHOR_FRONT_SECTION_ORDER, LANGUAGE_ANCHOR_SECTION_ORDER } from './section-orders.js'
+import {
+  createLanguageAnchorSection,
+  LANGUAGE_ANCHOR_BUILTIN,
+  LANGUAGE_ANCHOR_FRONT_SECTION_NAME,
+  LANGUAGE_ANCHOR_SECTION_NAME,
+} from './language-anchor.js'
 import { createPtcDeclarationSection } from './ptc-declaration.js'
 import { createPromptsStore, promptsFile } from './prompts-store.js'
 import { createStore, globalMemoryFile, projectIdOf } from './store.js'
@@ -193,29 +199,40 @@ function registerPromptsSection(
 }
 
 /**
- * 注册语言锚点 section：排在系统提示词最末（见 section-orders.ts）。
+ * 注册语言锚点 sections：系统提示词最前（-1200）与最末（10230）各一份。
+ *
+ * 位置实验（1214 真实子会话，4 会话/组）：仅最末 mean reasoning 汉字占比 0.13、
+ * 1/4 会话全中文；仅最前 0.34、1/4；首尾各一份 0.71、4/4（10/10 条 reasoning ≥0.5）。
+ * 两份都是静态文本，不会触发每步 system 更新。
  *
  * 正文来自全局提示词 store 的 builtin:think-zh——用户照旧在设置页编辑，
  * 这里只负责换个注入位置；同一份正文由全局提示词段通过 excludeBuiltins 让出，
- * 全系统提示词里只出现一次。注册失败降级为不注入，不影响其他能力。
+ * 锚点段前后各出现一次。注册失败降级为不注入，不影响其他能力。
  */
 function registerLanguageAnchorSection(
   ctx: DshContext,
   promptsStore: ReturnType<typeof createPromptsStore>,
   config: MemoryConfig,
 ): void {
-  ctx.effect(() => {
-    try {
-      return ctx.systemPrompt?.section(
-        createLanguageAnchorSection(promptsStore, {
-          maxLength: Number.isInteger(config?.maxPromptLength) ? config.maxPromptLength : undefined,
-        }),
-      )
-    } catch (error) {
-      ctx.logger?.warn(`[dsh-my-memory] 语言锚点 section 注册失败（已降级：不注入）：${String(error)}`)
-      return () => {}
-    }
-  }, 'dsh-my-memory: language anchor prompt section')
+  const anchorOptions = {
+    maxLength: Number.isInteger(config?.maxPromptLength) ? config.maxPromptLength : undefined,
+  }
+  const register = (name: string, order: number, label: string) => {
+    ctx.effect(() => {
+      try {
+        return ctx.systemPrompt?.section(createLanguageAnchorSection(promptsStore, anchorOptions, { name, order }))
+      } catch (error) {
+        ctx.logger?.warn(`[dsh-my-memory] 语言锚点 section 注册失败（已降级：不注入）：${String(error)}`)
+        return () => {}
+      }
+    }, label)
+  }
+  register(
+    LANGUAGE_ANCHOR_FRONT_SECTION_NAME,
+    LANGUAGE_ANCHOR_FRONT_SECTION_ORDER,
+    'dsh-my-memory: language anchor prefix',
+  )
+  register(LANGUAGE_ANCHOR_SECTION_NAME, LANGUAGE_ANCHOR_SECTION_ORDER, 'dsh-my-memory: language anchor prompt section')
 }
 
 /** 注册写操作 API（/my-memory/api，需用户同意标记）。 */

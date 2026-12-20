@@ -1,7 +1,7 @@
 /**
  * dsh-my-memory — 语言锚点注入测试。
  *
- * 钉死：① 固定字面量名 + 排到系统提示词最末（PTC 之后）；
+ * 钉死：① 固定字面量名 + 首（-1200）/ 尾（10230，PTC 之后）各一份；
  * ② 正文取自全局提示词 store 的 builtin:think-zh（只换通道、不复制文案）；
  * ③ 停用/删除即空串，渲染器丢弃、零字节；④ provider 读内存态、下一轮即生效。
  */
@@ -9,10 +9,15 @@ import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import {
   LANGUAGE_ANCHOR_BUILTIN,
+  LANGUAGE_ANCHOR_FRONT_SECTION_NAME,
   LANGUAGE_ANCHOR_SECTION_NAME,
   createLanguageAnchorSection,
 } from '../lib/language-anchor.js'
-import { LANGUAGE_ANCHOR_SECTION_ORDER, PTC_DECLARATION_SECTION_ORDER } from '../lib/section-orders.js'
+import {
+  LANGUAGE_ANCHOR_FRONT_SECTION_ORDER,
+  LANGUAGE_ANCHOR_SECTION_ORDER,
+  PTC_DECLARATION_SECTION_ORDER,
+} from '../lib/section-orders.js'
 
 /** 假 store：list() 返回固定数组（与真实 store 同契约）。 */
 function fakeStore(items) {
@@ -37,6 +42,28 @@ test('section name is a fixed literal, order trails the whole prompt', () => {
   assert.ok(section.order > PTC_DECLARATION_SECTION_ORDER, '语言锚点是系统提示词最后一段')
   assert.ok(section.order > 10200, '排在宿主固定段之后，紧贴对话历史')
   assert.equal(section.interpolate, false, '正文是用户数据，不能被宿主当模板解析')
+})
+
+test('front anchor shares the body with a distinct name and sits before everything', () => {
+  const body = '## 输出语言规则\n\n思考过程必须使用简体中文。'
+  const store = fakeStore([seed(body)])
+  const end = createLanguageAnchorSection(store, {})
+  const front = createLanguageAnchorSection(
+    store,
+    {},
+    {
+      name: LANGUAGE_ANCHOR_FRONT_SECTION_NAME,
+      order: LANGUAGE_ANCHOR_FRONT_SECTION_ORDER,
+    },
+  )
+  assert.notEqual(front.name, end.name, '首尾 section 不能同名（宿主按 name 去重）')
+  assert.equal(front.name, 'dsh-my-memory:language-anchor-prefix')
+  assert.equal(front.order, LANGUAGE_ANCHOR_FRONT_SECTION_ORDER)
+  assert.ok(front.order < 0 && front.order < end.order, '前置锚点排在系统提示词最前')
+  assert.equal(front.text({}), end.text({}), '首尾同一份正文')
+  assert.equal(front.interpolate, false)
+  assert.equal(front.replacement, `以下内容替换早先来自 ${front.name} 的指令。`)
+  assert.equal(end.order, LANGUAGE_ANCHOR_SECTION_ORDER)
 })
 
 test('carries the builtin:think-zh body from the prompts store', () => {

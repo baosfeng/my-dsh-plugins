@@ -5,11 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.15] - 2026-12-27
 
 ### 变更
 
 - fix(host-compat): 适配 DSH 0.4.0-rc.1——timer 服务键迁移到 `std:timer`（局部 inject 与读取兼容新键，旧宿主 `timer` 保留回退）
+- chore(dsh-my-guardian): 已装宿主升 0.3.0-rc.4，更新 host-events 取证版本
 
 ## [0.4.14] - 2026-12-13
 

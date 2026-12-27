@@ -1,7 +1,7 @@
 /**
  * dsh-my-guardian — DSH 运行时类型声明（server 端）。
  *
- * 手写最小契约：插件只用 ctx 的少量 API（on / effect / get / logger / timer / loader）。
+ * 手写最小契约：插件只用 ctx 的少量 API（on / effect / get / logger / std.timer / timer / loader）。
  * DSH 运行时模块（cordis / webServer / webStartup）由宿主提供，本声明是插件与
  * 运行时之间的类型契约。信任源经 dsh-shared createTrustFence 现读（0.2.1 起
  * webStartup.trustedHosts + webServer.host），不再直接依赖 webRuntime。
@@ -101,14 +101,16 @@ export interface DshContext {
   on(event: string, handler: EventHandler): () => void
   /** 注册副作用（返回 disposer 的注册函数直接返回其返回值）。 */
   effect(callback: () => void | (() => void), label?: string): void
-  /** 读取可选服务（未加载返回 undefined）。 */
-  get<T>(name: string): T | undefined
+  /** 读取可选服务（未加载返回 undefined；strict=false 时不要求提供方已 active）。 */
+  get<T>(name: string, strict?: boolean): T | undefined
   /** 日志。 */
   logger?: LoggerService
   /** loader 服务。 */
   loader: LoaderService
-  /** timer 服务。 */
-  timer: TimerService
+  /** 0.4+ 的 timer 服务（服务键 std:timer，经 ctx.std.timer 读取）。 */
+  std?: { timer?: TimerService }
+  /** 0.3 及更早宿主的 timer 服务（0.4 起移到 std:timer）。 */
+  timer?: TimerService
   /** webServer 服务（可选）。 */
   webServer?: WebServerService
 }

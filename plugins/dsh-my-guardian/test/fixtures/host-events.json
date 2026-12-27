@@ -131,7 +131,7 @@
     ]
   },
   "installed": {
-    "version": "0.3.0-rc.4",
+    "version": "0.4.0-rc.1",
     "source": "已安装宿主：node_modules/@deepseek-ai/*/lib 的 .d.ts 声明与 .js 派发",
     "events": [
       "agent-preset/selected",
@@ -187,9 +187,11 @@
       "working-directory/access",
       "workspace/session-activity",
       "workspace/session-archived",
+      "workspace/session-deleted",
       "workspace/session-stop",
       "workspace/session-unarchiving",
-      "worktree/cleanup"
+      "worktree/cleanup",
+      "worktree/session-changed"
     ]
   },
   "fallbackEvidence": {

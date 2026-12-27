@@ -56,6 +56,29 @@ export const name = 'dsh-my-guardian';
 export const inject = [];
 /** Fallback poll interval for the staged file when fs.watch is unavailable. */
 const POLL_MS = 4000;
+/** timer 服务键：0.4+ 为 std:timer；旧宿主仍为 timer（get 不要求服务已激活）。 */
+function timerServiceKey(ctx) {
+    try {
+        if (ctx.get('std:timer', false) !== undefined)
+            return 'std:timer';
+    }
+    catch {
+        // 旧宿主 / 最小 mock 的 get 可能抛错：回退旧键
+    }
+    return 'timer';
+}
+/** 读取注入后的 timer 服务：新宿主在 ctx.std.timer，旧宿主在 ctx.timer。 */
+function timerOf(ctx) {
+    const timer = ctx.std?.timer ?? ctx.timer;
+    if (timer !== undefined)
+        return timer;
+    try {
+        return ctx.get('std:timer') ?? ctx.get('timer');
+    }
+    catch {
+        return undefined;
+    }
+}
 /** 返回 shared（含 `flushPersist()` 确定性就绪信号）供宿主/测试等待落盘；Cordis 忽略返回值。 */
 export function apply(ctx) {
     // Watchdog self-protection: the guardian itself must never take the process
@@ -70,7 +93,7 @@ export function apply(ctx) {
     }
 }
 /**
- * 以局部 inject 等待 loader/timer 后初始化（见上方 inject 注释）。
+ * 以局部 inject 等待 loader 与 timer（0.4+ 服务键 std:timer）后初始化（见上方 inject 注释）。
  *
  * - 服务已就绪：cordis 同步回调 → 返回 shared（行为与旧实现一致）；
  * - 服务晚到：apply 先返回 undefined（宿主忽略返回值），就绪后回调初始化；
@@ -86,7 +109,7 @@ function applyWithScopedServices(ctx) {
         return applyInner(ctx);
     let shared;
     let initialized = false;
-    inject.call(hostCtx, ['loader', 'timer'], (scoped) => {
+    inject.call(hostCtx, ['loader', timerServiceKey(hostCtx)], (scoped) => {
         initialized = true;
         // 回调可能是**异步**的（服务晚到才触发）：此时异常不再落在外层 try/catch 里，
         // 必须在这里兜住——看门狗自身绝不能把进程带崩（fail-loud 会 exit 1）。
@@ -209,7 +232,12 @@ function startWatchers(ctx, shared) {
     catch {
         shared.watcher = null;
     }
-    ctx.timer.interval(() => {
+    const timer = timerOf(ctx);
+    if (timer === undefined) {
+        ctx.logger?.warn('[dsh-my-guardian] timer 服务不可用 — 仅保留 fs.watch 轮询降级');
+        return;
+    }
+    timer.interval(() => {
         if (!shared.ready)
             return;
         shared.ensureApi();

@@ -590,3 +590,30 @@ test('loader/timer 就绪时经局部 inject 初始化（声明式依赖保留�
   const teardown = (ctx.fakeEffects ?? []).find((e) => e.label === 'dsh-my-guardian: teardown')
   await teardown?.disposer()
 })
+
+test('0.4 宿主 std:timer 经局部 inject 初始化并启动轮询', async () => {
+  const fake = makeLoaderAndTree()
+  const ctx = makeCtx(fake)
+  const ticks = []
+  const stdTimer = {
+    interval: (callback) => {
+      ticks.push(callback)
+      return () => {}
+    },
+  }
+  ctx.timer = undefined
+  ctx.std = { timer: stdTimer }
+  const originalGet = ctx.get.bind(ctx)
+  ctx.get = (name, _strict) => (name === 'std:timer' ? stdTimer : originalGet(name))
+  let received = null
+  ctx.inject = (names, cb) => {
+    received = names
+    cb(ctx)
+  }
+  const shared = apply(ctx)
+  assert.deepEqual([...(received ?? [])].sort(), ['loader', 'std:timer'], '局部 inject 声明 std:timer')
+  assert.ok(shared !== undefined, '服务就绪 → 正常初始化')
+  assert.equal(ticks.length, 1, 'std.timer.interval 被调用')
+  const teardown = (ctx.fakeEffects ?? []).find((e) => e.label === 'dsh-my-guardian: teardown')
+  await teardown?.disposer()
+})

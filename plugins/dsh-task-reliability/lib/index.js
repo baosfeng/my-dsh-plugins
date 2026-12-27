@@ -6,7 +6,7 @@
  *  1. 任务注册表（持久化 $DSH_HOME/task-reliability.json，原子写 + 防抖）：
  *     手动（页面/API/远程 hook）注册任务；开启自动跟踪后，会话存在活动
  *     goal 时保守自动登记。
- *  2. 模型超时/请求失败自动重试：`agent/request-error` waterfall 接管
+ *  2. 模型超时/请求失败自动重试：`agent/request-finish` waterfall 接管（仅失败尝试）
  *     超时/瞬态类失败（TIMEOUT/ETIMEDOUT/ECONNRESET/TRANSPORT 等），带
  *     指数退避与次数上限；其余失败委托 next()。
  *  3. 任务未完成自动继续：`agent/turn-stopping` serial 监听，存在活动任务

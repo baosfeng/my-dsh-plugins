@@ -3,7 +3,8 @@
  * a mocked context and asserts the core behaviors:
  *  - task registry: register validation, state transitions, persistence,
  *    corrupt-file fallback;
- *  - request-error retry: timeout-class codes → `{ kind: 'retry' }`, other
+ *  - request-finish retry: timeout-class failure codes → `{ kind: 'retry' }`,
+ *    successful finishes delegate to next, other
  *    codes → next(), retry cap, abort guard;
  *  - turn-stopping auto-continue: steer injection, subagent skip, verify-mode
  *    skip, loop cap, cooldown, dedupe;
@@ -333,10 +334,10 @@ test('超时类错误返回 retry 且不调用 next', async () => {
   let nextCalled = false
   const action = await dispatchOne(
     env.listeners,
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: env.mainAgent,
-      failure: { code: 'TIMEOUT', message: 'stream idle' },
+      reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'stream idle' } },
       signal: { aborted: false },
     },
     () => {
@@ -353,10 +354,30 @@ test('非超时类错误委托 next', async () => {
   let nextCalled = false
   const action = await dispatchOne(
     env.listeners,
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: env.mainAgent,
-      failure: { code: 'INVALID_ARGUMENT', message: 'bad request' },
+      reason: { kind: 'error', failure: { code: 'INVALID_ARGUMENT', message: 'bad request' } },
+      signal: { aborted: false },
+    },
+    () => {
+      nextCalled = true
+      return Promise.resolve(undefined)
+    },
+  )
+  assert.equal(action, undefined)
+  assert.equal(nextCalled, true)
+})
+
+test('正常完成（reason.kind=stop）委托 next 不重试', async () => {
+  const env = boot()
+  let nextCalled = false
+  const action = await dispatchOne(
+    env.listeners,
+    'agent/request-finish',
+    {
+      agent: env.mainAgent,
+      reason: { kind: 'stop' },
       signal: { aborted: false },
     },
     () => {
@@ -372,15 +393,15 @@ test('重试超过上限后委托 next', async () => {
   const env = boot({ retryMax: 2 })
   const payload = {
     agent: env.mainAgent,
-    failure: { code: 'TIMEOUT', message: 'x' },
+    reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'x' } },
     signal: { aborted: false },
   }
-  const first = await dispatchOne(env.listeners, 'agent/request-error', payload, () => Promise.resolve(undefined))
+  const first = await dispatchOne(env.listeners, 'agent/request-finish', payload, () => Promise.resolve(undefined))
   assert.equal(first.kind, 'retry')
-  const second = await dispatchOne(env.listeners, 'agent/request-error', payload, () => Promise.resolve(undefined))
+  const second = await dispatchOne(env.listeners, 'agent/request-finish', payload, () => Promise.resolve(undefined))
   assert.equal(second.kind, 'retry')
   let nextCalled = false
-  const third = await dispatchOne(env.listeners, 'agent/request-error', payload, () => {
+  const third = await dispatchOne(env.listeners, 'agent/request-finish', payload, () => {
     nextCalled = true
     return Promise.resolve(undefined)
   })
@@ -393,10 +414,10 @@ test('请求已中止时不重试', async () => {
   let nextCalled = false
   const action = await dispatchOne(
     env.listeners,
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: env.mainAgent,
-      failure: { code: 'TIMEOUT', message: 'x' },
+      reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'x' } },
       signal: { aborted: true },
     },
     () => {
@@ -1433,10 +1454,10 @@ test('请求失败自动重试输出 [dsh-task-reliability] info 日志', async 
   const env = boot()
   await dispatchOne(
     env.listeners,
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: env.mainAgent,
-      failure: { code: 'TIMEOUT', message: 'stream idle' },
+      reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'stream idle' } },
       signal: { aborted: false },
     },
     () => Promise.resolve(undefined),

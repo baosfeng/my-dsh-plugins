@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### 变更
+
+- fix(host-compat): 适配 DSH 0.4.0-rc.1——自动重试改用 `agent/request-finish`（旧 `agent/request-error` 已移除）；仅对 `reason.kind` 为 `error`/`aborted` 的失败尝试按 `reason.failure.code` 重试，正常完成委托 `next()`
+
 ## [0.4.14] - 2026-12-13
 
 ### 变更

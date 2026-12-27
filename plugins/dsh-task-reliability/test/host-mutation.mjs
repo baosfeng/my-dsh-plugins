@@ -3,7 +3,7 @@
  * Kills surviving mutants by asserting exact behaviors the smoke/edge tests
  * leave unasserted: fence variants (trusted hosts / origin / cross-site),
  * loadStore mode parsing, summarizeSession event extraction, verify
- * conclusion parsing branches, request-error retryable-code config, and
+ * conclusion parsing branches, request-finish retryable-code config, and
  * trigger action branches.
  */
 import { test, afterAll } from 'vitest'
@@ -361,10 +361,10 @@ test('config 可关闭重试并自定义重试码', async () => {
   // 自定义码命中
   const hit = await dispatchOne(
     env.listeners,
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: env.mainAgent,
-      failure: { code: 'CUSTOM_TIMEOUT', message: 'x' },
+      reason: { kind: 'error', failure: { code: 'CUSTOM_TIMEOUT', message: 'x' } },
       signal: { aborted: false },
     },
     () => Promise.resolve(undefined),
@@ -374,10 +374,10 @@ test('config 可关闭重试并自定义重试码', async () => {
   let nextCalled = false
   await dispatchOne(
     env.listeners,
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: env.mainAgent,
-      failure: { code: 'TIMEOUT', message: 'x' },
+      reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'x' } },
       signal: { aborted: false },
     },
     () => {

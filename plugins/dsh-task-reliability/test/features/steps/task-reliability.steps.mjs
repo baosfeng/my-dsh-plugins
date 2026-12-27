@@ -87,10 +87,10 @@ When('再次为会话 {string} 注册任务 {string}', async function (sessionId
 
 When('代理 {string} 的模型请求以 TIMEOUT 失败', async function (sessionId) {
   this.lastDecision = await this.dispatch(
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: { id: sessionId },
-      failure: { code: 'TIMEOUT', message: 'timeout' },
+      reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'timeout' } },
       signal: { aborted: false },
     },
     () => {
@@ -102,10 +102,10 @@ When('代理 {string} 的模型请求以 TIMEOUT 失败', async function (sessio
 
 When('代理 {string} 的模型请求以 INVALID_ARGUMENT 失败', async function (sessionId) {
   this.lastDecision = await this.dispatch(
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent: { id: sessionId },
-      failure: { code: 'INVALID_ARGUMENT', message: 'bad' },
+      reason: { kind: 'error', failure: { code: 'INVALID_ARGUMENT', message: 'bad' } },
       signal: { aborted: false },
     },
     () => {

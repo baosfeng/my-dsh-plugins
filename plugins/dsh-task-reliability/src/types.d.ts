@@ -330,10 +330,11 @@ export interface ExecLike {
 /** waterfall 监听器的 next()（返回流 / 工具结果 / 继续执行）。 */
 export type NextFn = (...args: any[]) => any
 
-/** 请求失败载荷（agent/request-error）。 */
-export interface RequestErrorPayload {
-  failure?: { code?: string }
+/** 模型请求结束载荷（agent/request-finish）。 */
+export interface RequestFinishPayload {
   agent?: AgentLike
+  /** 本次尝试的结束原因；仅 error / aborted 携带 failure。 */
+  reason?: { kind?: string; failure?: { code?: string } }
   signal?: { aborted?: boolean }
 }
 

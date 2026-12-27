@@ -5,7 +5,7 @@
  * waterfall、turn-stopping 继续+打断、会话校验、llm/stream 包装、自主决策拦截）。
  * 所有回调均接收 shared（index.js 构建）。
  */
-import { sleep, userMessage } from './util.js';
+import { userMessage } from './util.js';
 import { activeTaskOf, finishTask, addQuestion, registerTask } from './store.js';
 import { askNoteOf, raceAskAnswer } from './ask.js';
 import { isTopLevelAgent } from './text.js';
@@ -14,19 +14,9 @@ import { loopNotify, detectNoProgress, recordToolLoop, repeatStateOf } from './l
 import { runVerification } from './verify.js';
 import { markAgentError, rescueAfterError, rescueTurn } from './rescue.js';
 import { PLUGIN_EVENTS } from './emit.js';
-import { AUTOPILOT_DENY_REASON, DIRECT_CONTINUE_TEXT, REPEAT_BREAK_TEXT, RETRY_MAX_DELAY_MS, RATE_WINDOW_MS, } from './constants.js';
+import { handleRequestFinish, signalAborted } from './retry.js';
+import { AUTOPILOT_DENY_REASON, DIRECT_CONTINUE_TEXT, REPEAT_BREAK_TEXT, RATE_WINDOW_MS } from './constants.js';
 // ── 状态辅助 ───────────────────────────────────────────────────────────────
-/** 请求级重试计数（按会话 + 时间窗）。 */
-function retryBudget(sessionId, shared) {
-    const now = Date.now();
-    const bucket = shared.retryBuckets.get(sessionId);
-    if (bucket === undefined || now - bucket.windowStart > 60000) {
-        const next = { windowStart: now, count: 0 };
-        shared.retryBuckets.set(sessionId, next);
-        return next;
-    }
-    return bucket;
-}
 /** 全局动作速率限制。 */
 function rateAllowed(shared) {
     const now = Date.now();
@@ -44,9 +34,6 @@ function autopilotFor(sessionId, shared) {
     if (shared.store.mode.sessionAutopilot[sessionId] === false)
         return false;
     return shared.store.mode.autopilot || shared.options.autopilot;
-}
-function signalAborted(signal) {
-    return signal !== undefined && signal !== null && signal.aborted === true;
 }
 // ── 自动跟踪 ───────────────────────────────────────────────────────────────
 function goalObjective(ctx, agent) {
@@ -80,35 +67,6 @@ function maybeAutoTrack(agent, shared) {
     });
     if (result.ok)
         shared.save();
-}
-// ── 2. 模型超时/请求失败自动重试 ─────────────────────────────────────────
-async function handleRequestError(payload, next, shared) {
-    const code = payload?.failure?.code;
-    if (typeof code !== 'string' || !shared.options.retryableCodes.has(code))
-        return next();
-    const agent = payload?.agent;
-    if (agent === undefined || agent === null)
-        return next();
-    const bucket = retryBudget(agent.id, shared);
-    if (bucket.count >= shared.options.retryMax)
-        return next();
-    bucket.count += 1;
-    if (await retryWait(payload, bucket, shared))
-        return next();
-    logRetry(shared, agent.id, code, bucket.count);
-    return { kind: 'retry' };
-}
-function logRetry(shared, sessionId, code, attempt) {
-    shared.ctx.logger?.info?.(`[dsh-task-reliability] 请求失败自动重试（sessionId=${sessionId}，错误码=${code}，第 ${attempt}/${shared.options.retryMax} 次）`);
-}
-/** 指数退避等待：中途 abort 则放弃本次重试。 */
-async function retryWait(payload, bucket, shared) {
-    const signal = payload?.signal;
-    const delay = Math.min(shared.options.retryBaseMs * 2 ** (bucket.count - 1), RETRY_MAX_DELAY_MS);
-    if (signalAborted(signal))
-        return true;
-    await sleep(delay);
-    return signalAborted(signal);
 }
 // ── 3+5. 任务自动继续 + 思考重复打断（turn-stopping） ────────────────────
 function shouldSteer(task, repeat) {
@@ -382,7 +340,7 @@ async function handleToolExecute(exec, next, shared) {
 // ── 注册 ───────────────────────────────────────────────────────────────────
 /** 注册全部事件监听（每个事件一个 handler，全部经 shared 共享状态）。 */
 export function registerListeners(ctx, shared) {
-    ctx.on('agent/request-error', (payload, next) => handleRequestError(payload, next, shared));
+    ctx.on('agent/request-finish', (payload, next) => handleRequestFinish(payload, next, shared));
     ctx.on('agent/turn-stopping', ({ agent, signal }) => handleTurnStopping(agent, signal, shared));
     ctx.on('agent/status', ({ agent, status }) => handleStatus(agent, status, shared));
     ctx.on('agent/error', ({ agent }) => markAgentError(agent, shared));

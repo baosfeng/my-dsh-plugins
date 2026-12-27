@@ -286,9 +286,15 @@ test('config API suite', async () => {
       const next = async () => {
         nextCalls += 1
       }
-      const first = await listeners['agent/request-error'][0]({ agent, failure: { code: 'TIMEOUT' } }, next)
+      const first = await listeners['agent/request-finish'][0](
+        { agent, reason: { kind: 'error', failure: { code: 'TIMEOUT' } } },
+        next,
+      )
       assert.deepEqual(first, { kind: 'retry' }, 'first timeout retried')
-      const second = await listeners['agent/request-error'][0]({ agent, failure: { code: 'TIMEOUT' } }, next)
+      const second = await listeners['agent/request-finish'][0](
+        { agent, reason: { kind: 'error', failure: { code: 'TIMEOUT' } } },
+        next,
+      )
       assert.equal(second, undefined, 'second timeout past retryMax delegates to next')
       assert.equal(nextCalls, 1, 'next called once after cap')
     }

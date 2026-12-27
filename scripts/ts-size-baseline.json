@@ -52,7 +52,7 @@
       }
     },
     "plugins/dsh-task-reliability/src/events.ts": {
-      "lines": 431,
+      "lines": 375,
       "functions": {
         "handleStatus": {
           "line": 298,

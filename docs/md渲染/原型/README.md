@@ -1,6 +1,6 @@
 ---
 title: md 渲染 · 原型
-description: dsh-md-render 的 markdown 渲染视觉原型 —— 自研渲染器全部元素做成一张样张（Apple 风格 token），含验证结论与过程指针
+description: dsh-md-render 的 markdown 渲染视觉原型 —— 自研渲染器全部元素做成一张样张（Apple 风格 token），含验证结论
 ---
 
 # md 渲染 · 原型（markdown 渲染样张）
@@ -35,7 +35,6 @@ odops daemon stop
 区块 `data-od-id` / 断点 1440·1024·768 / 无横向溢出 / 对比度达标）；深色态两种入口文本对比度**失败 0**。
 `od tools deliverable-syntax check` 一类需要 `OD_TOOL_TOKEN` 的接口在裸 CLI 下**跑不了**，按「没跑」记。
 
-逐条明细、有意偏离与待办已归档：[08-checklist.md](../归档/md渲染原型/08-checklist.md)。
 
 ## 本轮改版（工具条收纳式）
 
@@ -51,12 +50,8 @@ odops daemon stop
 | 图标化 | 26px 方格 + 悬停浮层文字（`data-dsh-md-render-tip`）；不写原生 `title` |
 | 响应式 | 撤回「按宽度藏按钮」；只留一条 `@container (max-width:359px)` —— 极窄时百分比值让位 |
 
-新增章节可在样张底部**切宽 / 中 / 窄列**并悬停按钮查看浮层；口径细节见[归档原型 brief](../归档/md渲染原型/00-brief.md) 的「范围扩围」与「响应式口径」。
+新增章节可在样张底部**切宽 / 中 / 窄列**并悬停按钮查看浮层。
 
-## 过程稿
+## 产物来源
 
-决策链与每阶段产物（brief / 模板 / 风格 / 三版骨架 / 各轮 HTML / 反馈记录）已归档到 [docs/归档/md渲染原型](../归档/md渲染原型/)，正文不随代码更新。
-- 截图：根目录 `08-final-*.png`（浅色 1440/1024/768）· `08-dark-*.png`（深色）· `08-proof-*.png`（交互实测）· `shots/`（阶段过程图）—— **不入库，仅在产出机上保留**（位图可由 `08-prototype.html` 现场打开替代，不让仓库背 6 MB 二进制）
-- 可回退的每阶段存档：`history/` —— **不入库，仅在产出机上保留**（阶段产物已由上面的 HTML 逐阶段覆盖，完整存档可回产出机取）
-
-产物由 open-design skill 生成（六阶段流水线：骨架 → 填充 → 交互 → 填色 → 动画 → 原型），流程与判据见该 skill 的 SKILL.md。
+本样张由 open-design skill 生成（六阶段流水线：骨架 → 填充 → 交互 → 填色 → 动画 → 原型）；过程稿与截图不入库。

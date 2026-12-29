@@ -1,8 +1,7 @@
 /**
  * 设置页（C 路）**运行时**行为单测 + 两条源码纪律。
  *
- * 判据来源：docs/归档/md渲染原型/重构契约.md §一（注册不变）/§四/§五 + 原型
- * （docs/原型重构/dsh-md-render.html 3843–4064 + CSS 2070–2356）。
+ * 判据来源：docs/原型重构/dsh-md-render.html（设置弹层 3843–4064 + CSS 2070–2356）。
  *
  * 覆盖（全部执行真实代码 —— lib/client.js 产物 + 真实设置页组件）：
  *  · 视图：渲染 / 关于 双 tab（role=tablist / tabpanel、data-mdr-set-tab）、7 个开关

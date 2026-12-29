@@ -1,8 +1,7 @@
 /**
  * mermaid 卡片（C 路）静态断言 + 纯函数单测。
  *
- * 判据来源：docs/归档/md渲染原型/重构契约.md §二/§四/§五/§七 + 原型
- * （docs/原型重构/dsh-md-render.html 3203–3361 / 3811–3841 / CSS 1617–1937）。
+ * 判据来源：docs/原型重构/dsh-md-render.html（mermaid 3203–3361 / 3811–3841 / CSS 1617–1937）。
  *
  * 覆盖：
  *  · STYLES_MERMAID 的颜色纪律由 own-visual-language.mjs 统一守；本文件守的是

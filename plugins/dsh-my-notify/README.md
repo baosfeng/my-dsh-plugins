@@ -168,4 +168,4 @@ dsh plugin --profile web add link:<仓库路径>/plugins/dsh-my-notify
 
 ## 相关文档
 
-→ [通知提醒模块文档](../../docs/通知提醒/概述.md) · [CHANGELOG](CHANGELOG.md) · [设置页简版原型 v1](../../docs/原型重构/notify-simple-v1.html) · [面板 v2 原型（历史存档）](../../docs/原型重构/dsh-my-notify-v2.html)
+→ [通知提醒模块文档](../../docs/通知提醒/概述.md) · [CHANGELOG](CHANGELOG.md) · [设置页简版原型 v1](../../docs/原型重构/notify-simple-v1.html)

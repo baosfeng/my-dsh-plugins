@@ -1,4 +1,4 @@
-# plugin-write Reference Index
+# 命名参考索引
 
 Read only the file needed for the task:
 
@@ -18,4 +18,4 @@ Read only the file needed for the task:
 
 For a new external plugin, read `naming-conventions.md`, then `registry-check.md` when a central lookup
 or registration is needed, plus the matching form reference. For a version adaptation, use the
-`plugin-upgrade` skill (three modes plus the seven-touchpoint pre-flight) instead of this reference set.
+`plugin-upgrade` skill (four modes plus the seven-touchpoint pre-flight) instead of this reference set.

@@ -13,18 +13,18 @@ description: 使用当 要把一个需求/想法在本仓库（my-dsh-plugins）
 
 | #   | 阶段       | 关键动作                                             | Owner skill / 依据                                                                                     | 出阶段门禁                                          |
 | --- | ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| 0   | 需求登记   | 口头想法 → 规范 issue（背景/方案/验收）              | `dsh-github-triage`（需求登记节）                                                                      | 有 issue 编号 + 可勾选验收标准                      |
+| 0   | 需求登记   | 口头想法 → 规范 issue（背景/方案/验收）              | `docs/开发指南/github分诊.md`（需求登记节）                                                                      | 有 issue 编号 + 可勾选验收标准                      |
 | 1   | 确认与拆解 | 定位模块与相关 issue、定验收标准、定影响面、拆子任务 | 本 skill + `dsh-plugin-development`                                                                    | issue 验收标准明确；影响面（改哪些插件/文档）清楚   |
 | 2   | 开发       | 先实现跑通主流程 → 冒烟确认可用 → 再补测试（正常/边界/异常） | `coding-standards` · `quality-gates` · `dsh-plugin-development` · 全局 `leader-ops` §八 | 冒烟命令输出可见 + `cd plugins/<name> && npm test` 全绿 |
-| 3   | 验证       | 选测试层级 → 全量校验 →（真实环境自测由用户本人做）  | `plugin-test` + `verifying-dsh-plugins`                                                                | issue 验收标准逐条回归                              |
+| 3   | 验证       | 选测试层级 → 全量校验 →（真实环境自测由用户本人做）  | `docs/开发指南/构建与测试.md` + `docs/开发指南/人工自测.md`                                                                | issue 验收标准逐条回归                              |
 | 4   | 提交       | 提交信息规范 + 提交前本地校验                        | `.reasonix/skills/commit-standards`                                                                    | `node scripts/verify-local.mjs --fast` 通过         |
-| 5   | 发版       | bump + CHANGELOG + 门禁 + tag/Release/npm            | `skills/plugin-release/` + `node scripts/release.mjs`                                                  | 3c 人工自测确认（`--confirm-manual-tested`）       |
+| 5   | 发版       | bump + CHANGELOG + 门禁 + tag/Release/npm            | `docs/开发指南/发版流程.md` + `node scripts/release.mjs`                                                  | 3c 人工自测确认（`--confirm-manual-tested`）       |
 | 6   | 文档       | README / docs 索引 / CHANGELOG 同步                  | `docs/开发指南/文档规范.md`                                                                            | `node scripts/check-docs.mjs` 退出 0                |
-| 7   | 收尾       | 清理验证残留 + 本地实例生效 + 汇报证据               | `verifying-dsh-plugins`（步骤 4）                                                                      | 无残留进程/目录/端口；`job_list` 无 running         |
+| 7   | 收尾       | 清理验证残留 + 本地实例生效 + 汇报证据               | `docs/开发指南/人工自测.md`（步骤 4）                                                                      | 无残留进程/目录/端口；`job_list` 无 running         |
 
-## 0. 需求登记（dsh-github-triage 的需求登记节）
+## 0. 需求登记（见 docs/开发指南/github分诊.md 的需求登记节）
 
-- **先有 issue 再动手**：用 `dsh-github-triage` 的需求登记流程把想法整理成 `[需求]` issue 提交到 `baosfeng/my-dsh-plugins`；issue 的「验收」段就是阶段 1 的验收标准来源。已在 issue 列表里的（如"实现 #67"）跳过登记。
+- **先有 issue 再动手**：用 `docs/开发指南/github分诊.md` 的需求登记流程把想法整理成 `[需求]` issue 提交到 `baosfeng/my-dsh-plugins`；issue 的「验收」段就是阶段 1 的验收标准来源。已在 issue 列表里的（如"实现 #67"）跳过登记。
 - 目标仓库不是本仓库（例如给 `deepseek-ai/deepseek-harness` 提建议）→ 不走本条，先确认对方仓库惯例。
 
 ## 1. 确认与拆解
@@ -39,12 +39,12 @@ description: 使用当 要把一个需求/想法在本仓库（my-dsh-plugins）
 
 | 事项                                                         | 找谁 / 命令                                                                              |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| 插件形态、目录结构、client bundle 格式、命名规范             | `dsh-plugin-development`（仓库内插件）· `plugin-write`（外部插件/命名注册表）            |
-| 开发顺序：先实现、后测试（全局 `leader-ops` §八）             | `plugin-test` skill（测试层级选择）                                                     |
+| 插件形态、目录结构、client bundle 格式、命名规范             | `dsh-plugin-development`（含命名参考与校验脚本）            |
+| 开发顺序：先实现、后测试（全局 `leader-ops` §八）             | `docs/开发指南/构建与测试.md`（测试层级选择）                                                     |
 | 交付质量门禁（覆盖率/复杂度/大小/依赖/防复发） | `quality-gates` skill + `.reasonix/skills/quality-gates/SKILL.md`（阈值以该 skill 为准） |
 | 编码、注释、异常处理                                         | `.reasonix/skills/coding-standards/SKILL.md`                                             |
 | 工程原则、错误日志规范、发布检查清单                         | `.reasonix/skills/engineering-standards/SKILL.md`                                        |
-| 持久化 / 事件监听 / 轮询 / 后台任务                          | `skills/resource-budget-review/`（五维资源预算未评估不得声称完成）                       |
+| 持久化 / 事件监听 / 轮询 / 后台任务                          | `docs/开发指南/插件资源安全规范.md`（五维资源预算未评估不得声称完成）                       |
 | 单点测试                                                     | `cd plugins/<name> && npm test`                                                          |
 
 - **开发顺序服从全局 `leader-ops` §八「先实现，后测试」**：先把流程跑通、冒烟确认可用，再补测试用例（正常/边界/异常）。**唯一例外**：修 bug 必须补一个能复现该 bug 的测试；**可靠性类插件**（dsh-task-reliability 等）的防回归要求不变（先写能复现原 bug 的测试再修）。新增功能必须补测试并同步 issue 验收标准（禁止只改代码不补测试）。
@@ -61,9 +61,9 @@ npm run check:gate-parity                      # 本地 ↔ CI 门禁覆盖一�
 
 - **门禁清单的机器可读事实源**：`scripts/lib/gate-registry.mjs`（改门禁前先读它）；一致性用 `npm run check:gate-parity` 校验。
 
-- **选最小充分层级**：`plugin-test` skill（单测 / 覆盖率 / 真实 API e2e / 快照 / Web / 真实组合 / 打包产物冒烟）。
+- **选最小充分层级**：`docs/开发指南/构建与测试.md`「测试分层与变更面选择」。
 - **真实环境 / 浏览器（人工，由用户本人做）**：仓库**不保留**自动化 e2e / 真实浏览器测试。发版前由**用户本人**起隔离实例（复刻生产配置组合）+ 真实浏览器走通核心功能；`duplicate loader entry id` 这类配置组合炸弹只在这一层暴露，全新实例测不出。
-- **功能级自测指引**：起停隔离实例、禁用位与工作区前置、浏览器走查表、收尾清理 → `verifying-dsh-plugins`；清单模板与 3c 门禁口径 → `verification/README.md`。agent 只提供步骤，不代跑、不新增自动化。
+- **功能级自测指引**：起停隔离实例、禁用位与工作区前置、浏览器走查表、收尾清理 → `docs/开发指南/人工自测.md`；清单模板与 3c 门禁口径 → `verification/README.md`。agent 只提供步骤，不代跑、不新增自动化。
 - **需求回归（强制）**：对照对应 issue 的验收标准 + 插件测试逐条验证（跑测试 + 手动验证受影响条目），确认无回归才能提交。
 
 ## 4. 提交
@@ -93,7 +93,7 @@ node scripts/release.mjs <插件名> --bump patch --push --confirm-manual-tested
 | 人工自测确认    | 3c：未带 `--confirm-manual-tested` 即阻断（fail-closed，不静默跳过）；清单模板见 `verification/README.md`        |
 
 - 人工自测清单建议命名为 `verification/<插件>-<版本>.md`（版本 = 本次发版目标版本）；`--push` 时若该文件存在会随发版提交留痕。
-- semver 语义、发布通道、踩坑 → `docs/开发指南/发版流程.md`；发布轨选择、打包、语义门禁、回滚 → `skills/plugin-release/SKILL.md`。
+- semver 语义、发布通道、踩坑 → `docs/开发指南/发版流程.md`；发布轨选择、打包、语义门禁、回滚 → `docs/开发指南/发版流程.md` + `docs/开发指南/发版参考.md`。
 - 新功能 / 新插件推荐加**盲测子 agent**（不了解实现的独立上下文）以真实用户视角验收。
 
 ## 6. 文档
@@ -110,7 +110,7 @@ node scripts/release.mjs <插件名> --bump patch --push --confirm-manual-tested
 
 ## 7. 收尾
 
-- **清理验证残留（强制）**：停隔离实例 → 删 `/tmp/dsh-verify-*` → 复查目录/进程/端口 → 关验证浏览器；四步命令见 `verifying-dsh-plugins`「步骤 4：收尾清理」。多 agent 并行时残留会互相干扰。
+- **清理验证残留（强制）**：停隔离实例 → 删 `/tmp/dsh-verify-*` → 复查目录/进程/端口 → 关验证浏览器；四步命令见 `docs/开发指南/人工自测.md`「步骤 4：收尾清理」。多 agent 并行时残留会互相干扰。
 - **发版 ≠ 交付完成**：重启本机 `dsh web` 让新版本生效，并冒烟（配置组合无重复 / HTTP 200 / 启动日志无 error / 变更插件 API 200 / GUI 入口可见）——见 `docs/开发指南/构建与测试.md`「发布后本地更新与验证」。**冒烟属真实环境验证：用户本人手工做（或由用户确认后再汇报）**。
 - **汇报留证据**：命令与退出码、验证清单路径、未验证项与环境限制（没跑过的不要写成通过）。
 
@@ -118,12 +118,12 @@ node scripts/release.mjs <插件名> --bump patch --push --confirm-manual-tested
 
 | 情形                                  | 去处                                                   |
 | ------------------------------------- | ------------------------------------------------------ |
-| 只是登记想法/需求                     | `dsh-github-triage`（需求登记节）                      |
-| 修 BUG / 安全告警 / CI 失败 / PR 健康 | `dsh-github-triage`（`[需求]` 类 issue 不走它）        |
-| 新建插件（形态 / 命名 / 骨架）        | `dsh-plugin-development` + `plugin-write`              |
-| 不知道该跑哪个测试层级                | `plugin-test`                                          |
-| 要真实浏览器 / 真实模型证明（用户自测） | `verifying-dsh-plugins`（人工步骤）                   |
-| 发版 / 打包 / 发布轨                  | `skills/plugin-release/` + `docs/开发指南/发版流程.md` |
+| 只是登记想法/需求                     | `docs/开发指南/github分诊.md`（需求登记节）                      |
+| 修 BUG / 安全告警 / CI 失败 / PR 健康 | `docs/开发指南/github分诊.md`（`[需求]` 类 issue 不走它）        |
+| 新建插件（形态 / 命名 / 骨架）        | `dsh-plugin-development` + `dsh-plugin-development` 的命名参考（references/naming-*.md）              |
+| 不知道该跑哪个测试层级                | `docs/开发指南/构建与测试.md`                                          |
+| 要真实浏览器 / 真实模型证明（用户自测） | `docs/开发指南/人工自测.md`（人工步骤）                   |
+| 发版 / 打包 / 发布轨                  | `docs/开发指南/发版流程.md` + `docs/开发指南/发版流程.md` |
 | 升级 DSH 宿主版本 / 两版本间审计      | `skills/plugin-upgrade/`                               |
 
 ## 反模式
@@ -143,11 +143,11 @@ node scripts/release.mjs <插件名> --bump patch --push --confirm-manual-tested
 | 文件 / skill                                                                                     | 内容                                                               |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | `AGENTS.md`                                                                                      | 协作与项目管理原则、强制规则、入口                                 |
-| `skills/dsh-github-triage/SKILL.md`                                                              | 需求登记（issue 模板、防重复、验收标准）                           |
+| `docs/开发指南/github分诊.md`                                                              | 需求登记（issue 模板、防重复、验收标准）                           |
 | `skills/dsh-plugin-development/SKILL.md`                                                         | 插件形态/目录结构/开发流程                                         |
-| `skills/plugin-test/SKILL.md`                                                                    | 测试层级选择                                                       |
-| `skills/verifying-dsh-plugins/SKILL.md`                                                          | 人工自测步骤与收尾清理                                             |
-| `skills/plugin-release/SKILL.md`                                                                 | 发布轨、打包、语义门禁、回滚                                       |
+| `docs/开发指南/构建与测试.md`                                                                    | 测试层级选择                                                       |
+| `docs/开发指南/人工自测.md`                                                          | 人工自测步骤与收尾清理                                             |
+| `docs/开发指南/发版流程.md` + `docs/开发指南/发版参考.md`                                                                 | 发布轨、打包、语义门禁、回滚                                       |
 | `docs/官方文档/索引.md`                                                                          | 官方 docs 分类导航（**与官方冲突时以官方 docs + 本机运行包为准**） |
 | `.reasonix/skills/quality-gates/SKILL.md`                                                        | 交付质量门禁（强制）                                               |
 | 全局 `leader-ops` §八                                                                           | 开发顺序：先实现、后测试（唯一例外：修 bug 必须补复现测试）        |

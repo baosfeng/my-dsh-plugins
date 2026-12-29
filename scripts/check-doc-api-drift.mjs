@@ -118,7 +118,7 @@ export const HOST_SERVICES = [
  * 教学内容判成漂移。每条都注明文档里的原话理由；新增条目必须同样带上理由。
  */
 export const INTENTIONALLY_ABSENT = [
-  // 第四节：「仅见于 skills/plugin-runtime-debug 的描述（方法论仍成立，示例已无对应实现）」
+  // 第四节：「仅见于 runtime-debug 参考的描述（方法论仍成立，示例已无对应实现）」
   'inputMachine',
   'facade',
   // 第四节：「全仓 11 处出现全在注释里，真实调用 0……配置入口是 apply(ctx, config) 第二实参」
@@ -185,7 +185,7 @@ const SLOT_RE = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]+){2,}$/
 const SLOT_ACCESSOR_RE = /^(?:ctx\.)?slots\.[A-Za-z_$][A-Za-z0-9_$]*$/
 /**
  * 事件名：`<域>/<名>`；域是**事件命名空间**，因此要排除"看起来像路径"的仓库路径前缀
- * （`skills/plugin-runtime-debug` 是 skills 目录，不是事件），以及自研聚合事件的冒号形态。
+ * （`skills/dsh-plugin-development` 是 skills 目录，不是事件），以及自研聚合事件的冒号形态。
  */
 const EVENT_RE = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/
 const PLUGIN_EVENT_RE = /^plugin:[a-z][a-z0-9-]*$/

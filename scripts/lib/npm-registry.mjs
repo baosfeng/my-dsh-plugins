@@ -50,7 +50,7 @@ export function npmViewInvocation(target, field) {
 export const failureLine = (result) => String(result.stderr || result.stdout || '').split('\n')[0]
 
 /**
- * 1a. 语义 gate（plugin-release 增量）：stable 版本发布前查 npm latest 防降级。
+ * 1a. 发布语义 gate（发版流程）：stable 版本发布前查 npm latest 防降级。
  * 当前版本低于 npm latest 时拒绝发布（防止 latest 回退）；首次发布（404）跳过。
  *
  * issue #386：查询异常是**否定性结论**——「不知道 latest 是多少」≠「没有降级」，
@@ -79,7 +79,7 @@ export async function npmLatestGate({ exec, name, pkgName, version, say, attempt
     if (latest && !versionGte(version, latest)) {
       return {
         ok: false,
-        message: `${name} 版本 ${version} 低于 npm latest ${latest} — 拒绝发布（防止 latest 回退，plugin-release 语义 gate）`,
+        message: `${name} 版本 ${version} 低于 npm latest ${latest} — 拒绝发布（防止 latest 回退，发布语义 gate）`,
       }
     }
     say(`✓ npm latest ${latest} ≤ 当前版本 ${version}（无降级）`)

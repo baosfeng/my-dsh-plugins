@@ -1,6 +1,6 @@
 # 常见错误 · 运行时故障排查 · 需要避免的坑
 
-> 承接 [../SKILL.md](../SKILL.md) 的「开发流程」第 7–8 步与 `plugin-runtime-debug` skill 的增量；排错用的症状表与修复纪律在本文件（被移出的正文逐字保留）。
+> 承接 [../SKILL.md](../SKILL.md) 的「开发流程」第 7–8 步与 [runtime-debug.md](runtime-debug.md) 的增量；排错用的症状表与修复纪律在本文件（被移出的正文逐字保留）。
 
 ## 常见错误
 
@@ -18,7 +18,7 @@
 | HMR 后状态错乱                                                             | disposer 没被 fiber 持有                                                                      | `ctx.effect(() => register(...))`，绝不裸调                                                                                                                                      |
 | 页签偶发"纯文字无样式"                                                     | 样式注入放在服务判空早退（`if (service === undefined) return`）之后，HMR/服务重载瞬间跳过注入 | **样式注入必须放 `apply` 最前、无条件执行**（不依赖任何服务），每个 fiber 持自己的 `<style>`、disposer 只删自己的（详见 [踩坑：插件页签样式丢失](../../../docs/踩坑/README.md)） |
 
-## 运行时故障排查（plugin-runtime-debug 增量）
+## 运行时故障排查（runtime-debug.md 增量）
 
 > 插件在浏览器运行时行为异常（粘贴/附件/合成器"第一次成功后续失败"、chips/面板陈旧占位、版本芯片报错）时，**先读宿主源码契约，不要按 API 名字猜**——对方 skill 的排查方法补充到本仓库调试场景：
 

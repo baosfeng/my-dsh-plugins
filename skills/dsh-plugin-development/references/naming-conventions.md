@@ -45,7 +45,7 @@
 ## 校验器（唯一入口）
 
 ```sh
-node skills/plugin-write/scripts/validate-names.mjs \
+node skills/dsh-plugin-development/scripts/validate-names.mjs \
   --manifest ./dsh-plugin.naming.json
 ```
 

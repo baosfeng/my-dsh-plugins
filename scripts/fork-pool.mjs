@@ -17,7 +17,7 @@
  *     于是 fork 内 commit/push **完全不跑 pre-commit / pre-push**，本地门禁空转，
  *     错误直接漏到 CI（PR #239 的 prettier 红盘）。本脚本默认把 hooks 装回去。
  *
- * 与 skills/dsh-github-triage/SKILL.md 的手工 5 步完全等价（手工步骤保留为该 skill 的兜底），
+ * 与 docs/开发指南/fork池与网络.md 的手工 5 步完全等价（手工步骤保留为文档兜底），
  * 差异只有三点：① 多一步基线 SHA 校验；② node_modules 用 Node 逐包软链；③ 默认装 hooks。
  *
  * 退出码：0 成功；1 参数/前置/校验失败；2 需要显式确认（如 clean 缺 --yes）。

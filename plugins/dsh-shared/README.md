@@ -30,4 +30,4 @@
 
 ## 相关文档
 
-→ [共享工具包概述](../../docs/共享工具包/概述.md) · [踩坑索引](../../docs/踩坑/README.md) · 资源预算五维口径见 `skills/resource-budget-review/SKILL.md`
+→ [共享工具包概述](../../docs/共享工具包/概述.md) · [踩坑索引](../../docs/踩坑/README.md) · 资源预算五维口径见 `docs/开发指南/插件资源安全规范.md`

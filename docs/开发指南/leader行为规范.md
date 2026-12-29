@@ -49,7 +49,7 @@ description: 项目侧 leader 落地 — 只写本仓库独有的判据、命令
 
 ## 五、真实环境 / 浏览器验证归用户本人
 
-- 隔离实例起停、真实浏览器走查、真实模型调用由**用户本人**手工做：agent 不代跑、不新增自动化 e2e / 浏览器测试，只提供步骤与清单（[verifying-dsh-plugins skill](../../skills/verifying-dsh-plugins/SKILL.md) · [人工自测清单模板](../../verification/README.md)）——这是全局 `leader-ops` skill §一「点名必派」的**例外**。
+- 隔离实例起停、真实浏览器走查、真实模型调用由**用户本人**手工做：agent 不代跑、不新增自动化 e2e / 浏览器测试，只提供步骤与清单（[人工自测](人工自测.md) · [人工自测清单模板](../../verification/README.md)）——这是全局 `leader-ops` skill §一「点名必派」的**例外**。
 
 ## 六、发版：3c 门禁与执行归属
 
@@ -71,7 +71,7 @@ description: 项目侧 leader 落地 — 只写本仓库独有的判据、命令
 
 - **write scope 粒度 = `plugins/<插件名>/`**：插件自包含，同一插件目录同一时刻只允许一个写者；跨插件改动视为跨 scope，串行或分派多路。
 - **共享热点只许一路写**：`scripts/verify-local.mjs` 的检查表、根 `package.json`（依赖与 scripts）、`AGENTS.md` 与 `docs/` 入口、`.github/workflows/**`。
-- **写任务一律进 fork 池**：`node scripts/fork-pool.mjs create <issue 编号>`；唯一允许操作的目录是该 fork，推送前 `check <编号>` 自检，合并走 PR——细节见 [需求分诊与派发](../../skills/dsh-github-triage/SKILL.md)。
+- **写任务一律进 fork 池**：`node scripts/fork-pool.mjs create <issue 编号>`；唯一允许操作的目录是该 fork，推送前 `check <编号>` 自检，合并走 PR——细节见 [需求分诊与派发](github分诊.md)。
 - **基线冻结**：子 agent 不得自行 rebase 上移基线；`fork-pool check` 报「基线已过期」即回报 leader，由 leader 决定 rebase 并重新冻结。
 - **机制选型**：本仓以 **subagent** 为主（一次性调研 / 验收取证 / 换人复审 / 盲测）；需要多轮往返、多个写者长期并行、或任务间有先后依赖时才用 Agent Teams teammate，并在任务板上落 owner 与 write scope。**降级补偿**（无团队路径时）：更严的验收冻结 + 写死 write scope + fork 池隔离。
 - **收尾核验**：`node scripts/fork-pool.mjs list`（本仓对应全局的 `git worktree list`）+ 主工作区 `git status --short` 回到派发前状态；清理用 `clean <编号> --yes`。
@@ -107,4 +107,4 @@ description: 项目侧 leader 落地 — 只写本仓库独有的判据、命令
 | 文件 | 内容 |
 | --- | --- |
 | [AGENTS.md](../../AGENTS.md) · [工程效率规范](工程效率规范.md) | 精简协作原则与强制规则 · 流程化 / 并行 / 汇报与验证纪律 |
-| [构建与测试](构建与测试.md) · [踩坑目录](../踩坑/README.md) · [需求分诊与派发](../../skills/dsh-github-triage/SKILL.md) | 必跑清单与 verify-local 用法 · 每条陷阱的取证与修法 · fork 池与 issue/PR/CI 处理 |
+| [构建与测试](构建与测试.md) · [踩坑目录](../踩坑/README.md) · [需求分诊与派发](github分诊.md) | 必跑清单与 verify-local 用法 · 每条陷阱的取证与修法 · fork 池与 issue/PR/CI 处理 |

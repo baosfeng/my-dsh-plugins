@@ -65,7 +65,7 @@ npm test          # 全量测试（CI 等价：npm run verify）
 
 - **显示面（插件列表页的图标与介绍）**：宿主读 `package.json` 的 `icon`（SVG/PNG/JPEG/WebP，≤256 KiB）作卡片图标，读 `<包名>/locale/<语言>.json` 的 `meta.title` / `meta.description` 作本地化名称与介绍，因此新建插件要同时补 `icon.svg`、`locale/{zh,en}.json`、`exports` 的 `./locale/*.json` 与 `files` 白名单——图标用 `node scripts/plugin-icons.mjs` 统一生成（`--check` 校验，未登记的新插件直接报错），缺任一项 `check:pack-hygiene` 会失败。
 - [skills/dsh-plugin-development/SKILL.md](skills/dsh-plugin-development/SKILL.md) — 插件形态、目录结构、开发/调试/发布。
-- [skills/dsh-github-triage/SKILL.md](skills/dsh-github-triage/SKILL.md) — 把需求整理成规范 issue 提交到本仓库。
+- [docs/开发指南/github分诊.md](docs/开发指南/github分诊.md) — 把需求整理成规范 issue 提交到本仓库。
 - 开发流程与门禁见 [docs/索引.md](docs/索引.md)；文档写法见 [docs/开发指南/文档规范.md](docs/开发指南/文档规范.md)。
 
 ## 发布约定

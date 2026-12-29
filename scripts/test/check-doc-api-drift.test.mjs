@@ -362,7 +362,7 @@ describe('不误报', () => {
   })
 
   it('文档里的仓库路径（skills/x、scripts/x.mjs）不被当成事件名', () => {
-    expect(isEventName('skills/plugin-runtime-debug')).toBe(false)
+    expect(isEventName('skills/dsh-plugin-development')).toBe(false)
     expect(isEventName('tools/pre-execute')).toBe(true)
     expect(isEventName('plugin:status-query')).toBe(true)
   })

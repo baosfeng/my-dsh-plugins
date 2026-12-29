@@ -1,6 +1,6 @@
-# 网络前置、Dependabot 复查与 fork 池（dsh-github-triage references）
+# 网络前置、Dependabot 复查与 fork 池（fork池与网络）
 
-> 承接 [../SKILL.md](../SKILL.md)：本机到 GitHub 的通路实测、已关闭 Dependabot 告警复查、fork 池隔离方案与手工 5 步兜底。
+> 承接 [github分诊.md](github分诊.md)：本机到 GitHub 的通路实测、已关闭 Dependabot 告警复查、fork 池隔离方案与手工 5 步兜底。
 > 全部结论与数字来自本仓库**实测**（含真实事故复盘），不是通用建议。
 
 ## 网络前置（必读，实测）
@@ -67,7 +67,7 @@ git ls-remote origin refs/heads/main     # 期望：<10s 返回 SHA
 
 ```bash
 cd <仓库工作区>
-bash skills/dsh-github-triage/scripts/check-dependabot-closed.sh baosfeng/my-dsh-plugins .
+bash scripts/check-dependabot-closed.sh baosfeng/my-dsh-plugins .
 ```
 
 它做三件事：① 列出**全部已关闭**的 Dependabot 告警（`fixed` / `dismissed` / `auto_dismissed` 都算）；② 逐个核对告警对应依赖是否**仍以受影响版本留在本地 lockfile**（并指出由哪个包引入）；③ 把「已关闭但依赖仍在受影响范围」的单列出来；退出码 1 = 需人工判读，0 = 干净。脚本不可用时的手工等价两步：
@@ -75,7 +75,7 @@ bash skills/dsh-github-triage/scripts/check-dependabot-closed.sh baosfeng/my-dsh
 ```bash
 ghops alerts baosfeng/my-dsh-plugins --state closed --kind dependabot                   # 先人看：状态/包名/严重级
 ghops alerts baosfeng/my-dsh-plugins --state closed --kind dependabot --json > /tmp/db-closed.json
-python3 skills/dsh-github-triage/scripts/check-dependabot-closed.py /tmp/db-closed.json --repo-dir .
+python3 scripts/check-dependabot-closed.py /tmp/db-closed.json --repo-dir .
 ```
 
 **判读规则**：
@@ -104,7 +104,7 @@ node scripts/fork-pool.mjs clean <编号> --yes       # 收尾清理（只允许
 
 它比手工多做三件事（都是踩过坑才补的）：**基线 SHA 校验**、**node_modules 逐包软链且不漏隐藏的 `.bin`**、
 **默认装 hooks**（不装则 commit/push 完全不跑本地门禁，见
-[踩坑：fork 池钩子与工具链未就绪](../../docs/踩坑/README.md)）。
+[踩坑：fork 池钩子与工具链未就绪](../踩坑/README.md)）。
 可用 `--no-hooks` 关闭装钩子、`--node-modules symlink|copy|none` 换就位策略、`--branch` 换分支名。
 
 **兜底（脚本不可用时的手工 5 步，与脚本等价）**：
@@ -141,9 +141,9 @@ git -C /tmp/gh-fork-<编号> checkout -b fix/<编号> origin/main  # ⑤ 从远�
 - **每个修复类子任务拥有且仅拥有一个 fork**（`/tmp/gh-fork-<编号>`）；主工作区（`/Users/bsfeng/IdeaProjects/my-dsh-plugins`）与任何其他 fork 都不得被该子任务操作
 - fork 用 `git clone --local` **本地派生**：不重复走网络、也不调用 REST API（无速率限制），秒级完成；**不是**远程克隆，主工作区未提交改动不会混入 fork（只含已提交内容）
 - **本地派生的 origin 默认指向主工作区本地路径，必须重设为 GitHub 远程**（`set-url` 设 https 给 fetch + `config remote.origin.pushurl` 设 SSH 给 push，理由见上方「网络前置」），否则 push 会推到本地路径（静默失败/污染）
-- **基线坑（必读）**：`git clone --local <主工作区>` 的 `origin/main` 取的是**主工作区本地 main**——clone 只把源的 `refs/heads/*` 映射为目标 `refs/remotes/origin/*`，**不复制** remote-tracking refs；而主工作区 `git fetch` 只更新 `origin/main` 引用、**不移动本地 main**。因此 ① 的 `merge --ff-only` 与 ④ 的 fork 内 `git fetch origin main` 缺一不可。**判据**：`git -C /tmp/gh-fork-<编号> log --oneline -1` 与 `git ls-remote origin refs/heads/main` 的 SHA 一致（详见 [踩坑](../docs/踩坑/README.md)）
-- **`git cherry` 判不了 squash 合并**：squash 后 patch-id 必然不同，`git cherry -v <main> <branch>` 会对已合并的提交全部标 `+`（假阴性），据此判定「遗留工作未落地」是错的。正确判法：先查 main 历史里的 squash 提交/PR 号（`git log --oneline --grep="#<PR>"`），再比对 `git diff <base>...<branch> | git patch-id --stable` 与 `git show <squash-commit> | git patch-id --stable` 的**第一列**（详见 [踩坑](../docs/踩坑/README.md)）
-- **不要让多个子 agent 同时跑全插件测试**：`node scripts/verify-local.mjs --fast` 并发时会 `EXIT=124`（资源竞争，实测两个 agent 同轮都超时），不是代码问题——同一插件同一时刻只允许一个测试进程，以 CI 结果为准或在无竞争时段重跑（见 [多 agent 并行测试资源冲突](../docs/踩坑/README.md)）
+- **基线坑（必读）**：`git clone --local <主工作区>` 的 `origin/main` 取的是**主工作区本地 main**——clone 只把源的 `refs/heads/*` 映射为目标 `refs/remotes/origin/*`，**不复制** remote-tracking refs；而主工作区 `git fetch` 只更新 `origin/main` 引用、**不移动本地 main**。因此 ① 的 `merge --ff-only` 与 ④ 的 fork 内 `git fetch origin main` 缺一不可。**判据**：`git -C /tmp/gh-fork-<编号> log --oneline -1` 与 `git ls-remote origin refs/heads/main` 的 SHA 一致（详见 [踩坑](../踩坑/README.md)）
+- **`git cherry` 判不了 squash 合并**：squash 后 patch-id 必然不同，`git cherry -v <main> <branch>` 会对已合并的提交全部标 `+`（假阴性），据此判定「遗留工作未落地」是错的。正确判法：先查 main 历史里的 squash 提交/PR 号（`git log --oneline --grep="#<PR>"`），再比对 `git diff <base>...<branch> | git patch-id --stable` 与 `git show <squash-commit> | git patch-id --stable` 的**第一列**（详见 [踩坑](../踩坑/README.md)）
+- **不要让多个子 agent 同时跑全插件测试**：`node scripts/verify-local.mjs --fast` 并发时会 `EXIT=124`（资源竞争，实测两个 agent 同轮都超时），不是代码问题——同一插件同一时刻只允许一个测试进程，以 CI 结果为准或在无竞争时段重跑（见 [多 agent 并行测试资源冲突](../踩坑/README.md)）
 - **fork 里跑工具链的依赖软链不要 `git add -A`**：`ln -s <主工作区>/node_modules /tmp/gh-fork-<编号>/node_modules` 之后，`.gitignore` 的 `node_modules/` 规则**不匹配符号链接**，`git add -A` 会把它当新文件暂存（误提交/体积事故）——只 add 自己改动的文件，或先把 `node_modules` 写进 `.git/info/exclude`（本地生效、不进仓库）
 - 子 agent 工作流：fork 内修改 → `git commit`（fork 是完整独立 .git，工作区/index/HEAD/分支与其他 fork 及主工作区**物理隔离**，互不可见）→ `ghops push --dir /tmp/gh-fork-<编号> --branch fix/<编号>` → `ghops pr create`
 - fork 是完整克隆（不共享对象库），隔离比 worktree 更彻底：两个子任务改动同一文件也互不影响；PR 合并阶段的冲突由后合并方 rebase 最新 main 解决

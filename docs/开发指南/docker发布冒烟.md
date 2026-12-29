@@ -13,7 +13,7 @@ Do not put registry credentials, provider keys, or other secrets in the JSON con
 
 ## Configure One Target
 
-Create the config outside this Skill directory, preferably in the operating system's temporary directory:
+Create the config outside this repo directory, preferably in the operating system's temporary directory:
 
 ```json
 {
@@ -39,7 +39,7 @@ Fill the two placeholders from the target tag and lockfile under test (target ta
 From this repository:
 
 ```sh
-node skills/plugin-test/scripts/docker-release-smoke.mjs \
+node scripts/docker-release-smoke.mjs \
   --config /path/to/smoke-config.json \
   --plugin /path/to/plugin-package.tgz \
   --report-dir /path/to/report

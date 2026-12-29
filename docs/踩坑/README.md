@@ -19,7 +19,7 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 - 并发发版残留孤儿实例、`EADDRINUSE`、实例互相踢 → 门禁 await 完再退出（失败路径也不提前 kill），端口由调度层预分配。固化在 `scripts/lib/release-checks.mjs`
 - 发版脚本报 `npm <包>@<版本> 未在 5 分钟内发布` 而 npm 上其实已发布（或反之）→ 本机 npm 版本查询走镜像且缓存陈旧（实测本机某包显示旧版本、官方 registry 已是新版本），本地判定 npm 既慢又不准；已改为**发版后不再轮询 npm**（只等 GitHub Release）。核对以官方源为准：`npm view <包> version --registry=https://registry.npmjs.org`。固化在 `scripts/lib/post-release.mjs`、`scripts/test/post-release.test.mjs`
 - 改了 origin 的 url 却仍推 GitHub → `pushurl` 优先于 `url`，两个都要改；推前用 `git remote get-url --push origin` 自检
-- 推送卡在 `Connection timed out during banner exchange` / `ssh: connect to host github.com port 22: Operation timed out`，而 `gh-net check` 全绿 → 那检查的是 **HTTP 代理**通路，`push` 走的是 SSH：22 端口必须经代理，用 `GIT_SSH_COMMAND="ssh -o ProxyCommand='nc -X connect -x 127.0.0.1:7890 %h %p'" git push origin main`（先 `ssh -T git@github.com` 同法验证握手）。另：`ghops` 把代理探测结果缓存在 `~/.dsh/secrets/github-proxy-probe`，一次网络抖动被判 `ok:false` 后会**持续降级为直连**（表现为 `Operation too slow` <1000 B/s 或 `SSL_ERROR_SYSCALL`）——删掉该缓存文件即恢复探测；网络间歇时推送需带重试。另：`gh-net fix` 是**按自己的探测结果**重配的，而 `gh-net check` 的代理探测只给 6s 超时，瞬时抖动即误判「代理不可用」→ 把 git `http.proxy` 与 ghops 代理文件一并**清空**、全局退化为直连（`git ls-remote` 直接超时）。判定：先自测 `curl -s -o /dev/null -w '%{http_code}' --max-time 15 -x http://127.0.0.1:7890 https://api.github.com`，通了就别跑 `fix`；已被清空则按 `skills/dsh-github-triage/references/network-and-fork-pool.md`「网络前置」重设三层配置
+- 推送卡在 `Connection timed out during banner exchange` / `ssh: connect to host github.com port 22: Operation timed out`，而 `gh-net check` 全绿 → 那检查的是 **HTTP 代理**通路，`push` 走的是 SSH：22 端口必须经代理，用 `GIT_SSH_COMMAND="ssh -o ProxyCommand='nc -X connect -x 127.0.0.1:7890 %h %p'" git push origin main`（先 `ssh -T git@github.com` 同法验证握手）。另：`ghops` 把代理探测结果缓存在 `~/.dsh/secrets/github-proxy-probe`，一次网络抖动被判 `ok:false` 后会**持续降级为直连**（表现为 `Operation too slow` <1000 B/s 或 `SSL_ERROR_SYSCALL`）——删掉该缓存文件即恢复探测；网络间歇时推送需带重试。另：`gh-net fix` 是**按自己的探测结果**重配的，而 `gh-net check` 的代理探测只给 6s 超时，瞬时抖动即误判「代理不可用」→ 把 git `http.proxy` 与 ghops 代理文件一并**清空**、全局退化为直连（`git ls-remote` 直接超时）。判定：先自测 `curl -s -o /dev/null -w '%{http_code}' --max-time 15 -x http://127.0.0.1:7890 https://api.github.com`，通了就别跑 `fix`；已被清空则按 `docs/开发指南/fork池与网络.md`「网络前置」重设三层配置
 - `git push https://…` 报 `could not read Username for 'https://github.com'` → 非交互环境没有凭据输入通道；HTTPS 推送须走 `ghops`（它用封装的凭据构造 askpass），不要试图直接 `git push https://`
 - `dsh plugin add` 后缺依赖、缺 client 注入项 → 插件型依赖写 `dependencies`（peer 永不安装）；详见 [跨插件依赖与降级.md](跨插件依赖与降级.md)
 - 用户单装后启动即 `Error: Cannot find module 'dsh-shared'` / `MODULE_NOT_FOUND`，而仓库内测试全绿 → 仓库内包被写在 `peerDependencies`：peer 不随 `npm install` / `dsh plugin add` 落地，仓库内测试却因根 workspace 的 `node_modules` 软链恒可解析。判据：server 面裸包 import 必须在 `dependencies`（`peerDependencies` 只声明宿主供给：cordis / react / react-dom / @deepseek-ai/*、Node 内置）；非宿主包 peer-only 即红，`npm pack` 产物离线重建最小依赖树后 import 入口必须成功。固化在 `standalone-install` 门禁（`node scripts/check-standalone-install.mjs`，issue #485）
@@ -70,7 +70,7 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 
 ## 验证环境
 
-> 人工起隔离实例的完整步骤与坑：`skills/verifying-dsh-plugins/`（references/isolation-instance.md）。
+> 人工起隔离实例的完整步骤与坑：`docs/开发指南/人工自测.md`。
 
 - 部分插件 client bundle 不进 manifest、server API 404 而日志无报错 → 复刻 profile 时带上了插件管理器的禁用名单
 - 验证全绿但实例加载的是主工作区版本（或反过来假失败）→ 隔离副本的 node_modules 软链指向主工作区，先 `realpath` 核对
@@ -85,10 +85,10 @@ description: 症状 → 解法速查表：按报错关键词一行一条，教�
 
 ## 工具链与脚本
 
-> 详见 `skills/dsh-github-triage/references/network-and-fork-pool.md`
+> 详见 `docs/开发指南/fork池与网络.md`
 
 - fork 基线落后远端 main、`git cherry` 把已 squash 合并的工作全标未应用 → clone 不复制 remote-tracking refs，判定落地要用 patch-id
 - fork 里 `git commit` 秒过、无 lint-staged 输出，直到 CI 才红 → 钩子挂载信息没随 clone 复制过去
 - 全仓文本扫描脚本无任何输出挂死、被超时杀掉 → 压缩产物的超长单行让正则回溯退化；固化在 `scripts/check-links.mjs`
 - 非 TTY 下写命令只打一行警告就真实执行（曾误触发远端流水线）→ fail-closed 闸门：非 dry-run／`--yes`／TTY 直接退出
-- fork 池里 pre-push verify 恒报「目标路径在临时目录之外时拒绝写入」失败（`24 通过 / 1 失败`），主工作区与 CI 都不复现 → 用例拿 `process.cwd()`（或仓库根）代表「临时目录之外的路径」，而 fork 池工作区就在 `$TMPDIR` 之下，前提不成立 → 每个 agent 只能 `HUSKY=0` 绕过，门禁形同虚设。改用 `join(dirname(tmpdir()), …)` **按构造**取（别用 `homedir()`——容器 `HOME=/tmp` 会重踩）。fork 池的钩子 / 基线 / TMPDIR 三处失效详见 `skills/dsh-github-triage/references/network-and-fork-pool.md`
+- fork 池里 pre-push verify 恒报「目标路径在临时目录之外时拒绝写入」失败（`24 通过 / 1 失败`），主工作区与 CI 都不复现 → 用例拿 `process.cwd()`（或仓库根）代表「临时目录之外的路径」，而 fork 池工作区就在 `$TMPDIR` 之下，前提不成立 → 每个 agent 只能 `HUSKY=0` 绕过，门禁形同虚设。改用 `join(dirname(tmpdir()), …)` **按构造**取（别用 `homedir()`——容器 `HOME=/tmp` 会重踩）。fork 池的钩子 / 基线 / TMPDIR 三处失效详见 `docs/开发指南/fork池与网络.md`

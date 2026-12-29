@@ -1,7 +1,7 @@
 /**
  * fork-pool.mjs — fork 池的纯函数件（issue #240）。
  *
- * 为什么需要它：fork 池的创建/清理在过去是 skills/dsh-github-triage/SKILL.md 里的**手工 5 步 +
+ * 为什么需要它：fork 池的创建/清理在过去是 docs/开发指南/fork池与网络.md 里的**手工 5 步 +
  * 手工软链 node_modules**。手工步骤有两类代价：① 每次子任务都要重敲一遍（本仓库已发生几十次）；
  * ② 更容易漏掉隐性前置——实测发现 fork 里 commit / push **完全不触发 pre-commit / pre-push**：
  *    · `git clone --local` 只复制 refs 与对象库，**不复制 .git/config**，主工作区的

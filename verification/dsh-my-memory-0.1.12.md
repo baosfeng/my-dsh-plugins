@@ -3,7 +3,7 @@
 - 验证环境：DSH_HOME=/tmp/dsh-verify-real-3099 / 端口 3099 / 浏览器 ______ / 实例版本 ______
 - 待验插件处于启用态：是 / 否（带禁用位时插件被加载但不运行 → 页签不出现、API 404；先查两处禁用位：`<profile>/.dsh-market/state.json`、`cordis.patch.yml` 的 `disabled: true`）
 - 版本口径：本清单按**发版惯例 bump patch** 命名（当前 package.json = 0.1.11）；若本次改走 minor / 版本另有决定，按 3c 门禁打印的路径改名
-- 起隔离实例的完整命令见 `skills/verifying-dsh-plugins/references/isolation-instance.md`（本文只写「看到什么算过」）
+- 起隔离实例的完整命令见 `docs/开发指南/人工自测.md`（本文只写「看到什么算过」）
 - 验证「注入生效」的统一手法：在隔离实例发一条消息，看**模型实际收到的系统提示**（DevTools Network 里 chat 请求体的 system 段，或 `$DSH_HOME/` 会话日志），不要只看设置页回显
 
 ## 一、设置页「全局提示词」分区
@@ -64,4 +64,4 @@
 
 ## 收尾（强制）
 
-按 `skills/verifying-dsh-plugins/references/verification-steps.md` 步骤 4 五步复查：停 3099 实例 → 删 `/tmp/dsh-verify-real-3099` → `ls` 复查 → 无残留进程 → 无遗留 `choose folder` 进程。**不要动主实例 3080**。
+按 `docs/开发指南/人工自测.md`「4. 收尾清理」五步复查：停 3099 实例 → 删 `/tmp/dsh-verify-real-3099` → `ls` 复查 → 无残留进程 → 无遗留 `choose folder` 进程。**不要动主实例 3080**。

@@ -9,7 +9,7 @@ a global lock.
 Run the bundled read-only client and supply the exact target Harness version when known (`<目标版本>` is a placeholder — the tag you actually ship against is the judge):
 
 ```sh
-node <plugin-write-skill>/scripts/query-registry.mjs \
+node skills/dsh-plugin-development/scripts/query-registry.mjs \
   --manifest ./dsh-plugin.naming.json \
   --harness-version <目标版本>
 ```

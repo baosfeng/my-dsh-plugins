@@ -2,7 +2,7 @@
 
 - 验证环境：DSH_HOME=/tmp/dsh-verify-real-3099 / 端口 3099 / 浏览器 ______ / 实例版本 ______
 - 待验插件处于启用态：是 / 否（带禁用位时插件被加载但不运行 → 页签不出现、API 404；先查两处禁用位：`<profile>/.dsh-market/state.json`、`cordis.patch.yml` 的 `disabled: true`）
-- 起隔离实例的完整命令见 `skills/verifying-dsh-plugins/references/isolation-instance.md`（本文只写「看到什么算过」）
+- 起隔离实例的完整命令见 `docs/开发指南/人工自测.md`（本文只写「看到什么算过」）
 - 前置：profile 的 roster 已删除 `- id: think-zh-expand`、`- id: mermaid-render` 两行；浏览器开 DevTools（Console + Network + Elements）
 
 ## 一、markdown 内容渲染
@@ -69,4 +69,4 @@
 
 ## 收尾（强制）
 
-按 `skills/verifying-dsh-plugins/references/verification-steps.md` 步骤 4 五步复查：停 3099 实例 → 删 `/tmp/dsh-verify-real-3099` → `ls` 复查 → 无残留进程 → 无遗留 `choose folder` 进程。**不要动主实例 3080**。
+按 `docs/开发指南/人工自测.md`「4. 收尾清理」五步复查：停 3099 实例 → 删 `/tmp/dsh-verify-real-3099` → `ls` 复查 → 无残留进程 → 无遗留 `choose folder` 进程。**不要动主实例 3080**。

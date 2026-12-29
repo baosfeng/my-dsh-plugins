@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """check-dependabot-closed.py 的防回归自测（issue #214）。
 
-运行：python3 skills/dsh-github-triage/scripts/test/test_check_dependabot_closed.py
+运行：python3 scripts/test/test_check_dependabot_closed.py
 
 覆盖：
 1. 已关闭告警能被列出（含 state=fixed 的告警——GitHub 会在依赖升级后把 auto_dismissed 覆盖成 fixed）；

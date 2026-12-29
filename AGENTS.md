@@ -1,6 +1,6 @@
 # my-dsh-plugins — 个人 DSH（DeepSeek Harness）插件集合仓库
 
-> 12 个插件（plugins/）+ 10 个 skill（skills/）+ 文档（docs/）。技术栈：Node.js + Cordis 4 + React 18/19 + 宿主原生 sidebarRightTabs。
+> 12 个插件（plugins/）+ 11 个 skill（skills/）+ 文档（docs/）。技术栈：Node.js + Cordis 4 + React 18/19 + 宿主原生 sidebarRightTabs。
 
 ## 🤝 协作与项目管理原则（所有 agent 必读）
 
@@ -20,7 +20,7 @@
 
 ## ⚠️ 强制规则
 
-- **真实环境 / 浏览器验证归用户本人手工**：agent 不代跑、不新增自动化 e2e / 浏览器测试（全局 `leader-ops` skill §一「点名必派」的例外）。
+- **真实环境 / 浏览器验证默认归用户本人手工**：agent 不主动代跑、不新增自动化 e2e / 浏览器测试（全局 `leader-ops` skill §一「点名必派」的例外）；用户明确委托 agent 做端到端盲测时，按 `dsh-e2e-blindtest` skill 在隔离实例执行并留痕。
 - **测试必跑**：`cd plugins/<插件名> && npm test`（CI 遍历 plugins/*/ 执行 node --check + 冒烟测试）；提交前修复全部失败。
 - **命令超时**：长任务用 `run_in_background` 后台跑；阈值与「禁止无超时前台跑」见全局 `leader-ops` skill §四。
 - **代码查询走知识图谱**：本仓库符号 / 调用链 / 影响 / 架构用 codebase-memory skill 的 CLI 模式（命令见 docs/官方文档/索引.md 第二节），图外事实才 grep/read；**下否定结论前先 `npm run index:self --status`**（过期索引会让真实存在的符号返回 0 结果）；查官方宿主源码坐标同理（参考源 `/Users/bsfeng/IdeaProjects/deepseek-harness`，`npm run harness:ref` 刷新）。
@@ -37,5 +37,5 @@
 - **质量**：quality-gates skill（**8 项门禁**，清单见该 skill；**不以 TDD 为驱动**，开发顺序见全局 `leader-ops` skill §八；真实环境 / 浏览器验证由用户本人手工做）；资源预算见 skills/resource-budget-review/。
 - **仓库健康**：skills/dsh-github-triage/（issue/PR/CI 处理 + 需求登记 + fork 池隔离）；建 fork 用 `node scripts/fork-pool.mjs create <编号>`（一条命令含装 hooks），推送前用 `check` 自检。
 - **升级兼容**：skills/plugin-upgrade/（DSH 版本升级 / 插件迁移 / 两版本间兼容性审计）。
-- **验证**：verifying-dsh-plugins skill（用户本人人工自测：隔离实例起停 + 浏览器走查 + 收尾清理；agent 只提供步骤，不代跑）。
+- **验证**：verifying-dsh-plugins skill（用户本人人工自测：隔离实例起停 + 浏览器走查 + 收尾清理；agent 只提供步骤，不代跑）；用户委托 agent 自动做端到端盲测（极简隔离实例 + 真实模型 + 真实浏览器 + 证据留痕/清理）用 dsh-e2e-blindtest skill。
 - **踩坑**：docs/踩坑/README.md（症状 → 解法速查表，按报错关键词搜）；术语见 docs/术语表.md。

@@ -213,6 +213,23 @@ test('isOutputTruncated：空文本与短句不判未完成', () => {
   assert.equal(isOutputTruncated('   '), false)
 })
 
+test('isOutputTruncated：末行以 markdown 强调记号收尾不误判（issue #553）', () => {
+  const lead = '一句话概括这一长段历史过程的核心结论并给出最终判断：'
+  assert.equal(
+    isOutputTruncated(lead + '**一场以「反修防修」为名、持续十年的内乱，1976 年「四人帮」被捕而告终。**'),
+    false,
+  )
+  assert.equal(isOutputTruncated(lead + '_斜体总结已经完整给出。_'), false)
+  assert.equal(isOutputTruncated(lead + '~~删除线总结已经完整给出。~~'), false)
+  assert.equal(isOutputTruncated(lead + '`行内码总结已经完整给出。`'), false)
+})
+
+test('isOutputTruncated：强调记号收尾但句子未收句仍判未完成（issue #553 边界）', () => {
+  const lead = '接下来我们需要仔细分析这个方案的每一个细节并给出最终结论和建议'
+  assert.equal(isOutputTruncated(lead + '*'), true)
+  assert.equal(isOutputTruncated('**' + lead), true)
+})
+
 // ── 纯函数：todoHasPending ────────────────────────────────────────────────
 
 test('todoHasPending：存在 pending 或 in_progress 项判有未完成任务', () => {
@@ -238,6 +255,7 @@ test('无任务 + max-tokens 截断 + 输出不完整 → 注入补完指令（�
   await dispatchOne(env.listeners, 'agent/turn-stopping', { agent, signal: { aborted: false } })
   assert.equal(agent.steered.length, 1)
   assert.ok(agent.steered[0].content[0].text.includes(RESCUE_MARK), '注入补完指令')
+  assert.ok(agent.steered[0].content[0].text.includes('达到输出长度上限'), 'max-tokens 分支文案')
 })
 
 test('无任务 + max-tokens 截断 + 输出完整 → 不救场', async () => {
@@ -291,6 +309,27 @@ test('无任务 + 无截断信号 + 输出不完整 → 启发式兜底救场', 
   await dispatchOne(env.listeners, 'agent/turn-stopping', { agent, signal: { aborted: false } })
   assert.equal(agent.steered.length, 1)
   assert.ok(agent.steered[0].content[0].text.includes(RESCUE_MARK))
+})
+
+test('无截断信号 + 末行以加粗收尾的完整文本 → 不误报救场（issue #553 回归）', async () => {
+  const env = boot()
+  const agent = makeAgent('session-main', {
+    events: [assistantEvent('一句话概括：**一场以「反修防修」为名、1976 年「四人帮」被捕而告终。**')],
+  })
+  await dispatchOne(env.listeners, 'agent/turn-stopping', { agent, signal: { aborted: false } })
+  assert.equal(agent.steered.length, 0)
+})
+
+test('无截断信号 + 输出不完整 → 文案点明疑似未收句而非 max-tokens（issue #553）', async () => {
+  const env = boot()
+  const agent = makeAgent('session-main', {
+    events: [assistantEvent('```js\nconst x = 1')],
+  })
+  await dispatchOne(env.listeners, 'agent/turn-stopping', { agent, signal: { aborted: false } })
+  assert.equal(agent.steered.length, 1)
+  const text = agent.steered[0].content[0].text
+  assert.ok(text.includes('末行疑似未收句'))
+  assert.ok(!text.includes('达到输出长度上限'))
 })
 
 test('无任务 + 无截断信号 + 输出完整 → 不救场（回归：普通问答不打扰）', async () => {
@@ -431,6 +470,7 @@ test('回合 error 结束 + 输出不完整 → idle 后 followup 补完', async
   await dispatchOne(env.listeners, 'agent/status', { agent, status: 'idle' })
   assert.equal(agent.followed.length, 1)
   assert.ok(agent.followed[0].content[0].text.includes(RESCUE_MARK), 'followup 注入补完指令')
+  assert.ok(agent.followed[0].content[0].text.includes('异常中断'), 'error 分支文案')
 })
 
 test('回合 error 结束 + 输出完整 → idle 后不救场', async () => {

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### 变更
+
+- fix(rescue): 末行以 markdown 强调记号（`**` / `_` / `~~` / 反引号）收尾时先剥离再判半句，修复完整回复被误判截断并注入【回合输出未完成】的问题（issue #553）
+- fix(rescue): 救场文案按实际命中分支区分（输出长度上限 / 异常中断 / 末行疑似未收句），不再把启发式判定统一说成 max-tokens（issue #553）
+
 ## [0.4.15] - 2026-12-27
 
 ### 变更

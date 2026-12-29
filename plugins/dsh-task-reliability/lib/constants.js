@@ -112,5 +112,10 @@ export const ASK_TIMEOUT_CONTINUE_TEXT = '【用户长时间未响应】你之�
     '不要再次询问用户。被跳过的询问已记录，用户回来后统一处理。';
 export const WAKE_CONTINUE_TEXT = (desc) => `【系统唤醒恢复】系统此前因锁屏/休眠/网络中断而停滞，请继续完成之前的任务：${desc}。` +
     '先回顾当前进度，然后继续执行剩余部分，直到任务完成。';
-export const RESCUE_CONTINUE_TEXT = '【回合输出未完成】你上一回合的输出因达到输出长度上限或异常中断而未完成。' +
-    '请从上次中断处继续，补完剩余输出并给出最终结论。如果输出其实已经完整，请明确说明并结束。';
+const RESCUE_CONTINUE_TAIL = '请从上次中断处继续，补完剩余输出并给出最终结论。如果输出其实已经完整，请明确说明并结束。';
+/** max-tokens 输出长度上限截断（issue #147）。 */
+export const RESCUE_CONTINUE_TEXT = '【回合输出未完成】你上一回合的输出因达到输出长度上限而未完成。' + RESCUE_CONTINUE_TAIL;
+/** 启发式疑似未收句（issue #553）：不声称 max-tokens，避免误导排查。 */
+export const RESCUE_INCOMPLETE_TEXT = '【回合输出未完成】检测到你上一回合回复的末行疑似未收句，输出可能未完成。' + RESCUE_CONTINUE_TAIL;
+/** 回合因异常中断（agent/error）未完成。 */
+export const RESCUE_ERROR_TEXT = '【回合输出未完成】你上一回合因异常中断而未完成。' + RESCUE_CONTINUE_TAIL;

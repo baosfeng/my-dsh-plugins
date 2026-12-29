@@ -28,10 +28,12 @@
  */
 import { lastAssistantText, isTopLevelAgent, sessionEvents } from './text.js';
 import { userMessage } from './util.js';
-import { RESCUE_CONTINUE_TEXT } from './constants.js';
+import { RESCUE_CONTINUE_TEXT, RESCUE_ERROR_TEXT, RESCUE_INCOMPLETE_TEXT } from './constants.js';
 import { PLUGIN_EVENTS } from './emit.js';
 // ── 输出完整度启发式（纯规则，零成本）────────────────────────────────────
 const SENTENCE_END = /[。！？；：.!?;:）)\]"'」』]$/;
+/** 行尾 markdown 强调记号（issue #553）：闭合的 **加粗** / _斜体_ / ~~删除线~~ / `行内码` 会用记号遮住句末标点，判定前先剥掉。 */
+const TRAILING_EMPHASIS = /[\s*_~`]+$/;
 const LIST_MARK = /^\s*(?:[-*+]|\d+[.)]|\[[ xX]\])\s+/;
 const TABLE_SEPARATOR = /^\|?[\s:|-]+\|[\s:|-]+\|?$/;
 function lastNonEmptyLine(text) {
@@ -70,7 +72,7 @@ export function isOutputTruncated(text) {
         return true;
     if ((text.match(/\$\$/g) ?? []).length % 2 === 1)
         return true;
-    const lastLine = lastNonEmptyLine(text).trimEnd();
+    const lastLine = lastNonEmptyLine(text).trimEnd().replace(TRAILING_EMPHASIS, '');
     if (lastLine === '')
         return false;
     if (tableTruncated(lastLine))
@@ -136,7 +138,7 @@ export function rescueTurn(agent, shared) {
     if (!incomplete && !(truncated && todoHasPending(sessionEvents(agent.session))))
         return;
     try {
-        agent.steer(userMessage(RESCUE_CONTINUE_TEXT));
+        agent.steer(userMessage(truncated ? RESCUE_CONTINUE_TEXT : RESCUE_INCOMPLETE_TEXT));
     }
     catch {
         return;
@@ -167,7 +169,7 @@ export function rescueAfterError(agent, shared) {
     if (!incomplete && !todoHasPending(sessionEvents(agent.session)))
         return;
     try {
-        agent.followup(userMessage(RESCUE_CONTINUE_TEXT));
+        agent.followup(userMessage(RESCUE_ERROR_TEXT));
     }
     catch {
         return;

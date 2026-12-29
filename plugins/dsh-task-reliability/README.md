@@ -9,7 +9,7 @@
 - **任务注册表**：手动注册（面板 / API / `/task`）或自动跟踪（开启 tracking 后，会话存在活动 goal 时保守登记），持久化到 `$DSH_HOME/task-reliability.json`（未设 `DSH_HOME` 时 `~/.dsh/task-reliability.json`；原子写 + 防抖）。
 - **超时/失败自动重试**：监听 `agent/request-finish`，只处理失败结束原因（`reason.kind` 为 `error` / `aborted`），按 `reason.failure.code` 匹配瞬态失败（默认码集：TIMEOUT / ETIMEDOUT / ECONNRESET / ECONNABORTED / STREAM_IDLE_TIMEOUT / TRANSPORT / NETWORK / SERVER / RATE_LIMIT / EMPTY_RESPONSE），指数退避（上限 30s）+ 每会话 60s 窗口内次数上限；其余结束原因与失败委托 `next()`。
 - **任务自动继续**：回合即将结束时若存在活动任务则注入继续指令，带防死循环护栏（每任务循环上限 / 冷却 / 每分钟动作数全局上限 / abort 检查）。
-- **输出截断自动补完**：普通对话回合因输出上限或异常中断且输出不完整时自动注入继续指令（受每会话上限 + 冷却约束；用户主动停止不自动继续）。完整性用启发式判定（未闭合代码围栏 / `$$` 公式 / 表格，或结尾停在半句）；`finishReason = max-tokens` 且会话 todo 清单仍有未完成项时也补完。回合以 error 结束（不触发 turn-stopping）由 `agent/error` 标记 + `agent/status` idle 事后 followup 补完。
+- **输出截断自动补完**：普通对话回合因输出上限或异常中断且输出不完整时自动注入继续指令（受每会话上限 + 冷却约束；用户主动停止不自动继续）。完整性用启发式判定（未闭合代码围栏 / `$$` 公式 / 表格，或结尾停在半句；判定前先剥离末行尾部的 markdown 强调记号 `**` / `_` / `~~` / 反引号，避免完整加粗收尾被误报——issue #553）；`finishReason = max-tokens` 且会话 todo 清单仍有未完成项时也补完。回合以 error 结束（不触发 turn-stopping）由 `agent/error` 标记 + `agent/status` idle 事后 followup 补完。注入文案按实际命中分支区分（输出长度上限 / 异常中断 / 末行疑似未收句）。
 - **完成度校验 agent**：开启校验模式后，会话结束时用独立 agent 判断任务是否真正完成，未完成自动唤醒继续（带校验结论），校验次数达上限标记任务失败。
 - **死循环干预（三类）**：**思考重复**（reasoning 段落 n-gram 相似度，默认阈值 0.8、连续 3 段）终止循环回合并注入分级打断指令；**工具调用循环**（同工具同参连续 3 次，或窗口内首尾序列重复，默认窗口 4）直接抛错中断回合，只读/轮询类工具默认不纳入检测；**无进展循环**（连续 3 轮无新增产出）注入打断指令。每会话干预次数有上限，超限放弃并记日志。
 - **休眠/重启/锁屏恢复**：启动后延迟 `resumeGraceMs`（默认 2s）扫描活动任务，经 `agents.resume` 恢复会话并注入继续指令（`resumeAt` 幂等）；停滞看门狗定期扫描长时间无进展的任务（锁屏/休眠/断网）自动唤醒，无需重启 DSH。

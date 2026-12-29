@@ -87,8 +87,13 @@
     "fast-uri": "3.1.9",
     "zod": "4.6.7",
     "minimatch": "^11.0.1",
+    "semver": "7.8.6",
     "eslint-plugin-import": {
-      "eslint": "$eslint"
+      "eslint": "$eslint",
+      "semver": "6.3.2"
+    },
+    "node-exports-info": {
+      "semver": "6.3.2"
     }
   },
   "engines": {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Status bar (dsh-my-status-bar)",
+    "description": "Composer-dock status pill with git branch/changes, CPU, session duration, memory, clock and connection state; click for a detail dialog and customize items, order, refresh interval and compact mode in settings."
+  }
+}

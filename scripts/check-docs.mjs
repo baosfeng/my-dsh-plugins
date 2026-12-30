@@ -50,6 +50,7 @@ const MODULES = {
     display: 'OpenCode 会话头',
     npm: 'dsh-my-opencode-session-header',
   },
+  'dsh-my-status-bar': { module: '状态栏', display: '状态栏', npm: 'dsh-my-status-bar' },
 }
 
 const readme = readFileSync(join(root, 'README.md'), 'utf8')

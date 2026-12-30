@@ -1,0 +1,3 @@
+- insert:
+    - id: my-status-bar
+      name: 'dsh-my-status-bar'

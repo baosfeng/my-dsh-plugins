@@ -1,0 +1,21 @@
+{
+  // dsh-my-status-bar — client 端构建配置：src/client/parts/*.ts →
+  // lib/.client-build/parts/*.js（片段，scripts/build.mjs 注入模板）。
+  "compilerOptions": {
+    "strict": true,
+    "target": "es2022",
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "outDir": "lib/.client-build",
+    "rootDir": "src/client",
+    "lib": ["es2022", "dom"],
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": [],
+    "declaration": false,
+    "sourceMap": false,
+    "removeComments": true
+  },
+  "include": ["src/client/**/*.ts"]
+}

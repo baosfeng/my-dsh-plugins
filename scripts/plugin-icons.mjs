@@ -194,6 +194,21 @@ const ICONS = {
     c.pink +
     '"/>',
 
+  // 状态栏：蓝色胶囊底 + 黄 / 橙 / 粉三段读数
+  'dsh-my-status-bar': (c) =>
+    '<rect x="140" y="396" width="744" height="232" rx="116" fill="' +
+    c.blue +
+    '"/>' +
+    '<circle cx="300" cy="512" r="52" fill="' +
+    c.yellow +
+    '"/>' +
+    '<rect x="408" y="466" width="200" height="92" rx="46" fill="' +
+    c.orange +
+    '"/>' +
+    '<circle cx="720" cy="512" r="52" fill="' +
+    c.pink +
+    '"/>',
+
   // 共享工具包：蓝 / 橙 / 粉三块（必须是三个色相，同色相邻会糊成一块）
   'dsh-shared': (c) =>
     '<rect x="196" y="196" width="264" height="264" rx="64" fill="' +

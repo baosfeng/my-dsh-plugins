@@ -227,6 +227,9 @@ describe('dsh-my-status-bar core flow', () => {
     expect(appended[0].textContent).toContain('.stat-pill[data-mode="compact"]')
     const clientSource = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
     expect(clientSource).toContain('stat-pills')
+    expect(clientSource).toContain('刷新失败 · 重试中')
+    expect(clientSource).toContain('刷新失败 · 未保留数据')
+    expect(clientSource).not.toContain('离线 · 重连中')
     expect(clientSource).not.toContain('自定义显示')
     expect(clientSource).not.toContain('settingsNavigation')
     delete globalThis.document

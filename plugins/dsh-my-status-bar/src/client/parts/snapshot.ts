@@ -3,10 +3,11 @@ function isHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden'
 }
 
+const OFFLINE_FAILURE_THRESHOLD = 2
+
 interface PollerHandlers {
   onSnapshot: (snapshot: StatusSnapshot, receivedAt: number, latencyMs: number) => void
-  onFailure: (message: string, latencyMs: number) => void
-  onOffline: () => void
+  onFailure: (message: string, latencyMs: number, offline: boolean) => void
 }
 
 class SnapshotPoller {
@@ -15,6 +16,7 @@ class SnapshotPoller {
   private controller: AbortController | null = null
   private seq = 0
   private lastSuccessAt = 0
+  private failCount = 0
   private offlineFlag = false
   private readonly cleanups: Array<() => void> = []
 
@@ -30,7 +32,7 @@ class SnapshotPoller {
     this.cleanups.push(this.runtime.subscribeReset(() => this.trigger()))
     if (typeof window !== 'undefined') {
       this.addWindow('online', () => this.trigger())
-      this.addWindow('offline', () => this.markOffline())
+      this.addWindow('offline', () => this.trigger())
       this.addWindow('focus', () => this.trigger())
       this.addWindow('pageshow', () => this.trigger())
     }
@@ -39,10 +41,6 @@ class SnapshotPoller {
       document.addEventListener('visibilitychange', handler)
       this.cleanups.push(() => document.removeEventListener('visibilitychange', handler))
     }
-    const disconnected =
-      this.runtime.connection?.state?.getSnapshot?.() === 'disconnected' ||
-      (typeof navigator !== 'undefined' && navigator.onLine === false)
-    if (disconnected) this.markOffline()
     if (!isHidden()) void this.refresh()
   }
 
@@ -74,21 +72,10 @@ class SnapshotPoller {
   private bindConnection(): void {
     const connection = this.runtime.connection
     if (connection === null || connection === undefined) return
-    const offState = connection.state?.subscribe?.(() => {
-      const current = connection.state?.getSnapshot?.()
-      if (current === 'disconnected') this.markOffline()
-      else if (current === 'connected') this.trigger()
-    })
+    const offState = connection.state?.subscribe?.(() => this.trigger())
     if (typeof offState === 'function') this.cleanups.push(offState)
-    const offGeneration = connection.generation?.subscribe?.(() => {
-      if (connection.state?.getSnapshot?.() !== 'disconnected') this.trigger()
-    })
+    const offGeneration = connection.generation?.subscribe?.(() => this.trigger())
     if (typeof offGeneration === 'function') this.cleanups.push(offGeneration)
-  }
-
-  private markOffline(): void {
-    this.offlineFlag = true
-    if (!this.disposed) this.handlers.onOffline()
   }
 
   private trigger(): void {
@@ -138,12 +125,14 @@ class SnapshotPoller {
       if (this.isStale(mySeq)) return
       this.lastSuccessAt = Date.now()
       const latencyMs = Math.max(0, this.lastSuccessAt - startedAt)
+      this.failCount = 0
       this.offlineFlag = false
       this.handlers.onSnapshot(snapshot, this.lastSuccessAt, latencyMs)
     } catch (error) {
       if (this.isStale(mySeq)) return
-      this.offlineFlag = true
-      this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt))
+      this.failCount += 1
+      if (this.failCount >= OFFLINE_FAILURE_THRESHOLD) this.offlineFlag = true
+      this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt), this.offlineFlag)
     } finally {
       if (this.controller === ac) this.controller = null
       if (!this.isStale(mySeq)) this.schedule()
@@ -152,13 +141,9 @@ class SnapshotPoller {
 }
 
 function useSnapshot(sessionId: string, pollMs: number, runtime: DockRuntime): SnapshotState {
-  const connection = runtime.connection
-  const initialOffline =
-    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-    connection?.state?.getSnapshot?.() === 'disconnected'
   const [state, setState] = useState<SnapshotState>(() => ({
     snapshot: null,
-    offline: initialOffline,
+    offline: false,
     receivedAt: 0,
     loading: true,
     error: '',
@@ -170,9 +155,14 @@ function useSnapshot(sessionId: string, pollMs: number, runtime: DockRuntime): S
     const poller = new SnapshotPoller(sessionId, pollMs, runtime, {
       onSnapshot: (snapshot, receivedAt, latencyMs) =>
         setState({ snapshot, offline: false, receivedAt, loading: false, error: '', latencyMs }),
-      onFailure: (message, latencyMs) =>
-        setState((prev) => ({ ...prev, offline: true, loading: false, error: message, latencyMs })),
-      onOffline: () => setState((prev) => (prev.offline ? prev : { ...prev, offline: true, loading: false })),
+      onFailure: (message, latencyMs, offline) =>
+        setState((prev) => ({
+          ...prev,
+          offline: offline || prev.offline,
+          loading: false,
+          error: message,
+          latencyMs,
+        })),
     })
     poller.start()
     return () => poller.stop()

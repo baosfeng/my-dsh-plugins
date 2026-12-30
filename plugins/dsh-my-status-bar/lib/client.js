@@ -29,8 +29,8 @@ const TEXT = {
     intervalSub: '页面可见时按此间隔刷新，切换标签页时暂停',
     modeName: '显示模式',
     modeSub: '紧凑模式只保留图标与关键数字，适用于窄屏或空间不足',
-    keepName: '离线时保留最后数据',
-    keepSub: '断连期间在胶囊标注「离线 / 重连中」，恢复后自动刷新',
+    keepName: '刷新失败时保留最后数据',
+    keepSub: '快照刷新失败期间在胶囊标注「刷新失败 · 重试中」，重试成功后自动刷新',
     modeFull: '完整',
     modeCompact: '紧凑',
     saveSaved: '已保存 · 改动即时生效',
@@ -49,7 +49,7 @@ const TEXT = {
     clockName: '时钟',
     clockSub: '本机当前时间',
     connectionName: '连接状态',
-    connectionSub: '与宿主的连接：在线 / 离线',
+    connectionSub: '本地快照刷新状态：在线 / 刷新失败',
     gitTitle: 'Git',
     cpuTitle: '系统',
     sessionTitle: '会话',
@@ -95,13 +95,13 @@ const TEXT = {
     lastUpdated: '最后更新',
     interval: '刷新间隔',
     online: '在线',
-    offlineShort: '离线',
-    offlineReconnecting: '离线 · 重连中',
-    offlineNoRetain: '离线 · 未保留数据',
-    offlineNoteRetainPrefix: '离线中，显示的是 ',
-    offlineNoteRetainSuffix: ' 的最后数据；连接恢复后自动刷新。',
-    offlineNoteNoRetain: '离线中，未保留最后数据；连接恢复后自动刷新。',
-    offlineNoteNoData: '等待连接恢复后刷新数据。',
+    offlineShort: '刷新失败',
+    offlineReconnecting: '刷新失败 · 重试中',
+    offlineNoRetain: '刷新失败 · 未保留数据',
+    offlineNoteRetainPrefix: '刷新失败，显示的是 ',
+    offlineNoteRetainSuffix: ' 的最后数据；重试成功后自动刷新。',
+    offlineNoteNoRetain: '刷新失败，未保留最后数据；重试成功后自动刷新。',
+    offlineNoteNoData: '等待重试成功后刷新数据。',
     noCwd: '无工作目录',
     notRepo: '非 Git 仓库',
     gitUnavailable: 'Git 不可用',
@@ -1547,6 +1547,7 @@ function useDialog() {
 function isHidden() {
     return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
+const OFFLINE_FAILURE_THRESHOLD = 2;
 class SnapshotPoller {
     sessionId;
     pollMs;
@@ -1557,6 +1558,7 @@ class SnapshotPoller {
     controller = null;
     seq = 0;
     lastSuccessAt = 0;
+    failCount = 0;
     offlineFlag = false;
     cleanups = [];
     constructor(sessionId, pollMs, runtime, handlers) {
@@ -1570,7 +1572,7 @@ class SnapshotPoller {
         this.cleanups.push(this.runtime.subscribeReset(() => this.trigger()));
         if (typeof window !== 'undefined') {
             this.addWindow('online', () => this.trigger());
-            this.addWindow('offline', () => this.markOffline());
+            this.addWindow('offline', () => this.trigger());
             this.addWindow('focus', () => this.trigger());
             this.addWindow('pageshow', () => this.trigger());
         }
@@ -1579,10 +1581,6 @@ class SnapshotPoller {
             document.addEventListener('visibilitychange', handler);
             this.cleanups.push(() => document.removeEventListener('visibilitychange', handler));
         }
-        const disconnected = this.runtime.connection?.state?.getSnapshot?.() === 'disconnected' ||
-            (typeof navigator !== 'undefined' && navigator.onLine === false);
-        if (disconnected)
-            this.markOffline();
         if (!isHidden())
             void this.refresh();
     }
@@ -1614,26 +1612,12 @@ class SnapshotPoller {
         const connection = this.runtime.connection;
         if (connection === null || connection === undefined)
             return;
-        const offState = connection.state?.subscribe?.(() => {
-            const current = connection.state?.getSnapshot?.();
-            if (current === 'disconnected')
-                this.markOffline();
-            else if (current === 'connected')
-                this.trigger();
-        });
+        const offState = connection.state?.subscribe?.(() => this.trigger());
         if (typeof offState === 'function')
             this.cleanups.push(offState);
-        const offGeneration = connection.generation?.subscribe?.(() => {
-            if (connection.state?.getSnapshot?.() !== 'disconnected')
-                this.trigger();
-        });
+        const offGeneration = connection.generation?.subscribe?.(() => this.trigger());
         if (typeof offGeneration === 'function')
             this.cleanups.push(offGeneration);
-    }
-    markOffline() {
-        this.offlineFlag = true;
-        if (!this.disposed)
-            this.handlers.onOffline();
     }
     trigger() {
         if (this.disposed || isHidden())
@@ -1685,14 +1669,17 @@ class SnapshotPoller {
                 return;
             this.lastSuccessAt = Date.now();
             const latencyMs = Math.max(0, this.lastSuccessAt - startedAt);
+            this.failCount = 0;
             this.offlineFlag = false;
             this.handlers.onSnapshot(snapshot, this.lastSuccessAt, latencyMs);
         }
         catch (error) {
             if (this.isStale(mySeq))
                 return;
-            this.offlineFlag = true;
-            this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt));
+            this.failCount += 1;
+            if (this.failCount >= OFFLINE_FAILURE_THRESHOLD)
+                this.offlineFlag = true;
+            this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt), this.offlineFlag);
         }
         finally {
             if (this.controller === ac)
@@ -1703,12 +1690,9 @@ class SnapshotPoller {
     }
 }
 function useSnapshot(sessionId, pollMs, runtime) {
-    const connection = runtime.connection;
-    const initialOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        connection?.state?.getSnapshot?.() === 'disconnected';
     const [state, setState] = useState(() => ({
         snapshot: null,
-        offline: initialOffline,
+        offline: false,
         receivedAt: 0,
         loading: true,
         error: '',
@@ -1719,8 +1703,13 @@ function useSnapshot(sessionId, pollMs, runtime) {
             return;
         const poller = new SnapshotPoller(sessionId, pollMs, runtime, {
             onSnapshot: (snapshot, receivedAt, latencyMs) => setState({ snapshot, offline: false, receivedAt, loading: false, error: '', latencyMs }),
-            onFailure: (message, latencyMs) => setState((prev) => ({ ...prev, offline: true, loading: false, error: message, latencyMs })),
-            onOffline: () => setState((prev) => (prev.offline ? prev : { ...prev, offline: true, loading: false })),
+            onFailure: (message, latencyMs, offline) => setState((prev) => ({
+                ...prev,
+                offline: offline || prev.offline,
+                loading: false,
+                error: message,
+                latencyMs,
+            })),
         });
         poller.start();
         return () => poller.stop();

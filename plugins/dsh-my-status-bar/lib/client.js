@@ -178,6 +178,19 @@ const STYLE_PILL = `
 [data-dsh-status-bar="pills"] {
   display: contents;
 }
+[data-dsh-status-bar="pills"][data-mode="icon"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+[data-dsh-status-bar="pills"][data-mode="icon"] .anchor {
+  flex: 0 0 auto;
+}
 [data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
   flex: 0 1 auto;
@@ -254,6 +267,17 @@ const STYLE_PILL = `
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] {
   gap: 6px;
+}
+[data-dsh-status-bar] .stat-pill[data-mode="icon"] {
+  padding: 1px 5px;
+  gap: 0;
+}
+[data-dsh-status-bar] .stat-pill[data-mode="icon"] .seg {
+  display: none;
+}
+[data-dsh-status-bar] .stat-pill.is-offline[data-mode="icon"] {
+  background: var(--dsh-sb-warn-bg);
+  color: var(--dsh-sb-warn-text);
 }
 [data-dsh-status-bar] .dot {
   display: inline-block;
@@ -2223,10 +2247,18 @@ function useContainerWidth(ref, active) {
     return width;
 }
 function effectiveMode(config, narrow, containerWidth, pillCount) {
-    if (config.mode === 'compact' || narrow)
+    if (narrow)
+        return 'icon';
+    if (containerWidth > 0 && containerWidth < 420)
+        return 'icon';
+    if (config.mode === 'compact')
         return 'compact';
-    const threshold = 700 + Math.max(0, pillCount - 3) * 70;
-    return containerWidth > 0 && containerWidth < threshold ? 'compact' : 'full';
+    if (containerWidth > 0) {
+        const threshold = 700 + Math.max(0, pillCount - 3) * 70;
+        if (containerWidth < threshold)
+            return 'compact';
+    }
+    return config.mode;
 }
 function buildDockEntries(config, snapshot, offline) {
     const entries = [];
@@ -2268,6 +2300,8 @@ function StatPill(props) {
         'data-dsh-status-bar': 'pill',
         'data-item': props.itemId,
         'data-mode': props.mode,
+        'aria-label': itemTitle(props.itemId) + ': ' + texts.full,
+        title: texts.full,
         'aria-haspopup': 'dialog',
         'aria-expanded': dialog.open,
         'aria-controls': dialog.panelId,
@@ -2313,7 +2347,7 @@ function StatusBarDock(props) {
         temporary: entry.temporary,
         mode,
     }));
-    return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', className: 'stat-pills' }, ...pills);
+    return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', 'data-mode': mode, className: 'stat-pills' }, ...pills);
 }
 
     "use strict";

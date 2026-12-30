@@ -20,6 +20,19 @@ const STYLE_PILL: string = `
 [data-dsh-status-bar="pills"] {
   display: contents;
 }
+[data-dsh-status-bar="pills"][data-mode="icon"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+[data-dsh-status-bar="pills"][data-mode="icon"] .anchor {
+  flex: 0 0 auto;
+}
 [data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
   flex: 0 1 auto;
@@ -96,6 +109,17 @@ const STYLE_PILL: string = `
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] {
   gap: 6px;
+}
+[data-dsh-status-bar] .stat-pill[data-mode="icon"] {
+  padding: 1px 5px;
+  gap: 0;
+}
+[data-dsh-status-bar] .stat-pill[data-mode="icon"] .seg {
+  display: none;
+}
+[data-dsh-status-bar] .stat-pill.is-offline[data-mode="icon"] {
+  background: var(--dsh-sb-warn-bg);
+  color: var(--dsh-sb-warn-text);
 }
 [data-dsh-status-bar] .dot {
   display: inline-block;

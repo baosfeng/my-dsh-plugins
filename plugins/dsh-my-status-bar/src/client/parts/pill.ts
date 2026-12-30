@@ -68,9 +68,14 @@ function effectiveMode(
   containerWidth: number,
   pillCount: number,
 ): DisplayMode {
-  if (config.mode === 'compact' || narrow) return 'compact'
-  const threshold = 700 + Math.max(0, pillCount - 3) * 70
-  return containerWidth > 0 && containerWidth < threshold ? 'compact' : 'full'
+  if (narrow) return 'icon'
+  if (containerWidth > 0 && containerWidth < 420) return 'icon'
+  if (config.mode === 'compact') return 'compact'
+  if (containerWidth > 0) {
+    const threshold = 700 + Math.max(0, pillCount - 3) * 70
+    if (containerWidth < threshold) return 'compact'
+  }
+  return config.mode
 }
 
 interface DockEntry {
@@ -114,6 +119,8 @@ function StatPill(props: StatPillProps): unknown {
     'data-dsh-status-bar': 'pill',
     'data-item': props.itemId,
     'data-mode': props.mode,
+    'aria-label': itemTitle(props.itemId) + ': ' + texts.full,
+    title: texts.full,
     'aria-haspopup': 'dialog',
     'aria-expanded': dialog.open,
     'aria-controls': dialog.panelId,
@@ -175,5 +182,9 @@ function StatusBarDock(props: DockSlotProps): unknown {
       mode,
     }),
   )
-  return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', className: 'stat-pills' }, ...pills)
+  return createElement(
+    'span',
+    { ref: dockRef, 'data-dsh-status-bar': 'pills', 'data-mode': mode, className: 'stat-pills' },
+    ...pills,
+  )
 }

@@ -12,7 +12,7 @@ declare const exports: Record<string, unknown>
 declare const module: { exports: Record<string, unknown> }
 
 type ItemId = 'git' | 'cpu' | 'session' | 'memory' | 'clock' | 'connection'
-type DisplayMode = 'full' | 'compact'
+type DisplayMode = 'full' | 'compact' | 'icon'
 
 interface ConfigItem {
   id: ItemId

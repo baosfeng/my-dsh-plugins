@@ -37,8 +37,11 @@ function useNarrowViewport(): boolean {
 
 function resolveLayoutContainer(el: HTMLElement): HTMLElement | null {
   const dock = typeof el.closest === 'function' ? (el.closest('[data-composer-dock]') as HTMLElement | null) : null
-  if (dock !== null && dock.getBoundingClientRect().width > 0) return dock
-  let current: HTMLElement | null = dock ?? el.parentElement
+  // The dock shrinks to its content; measure the composer root (its parent) for available width.
+  if (dock !== null && dock.parentElement !== null && dock.parentElement.getBoundingClientRect().width > 0) {
+    return dock.parentElement
+  }
+  let current: HTMLElement | null = dock !== null ? dock.parentElement : el.parentElement
   while (current !== null) {
     if (current.getBoundingClientRect().width > 0) return current
     current = current.parentElement

@@ -35,24 +35,47 @@ function useNarrowViewport(): boolean {
   return narrow
 }
 
+function resolveLayoutContainer(el: HTMLElement): HTMLElement | null {
+  const dock = typeof el.closest === 'function' ? (el.closest('[data-composer-dock]') as HTMLElement | null) : null
+  if (dock !== null && dock.getBoundingClientRect().width > 0) return dock
+  let current: HTMLElement | null = dock ?? el.parentElement
+  while (current !== null) {
+    if (current.getBoundingClientRect().width > 0) return current
+    current = current.parentElement
+  }
+  return dock
+}
+
 function useContainerWidth(ref: { current: unknown }, active: boolean): number {
   const [width, setWidth] = useState(0)
   useEffect(() => {
     const el = ref.current as HTMLElement | null
-    const parent = el !== null && el !== undefined ? el.parentElement : null
-    if (parent === null || typeof ResizeObserver === 'undefined') return
-    const update = (): void => setWidth(parent.getBoundingClientRect().width)
+    const target = el !== null && el !== undefined ? resolveLayoutContainer(el) : null
+    if (target === null) return
+    const update = (): void => setWidth(target.getBoundingClientRect().width)
     update()
+    if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(update)
-    observer.observe(parent)
+    observer.observe(target)
     return () => observer.disconnect()
   }, [ref, active])
   return width
 }
 
-function effectiveMode(config: StatusBarConfig, narrow: boolean, containerWidth: number): DisplayMode {
-  if (config.mode === 'compact' || narrow) return 'compact'
-  return containerWidth > 0 && containerWidth < 420 ? 'compact' : 'full'
+function effectiveMode(
+  config: StatusBarConfig,
+  narrow: boolean,
+  containerWidth: number,
+  pillCount: number,
+): DisplayMode {
+  if (narrow) return 'icon'
+  if (containerWidth > 0 && containerWidth < 420) return 'icon'
+  if (config.mode === 'compact') return 'compact'
+  if (containerWidth > 0) {
+    const threshold = 700 + Math.max(0, pillCount - 3) * 70
+    if (containerWidth < threshold) return 'compact'
+  }
+  return config.mode
 }
 
 interface DockEntry {
@@ -96,6 +119,8 @@ function StatPill(props: StatPillProps): unknown {
     'data-dsh-status-bar': 'pill',
     'data-item': props.itemId,
     'data-mode': props.mode,
+    'aria-label': itemTitle(props.itemId) + ': ' + texts.full,
+    title: texts.full,
     'aria-haspopup': 'dialog',
     'aria-expanded': dialog.open,
     'aria-controls': dialog.panelId,
@@ -138,7 +163,7 @@ function StatusBarDock(props: DockSlotProps): unknown {
   const dockRef = useRef(null)
   const containerWidth = useContainerWidth(dockRef, entries.length > 0)
   if (sessionId === '' || entries.length === 0) return null
-  const mode = effectiveMode(config, narrow, containerWidth)
+  const mode = effectiveMode(config, narrow, containerWidth, entries.length)
   const data: PanelData = {
     snapshot: snapshotState.snapshot,
     offline: snapshotState.offline,
@@ -157,5 +182,9 @@ function StatusBarDock(props: DockSlotProps): unknown {
       mode,
     }),
   )
-  return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', className: 'stat-pills' }, ...pills)
+  return createElement(
+    'span',
+    { ref: dockRef, 'data-dsh-status-bar': 'pills', 'data-mode': mode, className: 'stat-pills' },
+    ...pills,
+  )
 }

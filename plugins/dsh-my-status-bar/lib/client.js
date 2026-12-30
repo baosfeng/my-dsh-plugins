@@ -29,8 +29,8 @@ const TEXT = {
     intervalSub: '页面可见时按此间隔刷新，切换标签页时暂停',
     modeName: '显示模式',
     modeSub: '紧凑模式只保留图标与关键数字，适用于窄屏或空间不足',
-    keepName: '离线时保留最后数据',
-    keepSub: '断连期间在胶囊标注「离线 / 重连中」，恢复后自动刷新',
+    keepName: '刷新失败时保留最后数据',
+    keepSub: '快照刷新失败期间在胶囊标注「刷新失败 · 重试中」，重试成功后自动刷新',
     modeFull: '完整',
     modeCompact: '紧凑',
     saveSaved: '已保存 · 改动即时生效',
@@ -49,7 +49,7 @@ const TEXT = {
     clockName: '时钟',
     clockSub: '本机当前时间',
     connectionName: '连接状态',
-    connectionSub: '与宿主的连接：在线 / 离线',
+    connectionSub: '本地快照刷新状态：在线 / 刷新失败',
     gitTitle: 'Git',
     cpuTitle: '系统',
     sessionTitle: '会话',
@@ -95,13 +95,13 @@ const TEXT = {
     lastUpdated: '最后更新',
     interval: '刷新间隔',
     online: '在线',
-    offlineShort: '离线',
-    offlineReconnecting: '离线 · 重连中',
-    offlineNoRetain: '离线 · 未保留数据',
-    offlineNoteRetainPrefix: '离线中，显示的是 ',
-    offlineNoteRetainSuffix: ' 的最后数据；连接恢复后自动刷新。',
-    offlineNoteNoRetain: '离线中，未保留最后数据；连接恢复后自动刷新。',
-    offlineNoteNoData: '等待连接恢复后刷新数据。',
+    offlineShort: '刷新失败',
+    offlineReconnecting: '刷新失败 · 重试中',
+    offlineNoRetain: '刷新失败 · 未保留数据',
+    offlineNoteRetainPrefix: '刷新失败，显示的是 ',
+    offlineNoteRetainSuffix: ' 的最后数据；重试成功后自动刷新。',
+    offlineNoteNoRetain: '刷新失败，未保留最后数据；重试成功后自动刷新。',
+    offlineNoteNoData: '等待重试成功后刷新数据。',
     noCwd: '无工作目录',
     notRepo: '非 Git 仓库',
     gitUnavailable: 'Git 不可用',
@@ -178,8 +178,22 @@ const STYLE_PILL = `
 [data-dsh-status-bar="pills"] {
   display: contents;
 }
+[data-dsh-status-bar="pills"][data-mode="icon"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+[data-dsh-status-bar="pills"][data-mode="icon"] .anchor {
+  flex: 0 0 auto;
+}
 [data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
+  flex: 0 1 auto;
   min-width: 0;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
@@ -190,6 +204,8 @@ const STYLE_PILL = `
   gap: 6px;
   box-sizing: border-box;
   max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 1px 8px;
   border: none;
   border-radius: var(--dsw-radius-sm, 8px);
@@ -223,9 +239,22 @@ const STYLE_PILL = `
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-dsh-status-bar] .seg-full {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-dsh-status-bar] .seg-compact {
   display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-dsh-status-bar] .stat-pill.is-offline {
   color: var(--dsh-sb-warn-text);
@@ -234,10 +263,21 @@ const STYLE_PILL = `
   display: none;
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-compact {
-  display: inline;
+  display: block;
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] {
   gap: 6px;
+}
+[data-dsh-status-bar] .stat-pill[data-mode="icon"] {
+  padding: 1px 5px;
+  gap: 0;
+}
+[data-dsh-status-bar] .stat-pill[data-mode="icon"] .seg {
+  display: none;
+}
+[data-dsh-status-bar] .stat-pill.is-offline[data-mode="icon"] {
+  background: var(--dsh-sb-warn-bg);
+  color: var(--dsh-sb-warn-text);
 }
 [data-dsh-status-bar] .dot {
   display: inline-block;
@@ -1507,6 +1547,7 @@ function useDialog() {
 function isHidden() {
     return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
+const OFFLINE_FAILURE_THRESHOLD = 2;
 class SnapshotPoller {
     sessionId;
     pollMs;
@@ -1517,6 +1558,7 @@ class SnapshotPoller {
     controller = null;
     seq = 0;
     lastSuccessAt = 0;
+    failCount = 0;
     offlineFlag = false;
     cleanups = [];
     constructor(sessionId, pollMs, runtime, handlers) {
@@ -1530,7 +1572,7 @@ class SnapshotPoller {
         this.cleanups.push(this.runtime.subscribeReset(() => this.trigger()));
         if (typeof window !== 'undefined') {
             this.addWindow('online', () => this.trigger());
-            this.addWindow('offline', () => this.markOffline());
+            this.addWindow('offline', () => this.trigger());
             this.addWindow('focus', () => this.trigger());
             this.addWindow('pageshow', () => this.trigger());
         }
@@ -1539,10 +1581,6 @@ class SnapshotPoller {
             document.addEventListener('visibilitychange', handler);
             this.cleanups.push(() => document.removeEventListener('visibilitychange', handler));
         }
-        const disconnected = this.runtime.connection?.state?.getSnapshot?.() === 'disconnected' ||
-            (typeof navigator !== 'undefined' && navigator.onLine === false);
-        if (disconnected)
-            this.markOffline();
         if (!isHidden())
             void this.refresh();
     }
@@ -1574,26 +1612,12 @@ class SnapshotPoller {
         const connection = this.runtime.connection;
         if (connection === null || connection === undefined)
             return;
-        const offState = connection.state?.subscribe?.(() => {
-            const current = connection.state?.getSnapshot?.();
-            if (current === 'disconnected')
-                this.markOffline();
-            else if (current === 'connected')
-                this.trigger();
-        });
+        const offState = connection.state?.subscribe?.(() => this.trigger());
         if (typeof offState === 'function')
             this.cleanups.push(offState);
-        const offGeneration = connection.generation?.subscribe?.(() => {
-            if (connection.state?.getSnapshot?.() !== 'disconnected')
-                this.trigger();
-        });
+        const offGeneration = connection.generation?.subscribe?.(() => this.trigger());
         if (typeof offGeneration === 'function')
             this.cleanups.push(offGeneration);
-    }
-    markOffline() {
-        this.offlineFlag = true;
-        if (!this.disposed)
-            this.handlers.onOffline();
     }
     trigger() {
         if (this.disposed || isHidden())
@@ -1645,14 +1669,17 @@ class SnapshotPoller {
                 return;
             this.lastSuccessAt = Date.now();
             const latencyMs = Math.max(0, this.lastSuccessAt - startedAt);
+            this.failCount = 0;
             this.offlineFlag = false;
             this.handlers.onSnapshot(snapshot, this.lastSuccessAt, latencyMs);
         }
         catch (error) {
             if (this.isStale(mySeq))
                 return;
-            this.offlineFlag = true;
-            this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt));
+            this.failCount += 1;
+            if (this.failCount >= OFFLINE_FAILURE_THRESHOLD)
+                this.offlineFlag = true;
+            this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt), this.offlineFlag);
         }
         finally {
             if (this.controller === ac)
@@ -1663,12 +1690,9 @@ class SnapshotPoller {
     }
 }
 function useSnapshot(sessionId, pollMs, runtime) {
-    const connection = runtime.connection;
-    const initialOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        connection?.state?.getSnapshot?.() === 'disconnected';
     const [state, setState] = useState(() => ({
         snapshot: null,
-        offline: initialOffline,
+        offline: false,
         receivedAt: 0,
         loading: true,
         error: '',
@@ -1679,8 +1703,13 @@ function useSnapshot(sessionId, pollMs, runtime) {
             return;
         const poller = new SnapshotPoller(sessionId, pollMs, runtime, {
             onSnapshot: (snapshot, receivedAt, latencyMs) => setState({ snapshot, offline: false, receivedAt, loading: false, error: '', latencyMs }),
-            onFailure: (message, latencyMs) => setState((prev) => ({ ...prev, offline: true, loading: false, error: message, latencyMs })),
-            onOffline: () => setState((prev) => (prev.offline ? prev : { ...prev, offline: true, loading: false })),
+            onFailure: (message, latencyMs, offline) => setState((prev) => ({
+                ...prev,
+                offline: offline || prev.offline,
+                loading: false,
+                error: message,
+                latencyMs,
+            })),
         });
         poller.start();
         return () => poller.stop();
@@ -2177,25 +2206,48 @@ function useNarrowViewport() {
     }, []);
     return narrow;
 }
+function resolveLayoutContainer(el) {
+    const dock = typeof el.closest === 'function' ? el.closest('[data-composer-dock]') : null;
+    if (dock !== null && dock.getBoundingClientRect().width > 0)
+        return dock;
+    let current = dock ?? el.parentElement;
+    while (current !== null) {
+        if (current.getBoundingClientRect().width > 0)
+            return current;
+        current = current.parentElement;
+    }
+    return dock;
+}
 function useContainerWidth(ref, active) {
     const [width, setWidth] = useState(0);
     useEffect(() => {
         const el = ref.current;
-        const parent = el !== null && el !== undefined ? el.parentElement : null;
-        if (parent === null || typeof ResizeObserver === 'undefined')
+        const target = el !== null && el !== undefined ? resolveLayoutContainer(el) : null;
+        if (target === null)
             return;
-        const update = () => setWidth(parent.getBoundingClientRect().width);
+        const update = () => setWidth(target.getBoundingClientRect().width);
         update();
+        if (typeof ResizeObserver === 'undefined')
+            return;
         const observer = new ResizeObserver(update);
-        observer.observe(parent);
+        observer.observe(target);
         return () => observer.disconnect();
     }, [ref, active]);
     return width;
 }
-function effectiveMode(config, narrow, containerWidth) {
-    if (config.mode === 'compact' || narrow)
+function effectiveMode(config, narrow, containerWidth, pillCount) {
+    if (narrow)
+        return 'icon';
+    if (containerWidth > 0 && containerWidth < 420)
+        return 'icon';
+    if (config.mode === 'compact')
         return 'compact';
-    return containerWidth > 0 && containerWidth < 420 ? 'compact' : 'full';
+    if (containerWidth > 0) {
+        const threshold = 700 + Math.max(0, pillCount - 3) * 70;
+        if (containerWidth < threshold)
+            return 'compact';
+    }
+    return config.mode;
 }
 function buildDockEntries(config, snapshot, offline) {
     const entries = [];
@@ -2237,6 +2289,8 @@ function StatPill(props) {
         'data-dsh-status-bar': 'pill',
         'data-item': props.itemId,
         'data-mode': props.mode,
+        'aria-label': itemTitle(props.itemId) + ': ' + texts.full,
+        title: texts.full,
         'aria-haspopup': 'dialog',
         'aria-expanded': dialog.open,
         'aria-controls': dialog.panelId,
@@ -2265,7 +2319,7 @@ function StatusBarDock(props) {
     const containerWidth = useContainerWidth(dockRef, entries.length > 0);
     if (sessionId === '' || entries.length === 0)
         return null;
-    const mode = effectiveMode(config, narrow, containerWidth);
+    const mode = effectiveMode(config, narrow, containerWidth, entries.length);
     const data = {
         snapshot: snapshotState.snapshot,
         offline: snapshotState.offline,
@@ -2282,7 +2336,7 @@ function StatusBarDock(props) {
         temporary: entry.temporary,
         mode,
     }));
-    return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', className: 'stat-pills' }, ...pills);
+    return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', 'data-mode': mode, className: 'stat-pills' }, ...pills);
 }
 
     "use strict";

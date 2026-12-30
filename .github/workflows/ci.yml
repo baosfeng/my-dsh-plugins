@@ -70,6 +70,7 @@ jobs:
           - dsh-task-reliability
           - dsh-my-remote
           - dsh-my-opencode-session-header
+          - dsh-my-status-bar
           - dsh-shared
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

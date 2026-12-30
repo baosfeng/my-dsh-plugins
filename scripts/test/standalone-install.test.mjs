@@ -677,9 +677,9 @@ describe('standalone-install CLI（scripts/check-standalone-install.mjs）', () 
     expect(stderr.trim().split('\n').at(-1)).toContain('复现：node scripts/check-standalone-install.mjs')
   })
 
-  it('对本仓库自身跑一遍 → 退出码 0（回归防线：12 个插件都必须可单独安装）', () => {
+  it('对本仓库自身跑一遍 → 退出码 0（回归防线：13 个插件都必须可单独安装）', () => {
     const { status, stdout } = runCheck([])
     expect(status).toBe(0)
-    expect(stdout).toContain('standalone-install 通过：12 个插件')
+    expect(stdout).toContain('standalone-install 通过：13 个插件')
   })
 })

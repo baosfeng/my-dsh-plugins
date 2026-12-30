@@ -25,9 +25,9 @@ const STYLE_PILL: string = `
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 2px 12px;
-  min-width: 0;
-  max-width: 100%;
+  gap: 2px 8px;
+  min-width: 84px;
+  max-width: 60%;
   flex: 0 1 auto;
 }
 [data-dsh-status-bar="pills"][data-mode="icon"] .anchor {

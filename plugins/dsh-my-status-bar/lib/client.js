@@ -183,9 +183,9 @@ const STYLE_PILL = `
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 2px 12px;
-  min-width: 0;
-  max-width: 100%;
+  gap: 2px 8px;
+  min-width: 84px;
+  max-width: 60%;
   flex: 0 1 auto;
 }
 [data-dsh-status-bar="pills"][data-mode="icon"] .anchor {
@@ -2208,9 +2208,10 @@ function useNarrowViewport() {
 }
 function resolveLayoutContainer(el) {
     const dock = typeof el.closest === 'function' ? el.closest('[data-composer-dock]') : null;
-    if (dock !== null && dock.getBoundingClientRect().width > 0)
-        return dock;
-    let current = dock ?? el.parentElement;
+    if (dock !== null && dock.parentElement !== null && dock.parentElement.getBoundingClientRect().width > 0) {
+        return dock.parentElement;
+    }
+    let current = dock !== null ? dock.parentElement : el.parentElement;
     while (current !== null) {
         if (current.getBoundingClientRect().width > 0)
             return current;

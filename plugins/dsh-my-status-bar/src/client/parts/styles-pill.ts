@@ -22,6 +22,7 @@ const STYLE_PILL: string = `
 }
 [data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
+  flex: 0 1 auto;
   min-width: 0;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
@@ -32,6 +33,8 @@ const STYLE_PILL: string = `
   gap: 6px;
   box-sizing: border-box;
   max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 1px 8px;
   border: none;
   border-radius: var(--dsw-radius-sm, 8px);
@@ -65,9 +68,22 @@ const STYLE_PILL: string = `
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-dsh-status-bar] .seg-full {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-dsh-status-bar] .seg-compact {
   display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-dsh-status-bar] .stat-pill.is-offline {
   color: var(--dsh-sb-warn-text);
@@ -76,7 +92,7 @@ const STYLE_PILL: string = `
   display: none;
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-compact {
-  display: inline;
+  display: block;
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] {
   gap: 6px;

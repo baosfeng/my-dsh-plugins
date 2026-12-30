@@ -180,6 +180,7 @@ const STYLE_PILL = `
 }
 [data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
+  flex: 0 1 auto;
   min-width: 0;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
@@ -190,6 +191,8 @@ const STYLE_PILL = `
   gap: 6px;
   box-sizing: border-box;
   max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 1px 8px;
   border: none;
   border-radius: var(--dsw-radius-sm, 8px);
@@ -223,9 +226,22 @@ const STYLE_PILL = `
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-dsh-status-bar] .seg-full {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-dsh-status-bar] .seg-compact {
   display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-dsh-status-bar] .stat-pill.is-offline {
   color: var(--dsh-sb-warn-text);
@@ -234,7 +250,7 @@ const STYLE_PILL = `
   display: none;
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-compact {
-  display: inline;
+  display: block;
 }
 [data-dsh-status-bar] .stat-pill[data-mode="compact"] {
   gap: 6px;
@@ -2177,25 +2193,40 @@ function useNarrowViewport() {
     }, []);
     return narrow;
 }
+function resolveLayoutContainer(el) {
+    const dock = typeof el.closest === 'function' ? el.closest('[data-composer-dock]') : null;
+    if (dock !== null && dock.getBoundingClientRect().width > 0)
+        return dock;
+    let current = dock ?? el.parentElement;
+    while (current !== null) {
+        if (current.getBoundingClientRect().width > 0)
+            return current;
+        current = current.parentElement;
+    }
+    return dock;
+}
 function useContainerWidth(ref, active) {
     const [width, setWidth] = useState(0);
     useEffect(() => {
         const el = ref.current;
-        const parent = el !== null && el !== undefined ? el.parentElement : null;
-        if (parent === null || typeof ResizeObserver === 'undefined')
+        const target = el !== null && el !== undefined ? resolveLayoutContainer(el) : null;
+        if (target === null)
             return;
-        const update = () => setWidth(parent.getBoundingClientRect().width);
+        const update = () => setWidth(target.getBoundingClientRect().width);
         update();
+        if (typeof ResizeObserver === 'undefined')
+            return;
         const observer = new ResizeObserver(update);
-        observer.observe(parent);
+        observer.observe(target);
         return () => observer.disconnect();
     }, [ref, active]);
     return width;
 }
-function effectiveMode(config, narrow, containerWidth) {
+function effectiveMode(config, narrow, containerWidth, pillCount) {
     if (config.mode === 'compact' || narrow)
         return 'compact';
-    return containerWidth > 0 && containerWidth < 420 ? 'compact' : 'full';
+    const threshold = 700 + Math.max(0, pillCount - 3) * 70;
+    return containerWidth > 0 && containerWidth < threshold ? 'compact' : 'full';
 }
 function buildDockEntries(config, snapshot, offline) {
     const entries = [];
@@ -2265,7 +2296,7 @@ function StatusBarDock(props) {
     const containerWidth = useContainerWidth(dockRef, entries.length > 0);
     if (sessionId === '' || entries.length === 0)
         return null;
-    const mode = effectiveMode(config, narrow, containerWidth);
+    const mode = effectiveMode(config, narrow, containerWidth, entries.length);
     const data = {
         snapshot: snapshotState.snapshot,
         offline: snapshotState.offline,

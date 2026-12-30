@@ -184,7 +184,7 @@ const STYLE_PILL = `
   justify-content: center;
   align-items: center;
   gap: 2px 8px;
-  min-width: 84px;
+  min-width: 88px;
   max-width: 60%;
   flex: 0 1 auto;
 }

@@ -37,10 +37,16 @@ interface SnapshotSystem {
   cpuPct: number | null
   cpuCount: number
   load1: number | null
+  load5: number | null
+  load15: number | null
   memUsedPct: number
   memUsedBytes: number
+  memFreeBytes: number | null
   memTotalBytes: number
   platform: string
+  cpuModel: string | null
+  uptimeSec: number | null
+  cpuHistory: number[]
 }
 
 interface GitFileEntry {
@@ -58,15 +64,23 @@ interface GitCounts {
   total: number
 }
 
+interface GitCommit {
+  hash: string
+  time: number
+  subject: string
+}
+
 interface GitInfo {
   root: string
   repo: string
   branch: string | null
+  upstream: string | null
   detached: boolean
   ahead: number
   behind: number
   counts: GitCounts
   files: GitFileEntry[]
+  lastCommit: GitCommit | null
 }
 
 type GitState = 'ok' | 'no-cwd' | 'not-repo' | 'error'
@@ -102,6 +116,18 @@ interface SnapshotState {
   receivedAt: number
   loading: boolean
   error: string
+  latencyMs: number | null
+}
+
+interface SessionStatsValue {
+  turns: number
+  steps: number
+  llmMs: number
+  toolMs: number
+  ttftMs: number
+  ttftSteps: number
+  decodeMs: number
+  decodeTokens: number
 }
 
 interface ConnectionHandle {
@@ -118,13 +144,12 @@ interface ConnectionHandle {
 interface DockRuntime {
   connection: ConnectionHandle | null
   subscribeReset: (listener: () => void) => () => void
-  openSettings: () => boolean
-  canOpenSettings: () => boolean
 }
 
 interface DockSlotProps {
   sessionId?: string
   runtime: DockRuntime
+  useProjection?: (name: string) => unknown
 }
 
 interface ClientContext {
@@ -155,16 +180,25 @@ interface DialogState {
   anchorName: string
 }
 
-interface PanelProps {
+interface PanelData {
   snapshot: StatusSnapshot | null
   offline: boolean
   config: StatusBarConfig
-  receivedAt: number
   now: number
-  panelRef: { current: unknown }
-  panelId: string
-  anchorName: string
-  onCustomize: (() => void) | null
+  sessionStats: SessionStatsValue | null
+  latencyMs: number | null
+  lastError: string
+}
+
+interface StatPillProps extends PanelData {
+  itemId: ItemId
+  temporary: boolean
+  mode: DisplayMode
+}
+
+interface StatPanelProps extends PanelData {
+  itemId: ItemId
+  dialog: DialogState
 }
 
 interface ItemHandlers {

@@ -4,8 +4,8 @@ function isHidden(): boolean {
 }
 
 interface PollerHandlers {
-  onSnapshot: (snapshot: StatusSnapshot, receivedAt: number) => void
-  onFailure: (message: string) => void
+  onSnapshot: (snapshot: StatusSnapshot, receivedAt: number, latencyMs: number) => void
+  onFailure: (message: string, latencyMs: number) => void
   onOffline: () => void
 }
 
@@ -132,16 +132,18 @@ class SnapshotPoller {
   private async refresh(): Promise<void> {
     if (this.disposed) return
     const { ac, mySeq } = this.beginRequest()
+    const startedAt = Date.now()
     try {
       const snapshot = await apiFetchSnapshot(this.sessionId, ac.signal)
       if (this.isStale(mySeq)) return
       this.lastSuccessAt = Date.now()
+      const latencyMs = Math.max(0, this.lastSuccessAt - startedAt)
       this.offlineFlag = false
-      this.handlers.onSnapshot(snapshot, this.lastSuccessAt)
+      this.handlers.onSnapshot(snapshot, this.lastSuccessAt, latencyMs)
     } catch (error) {
       if (this.isStale(mySeq)) return
       this.offlineFlag = true
-      this.handlers.onFailure(errorText(error))
+      this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt))
     } finally {
       if (this.controller === ac) this.controller = null
       if (!this.isStale(mySeq)) this.schedule()
@@ -160,14 +162,16 @@ function useSnapshot(sessionId: string, pollMs: number, runtime: DockRuntime): S
     receivedAt: 0,
     loading: true,
     error: '',
+    latencyMs: null,
   }))
 
   useEffect(() => {
     if (sessionId === '') return
     const poller = new SnapshotPoller(sessionId, pollMs, runtime, {
-      onSnapshot: (snapshot, receivedAt) =>
-        setState({ snapshot, offline: false, receivedAt, loading: false, error: '' }),
-      onFailure: (message) => setState((prev) => ({ ...prev, offline: true, loading: false, error: message })),
+      onSnapshot: (snapshot, receivedAt, latencyMs) =>
+        setState({ snapshot, offline: false, receivedAt, loading: false, error: '', latencyMs }),
+      onFailure: (message, latencyMs) =>
+        setState((prev) => ({ ...prev, offline: true, loading: false, error: message, latencyMs })),
       onOffline: () => setState((prev) => (prev.offline ? prev : { ...prev, offline: true, loading: false })),
     })
     poller.start()

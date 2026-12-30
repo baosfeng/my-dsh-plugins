@@ -26,15 +26,23 @@ interface GitCounts {
   total: number
 }
 
+interface GitCommit {
+  hash: string
+  time: number
+  subject: string
+}
+
 interface GitSnapshot {
   root: string
   repo: string
   branch: string | null
+  upstream: string | null
   detached: boolean
   ahead: number
   behind: number
   counts: GitCounts
   files: GitFile[]
+  lastCommit: GitCommit | null
 }
 
 interface GitResult {
@@ -47,6 +55,8 @@ const MAX_ENTRIES = 32
 const MAX_FILES = 8
 const STATUS_TIMEOUT_MS = 1500
 const ROOT_TIMEOUT_MS = 1000
+const LOG_TIMEOUT_MS = 1000
+const LOG_MAX_BUFFER = 64 * 1024
 
 interface CacheEntry {
   at: number
@@ -55,6 +65,7 @@ interface CacheEntry {
 
 interface ParseState {
   branch: string | null
+  upstream: string | null
   detached: boolean
   ahead: number
   behind: number
@@ -70,19 +81,19 @@ function clip(value: string, max: number): string {
   return value.length > max ? value.slice(0, Math.max(0, max - 3)) + '...' : value
 }
 
-type GitExec = (args: string[], timeout: number) => Promise<string>
+type GitExec = (args: string[], timeout: number, maxBuffer?: number) => Promise<string>
 
 interface GitCollectorOptions {
   exec?: GitExec
   now?: () => number
 }
 
-function execGit(args: string[], timeout: number): Promise<string> {
+function execGit(args: string[], timeout: number, maxBuffer: number = 256 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'git',
       args,
-      { timeout, maxBuffer: 256 * 1024, shell: false, windowsHide: true, encoding: 'utf8' },
+      { timeout, maxBuffer, shell: false, windowsHide: true, encoding: 'utf8' },
       (error, stdout) => {
         if (error) reject(error)
         else resolve(String(stdout))
@@ -138,6 +149,11 @@ function parseBranchLine(state: ParseState, line: string): void {
     else state.branch = clip(head, 48)
     return
   }
+  if (line.startsWith('# branch.upstream ')) {
+    const upstream = line.slice('# branch.upstream '.length).trim()
+    state.upstream = upstream === '' ? null : clip(upstream, 64)
+    return
+  }
   if (line.startsWith('# branch.ab ')) {
     const match = /^# branch\.ab \+(\d+) -(\d+)/.exec(line)
     if (match) {
@@ -182,6 +198,7 @@ function parseLine(state: ParseState, line: string): void {
 function parsePorcelain(output: string): ParseState {
   const state: ParseState = {
     branch: null,
+    upstream: null,
     detached: false,
     ahead: 0,
     behind: 0,
@@ -192,6 +209,28 @@ function parsePorcelain(output: string): ParseState {
     if (line !== '') parseLine(state, line)
   }
   return state
+}
+
+function parseLastCommit(output: string): GitCommit | null {
+  const parts = output.split('\0')
+  if (parts.length < 3) return null
+  const hash = (parts[0] ?? '').trim()
+  const seconds = Number((parts[1] ?? '').trim())
+  const subject = parts
+    .slice(2)
+    .join('\0')
+    .replace(/\r?\n$/, '')
+  if (hash === '' || !Number.isFinite(seconds) || seconds < 0) return null
+  return { hash: clip(hash, 16), time: Math.round(seconds * 1000), subject: clip(subject, 80) }
+}
+
+async function readLastCommit(cwd: string, exec: GitExec): Promise<GitCommit | null> {
+  try {
+    const out = await exec(['-C', cwd, 'log', '-1', '--format=%h%x00%ct%x00%s'], LOG_TIMEOUT_MS, LOG_MAX_BUFFER)
+    return parseLastCommit(out)
+  } catch {
+    return null
+  }
 }
 
 async function collectUncached(cwd: string, exec: GitExec): Promise<GitResult> {
@@ -212,16 +251,19 @@ async function collectUncached(cwd: string, exec: GitExec): Promise<GitResult> {
     return { git: null, gitState: classifyGitError(error) }
   }
   const parsed = parsePorcelain(statusOut)
+  const lastCommit = await readLastCommit(cwd, exec)
   return {
     git: {
       root: clip(root, 100),
       repo: clip(basename(root), 48),
       branch: parsed.branch,
+      upstream: parsed.upstream,
       detached: parsed.detached,
       ahead: parsed.ahead,
       behind: parsed.behind,
       counts: parsed.counts,
       files: parsed.files,
+      lastCommit,
     },
     gitState: 'ok',
   }

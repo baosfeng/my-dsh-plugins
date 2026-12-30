@@ -13,15 +13,17 @@ const MAX_ENTRIES = 32;
 const MAX_FILES = 8;
 const STATUS_TIMEOUT_MS = 1500;
 const ROOT_TIMEOUT_MS = 1000;
+const LOG_TIMEOUT_MS = 1000;
+const LOG_MAX_BUFFER = 64 * 1024;
 function emptyCounts() {
     return { modified: 0, added: 0, deleted: 0, untracked: 0, staged: 0, unstaged: 0, total: 0 };
 }
 function clip(value, max) {
     return value.length > max ? value.slice(0, Math.max(0, max - 3)) + '...' : value;
 }
-function execGit(args, timeout) {
+function execGit(args, timeout, maxBuffer = 256 * 1024) {
     return new Promise((resolve, reject) => {
-        execFile('git', args, { timeout, maxBuffer: 256 * 1024, shell: false, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
+        execFile('git', args, { timeout, maxBuffer, shell: false, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
             if (error)
                 reject(error);
             else
@@ -87,6 +89,11 @@ function parseBranchLine(state, line) {
             state.branch = clip(head, 48);
         return;
     }
+    if (line.startsWith('# branch.upstream ')) {
+        const upstream = line.slice('# branch.upstream '.length).trim();
+        state.upstream = upstream === '' ? null : clip(upstream, 64);
+        return;
+    }
     if (line.startsWith('# branch.ab ')) {
         const match = /^# branch\.ab \+(\d+) -(\d+)/.exec(line);
         if (match) {
@@ -129,6 +136,7 @@ function parseLine(state, line) {
 function parsePorcelain(output) {
     const state = {
         branch: null,
+        upstream: null,
         detached: false,
         ahead: 0,
         behind: 0,
@@ -140,6 +148,29 @@ function parsePorcelain(output) {
             parseLine(state, line);
     }
     return state;
+}
+function parseLastCommit(output) {
+    const parts = output.split('\0');
+    if (parts.length < 3)
+        return null;
+    const hash = (parts[0] ?? '').trim();
+    const seconds = Number((parts[1] ?? '').trim());
+    const subject = parts
+        .slice(2)
+        .join('\0')
+        .replace(/\r?\n$/, '');
+    if (hash === '' || !Number.isFinite(seconds) || seconds < 0)
+        return null;
+    return { hash: clip(hash, 16), time: Math.round(seconds * 1000), subject: clip(subject, 80) };
+}
+async function readLastCommit(cwd, exec) {
+    try {
+        const out = await exec(['-C', cwd, 'log', '-1', '--format=%h%x00%ct%x00%s'], LOG_TIMEOUT_MS, LOG_MAX_BUFFER);
+        return parseLastCommit(out);
+    }
+    catch {
+        return null;
+    }
 }
 async function collectUncached(cwd, exec) {
     let root;
@@ -159,16 +190,19 @@ async function collectUncached(cwd, exec) {
         return { git: null, gitState: classifyGitError(error) };
     }
     const parsed = parsePorcelain(statusOut);
+    const lastCommit = await readLastCommit(cwd, exec);
     return {
         git: {
             root: clip(root, 100),
             repo: clip(basename(root), 48),
             branch: parsed.branch,
+            upstream: parsed.upstream,
             detached: parsed.detached,
             ahead: parsed.ahead,
             behind: parsed.behind,
             counts: parsed.counts,
             files: parsed.files,
+            lastCommit,
         },
         gitState: 'ok',
     };

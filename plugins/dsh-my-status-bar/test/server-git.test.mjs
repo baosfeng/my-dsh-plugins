@@ -1,13 +1,25 @@
 import { describe, expect, test } from 'vitest'
 import { GitCollector } from '../lib/server/git.js'
 
-function makeCollector({ root = '/work/my-repo', statusOut = '', revError, statusError, now } = {}) {
+function makeCollector({
+  root = '/work/my-repo',
+  statusOut = '',
+  logOut = 'abc1234\x001700000000\x00initial commit\n',
+  revError,
+  statusError,
+  logError,
+  now,
+} = {}) {
   const calls = []
   const exec = async (args) => {
     calls.push(args)
     if (args.includes('rev-parse')) {
       if (revError !== undefined) throw revError
       return root + '\n'
+    }
+    if (args.includes('log')) {
+      if (logError !== undefined) throw logError
+      return logOut
     }
     if (statusError !== undefined) throw statusError
     return statusOut
@@ -20,6 +32,7 @@ describe('git porcelain v2 collector', () => {
     const statusOut = [
       '# branch.oid deadbeef',
       '# branch.head main',
+      '# branch.upstream origin/main',
       '# branch.ab +2 -3',
       '1 .M N... 100644 100644 100644 aaa bbb src/app.ts',
       '1 M. N... 100644 100644 100644 aaa bbb src/index.ts',
@@ -39,6 +52,7 @@ describe('git porcelain v2 collector', () => {
       root: '/work/my-repo',
       repo: 'my-repo',
       branch: 'main',
+      upstream: 'origin/main',
       detached: false,
       ahead: 2,
       behind: 3,
@@ -50,6 +64,29 @@ describe('git porcelain v2 collector', () => {
     expect(result.git.files[4]).toEqual({ path: 'new name.ts', status: 'R' })
     expect(result.git.files[5]).toEqual({ path: 'conflict.ts', status: 'M' })
     expect(result.git.files[6]).toEqual({ path: 'notes/a.md', status: 'U' })
+    expect(result.git.lastCommit).toEqual({ hash: 'abc1234', time: 1700000000000, subject: 'initial commit' })
+  })
+
+  test('lastCommit parses, clips subject and degrades to null on log failure', async () => {
+    const ok = makeCollector({
+      logOut: 'abcdef1\0' + '1700000000\0' + 's'.repeat(100) + '\n',
+    })
+    const okResult = await ok.collector.collect('/repo')
+    expect(okResult.gitState).toBe('ok')
+    expect(okResult.git.lastCommit).toEqual({
+      hash: 'abcdef1',
+      time: 1700000000000,
+      subject: 's'.repeat(77) + '...',
+    })
+    expect(okResult.git.lastCommit.subject.length).toBeLessThanOrEqual(80)
+
+    const logFail = makeCollector({ logError: new Error('git log timeout') })
+    const failResult = await logFail.collector.collect('/repo')
+    expect(failResult.gitState).toBe('ok')
+    expect(failResult.git.lastCommit).toBeNull()
+
+    const malformed = makeCollector({ logOut: 'garbage-without-nul' })
+    expect((await malformed.collector.collect('/repo')).git.lastCommit).toBeNull()
   })
 
   test('detached HEAD sets branch null; unknown header lines are ignored', async () => {
@@ -129,6 +166,7 @@ describe('git porcelain v2 collector', () => {
     let now = 1000
     let revCalls = 0
     let statusCalls = 0
+    let logCalls = 0
     let waitFirst = true
     let release
     const gate = new Promise((resolve) => {
@@ -138,6 +176,10 @@ describe('git porcelain v2 collector', () => {
       if (args.includes('rev-parse')) {
         revCalls += 1
         return '/repo\n'
+      }
+      if (args.includes('log')) {
+        logCalls += 1
+        return 'abc1234\x001700000000\x00msg\n'
       }
       statusCalls += 1
       if (waitFirst) {
@@ -154,13 +196,16 @@ describe('git porcelain v2 collector', () => {
     expect(r1).toEqual(r2)
     expect(revCalls).toBe(1)
     expect(statusCalls).toBe(1)
+    expect(logCalls).toBe(1)
 
     now = 3999
     await collector.collect('/repo')
     expect(statusCalls).toBe(1)
+    expect(logCalls).toBe(1)
     now = 4000
     await collector.collect('/repo')
     expect(revCalls).toBe(2)
     expect(statusCalls).toBe(2)
+    expect(logCalls).toBe(2)
   })
 })

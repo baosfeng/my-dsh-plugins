@@ -1,4 +1,4 @@
-// ── pill：dock 胶囊（分段读数 / 紧凑 / 离线标记）与弹层挂载 ─────────────
+// ── pill：每项独立胶囊（各自 useDialog + 各自面板）与 dock 行 ───────────
 function useNow(active: boolean, tickKey: number): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -50,102 +50,79 @@ function useContainerWidth(ref: { current: unknown }, active: boolean): number {
   return width
 }
 
-function segmentTexts(
-  id: ItemId,
-  snapshot: StatusSnapshot,
-  offline: boolean,
-  now: number,
-): { full: string; compact: string } {
-  if (id === 'git') {
-    const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—'
-    return { full: gitSummaryLabel(snapshot), compact }
-  }
-  if (id === 'cpu') {
-    const value = cpuValueText(snapshot)
-    return { full: TEXT.cpu + ' ' + value, compact: value }
-  }
-  if (id === 'session') {
-    const value = formatDuration(Math.max(0, now - snapshot.session.createdAt))
-    return { full: value, compact: value }
-  }
-  if (id === 'memory') {
-    const value = snapshot.system.memUsedPct + '%'
-    return { full: TEXT.memory + ' ' + value, compact: value }
-  }
-  if (id === 'clock') {
-    const value = formatClockTime(now, false)
-    return { full: value, compact: value }
-  }
-  const value = offline ? TEXT.offlineReconnecting : TEXT.online
-  return { full: value, compact: value }
-}
-
-function appendDataSegments(
-  nodes: unknown[],
-  config: StatusBarConfig,
-  snapshot: StatusSnapshot,
-  offline: boolean,
-  now: number,
-): void {
-  for (const item of config.items) {
-    if (!item.enabled) continue
-    if (item.id === 'connection' && offline) continue
-    const texts = segmentTexts(item.id, snapshot, offline, now)
-    if (nodes.length > 0) {
-      nodes.push(createElement('span', { key: 'sep-' + item.id, className: 'separator', 'aria-hidden': 'true' }, '·'))
-    }
-    nodes.push(
-      createElement(
-        'span',
-        { key: 'seg-' + item.id, className: 'seg' },
-        statusIcon(item.id),
-        createElement('span', { className: 'seg-full' }, texts.full),
-        createElement('span', { className: 'seg-compact' }, texts.compact),
-      ),
-    )
-  }
-}
-
-function appendOfflineSegment(nodes: unknown[], config: StatusBarConfig): void {
-  if (nodes.length > 0) {
-    nodes.push(createElement('span', { key: 'sep-offline', className: 'separator', 'aria-hidden': 'true' }, '·'))
-  }
-  const label = config.keepLastWhileOffline ? TEXT.offlineReconnecting : TEXT.offlineNoRetain
-  nodes.push(
-    createElement(
-      'span',
-      { key: 'offline', className: 'seg-offline' },
-      createElement('span', { className: 'dot warn' }),
-      label,
-    ),
-  )
-}
-
-function renderPillSegments(
-  config: StatusBarConfig,
-  snapshot: StatusSnapshot | null,
-  offline: boolean,
-  now: number,
-): unknown[] {
-  const nodes: unknown[] = []
-  if (snapshot !== null && hasRetainedData(snapshot, offline, config)) {
-    appendDataSegments(nodes, config, snapshot, offline, now)
-  }
-  if (offline) appendOfflineSegment(nodes, config)
-  return nodes
-}
-
 function effectiveMode(config: StatusBarConfig, narrow: boolean, containerWidth: number): DisplayMode {
   if (config.mode === 'compact' || narrow) return 'compact'
   return containerWidth > 0 && containerWidth < 420 ? 'compact' : 'full'
 }
 
-function buildCustomize(dialogs: DialogState, runtime: DockRuntime): (() => void) | null {
-  if (!runtime.canOpenSettings()) return null
-  return () => {
-    dialogs.setOpen(false)
-    runtime.openSettings()
+interface DockEntry {
+  id: ItemId
+  temporary: boolean
+}
+
+function buildDockEntries(config: StatusBarConfig, snapshot: StatusSnapshot | null, offline: boolean): DockEntry[] {
+  const entries: DockEntry[] = []
+  const hideData = offline && !config.keepLastWhileOffline
+  for (const item of config.items) {
+    if (!item.enabled) continue
+    if (item.id === 'connection') {
+      entries.push({ id: 'connection', temporary: false })
+      continue
+    }
+    if (hideData) continue
+    if (item.id === 'clock' || snapshot !== null) entries.push({ id: item.id, temporary: false })
   }
+  if (offline && !isEnabled(config, 'connection')) entries.push({ id: 'connection', temporary: true })
+  return entries
+}
+
+function readSessionStats(useProjection: DockSlotProps['useProjection']): SessionStatsValue | null {
+  if (typeof useProjection !== 'function') return null
+  try {
+    return normalizeSessionStats(useProjection('sessionStats'))
+  } catch {
+    return null
+  }
+}
+
+function StatPill(props: StatPillProps): unknown {
+  const dialog = useDialog()
+  const texts = pillReadout(props.itemId, props.snapshot, props.offline, props.config, props.now)
+  const offlineConnection = props.itemId === 'connection' && props.offline
+  const className = offlineConnection ? 'pill stat-pill is-offline' : 'pill stat-pill'
+  const attrs: Record<string, unknown> = {
+    type: 'button',
+    className,
+    'data-dsh-status-bar': 'pill',
+    'data-item': props.itemId,
+    'data-mode': props.mode,
+    'aria-haspopup': 'dialog',
+    'aria-expanded': dialog.open,
+    'aria-controls': dialog.panelId,
+    onClick: () => dialog.setOpen(!dialog.open),
+  }
+  if (props.temporary) attrs['data-role'] = 'offline-temp-pill'
+  return createElement(
+    'span',
+    {
+      ref: dialog.rootRef,
+      'data-dsh-status-bar': 'pill-anchor',
+      className: 'anchor',
+      style: { anchorName: dialog.anchorName },
+    },
+    createElement(
+      'button',
+      attrs,
+      statusIcon(props.itemId),
+      createElement(
+        'span',
+        { className: 'seg' },
+        createElement('span', { className: 'seg-full' }, texts.full),
+        createElement('span', { className: 'seg-compact' }, texts.compact),
+      ),
+    ),
+    dialog.open ? createElement(StatPanel, { ...props, dialog }) : null,
+  )
 }
 
 function StatusBarDock(props: DockSlotProps): unknown {
@@ -155,47 +132,30 @@ function StatusBarDock(props: DockSlotProps): unknown {
   const config = configState.config
   const snapshotState = useSnapshot(sessionId, config.pollMs, runtime)
   const now = useNow(isEnabled(config, 'clock'), snapshotState.receivedAt)
-  const dialogs = useDialog()
   const narrow = useNarrowViewport()
-  const hasContent = snapshotState.snapshot !== null || snapshotState.offline
-  const containerWidth = useContainerWidth(dialogs.rootRef, hasContent)
-  const segments = renderPillSegments(config, snapshotState.snapshot, snapshotState.offline, now)
-  if (sessionId === '' || segments.length === 0) return null
+  const sessionStats = readSessionStats(props.useProjection)
+  const entries = buildDockEntries(config, snapshotState.snapshot, snapshotState.offline)
+  const dockRef = useRef(null)
+  const containerWidth = useContainerWidth(dockRef, entries.length > 0)
+  if (sessionId === '' || entries.length === 0) return null
   const mode = effectiveMode(config, narrow, containerWidth)
-  const onCustomize = buildCustomize(dialogs, runtime)
-  return createElement(
-    'span',
-    {
-      ref: dialogs.rootRef,
-      'data-dsh-status-bar': 'pill',
-      className: 'anchor',
-      style: { anchorName: dialogs.anchorName },
-    },
-    createElement(
-      'button',
-      {
-        type: 'button',
-        className: 'pill plugin-pill',
-        'data-mode': mode,
-        'aria-haspopup': 'dialog',
-        'aria-expanded': dialogs.open,
-        'aria-controls': dialogs.panelId,
-        onClick: () => dialogs.setOpen(!dialogs.open),
-      },
-      ...segments,
-    ),
-    dialogs.open
-      ? createElement(StatusBarPanel, {
-          snapshot: snapshotState.snapshot,
-          offline: snapshotState.offline,
-          config,
-          receivedAt: snapshotState.receivedAt,
-          now,
-          panelRef: dialogs.panelRef,
-          panelId: dialogs.panelId,
-          anchorName: dialogs.anchorName,
-          onCustomize,
-        })
-      : null,
+  const data: PanelData = {
+    snapshot: snapshotState.snapshot,
+    offline: snapshotState.offline,
+    config,
+    now,
+    sessionStats,
+    latencyMs: snapshotState.latencyMs,
+    lastError: snapshotState.error,
+  }
+  const pills = entries.map((entry) =>
+    createElement(StatPill, {
+      ...data,
+      key: (entry.temporary ? 'temp-' : '') + entry.id,
+      itemId: entry.id,
+      temporary: entry.temporary,
+      mode,
+    }),
   )
+  return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', className: 'stat-pills' }, ...pills)
 }

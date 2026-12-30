@@ -1,4 +1,4 @@
-// ── styles-panel：弹层（宿主 stat-dialog 锚点数值）与设置页（原型 .settings-*）──
+// ── styles-panel：独立面板（宿主 stat-dialog 锚点数值 + 原型 .panel 规则）──
 const STYLE_PANEL: string = `
 [data-dsh-status-bar] .panel {
   position: fixed;
@@ -112,19 +112,6 @@ const STYLE_PANEL: string = `
   margin-bottom: 10px;
   border-top: 0.5px solid var(--dsw-alias-border-l2, #0000001a);
 }
-[data-dsh-status-bar] .group {
-  margin-top: 12px;
-}
-[data-dsh-status-bar] .group:first-child {
-  margin-top: 0;
-}
-[data-dsh-status-bar] .group-title {
-  margin: 0 0 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--dsw-alias-label-secondary, #61666b);
-}
 [data-dsh-status-bar] .details {
   display: grid;
   grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
@@ -188,6 +175,22 @@ const STYLE_PANEL: string = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
+[data-dsh-status-bar] .change-more {
+  grid-column: 1 / -1;
+  color: var(--dsw-alias-label-secondary, #61666b);
+  font-size: 11px;
+  line-height: 1.4;
+}
+[data-dsh-status-bar] .sparkline {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-brand-primary, #4176e6);
+}
+[data-dsh-status-bar] .sparkline svg {
+  display: block;
+  width: 96px;
+  height: 24px;
+}
 [data-dsh-status-bar] .offline-note {
   margin: 8px 0 0;
   padding: 6px 10px;
@@ -196,33 +199,5 @@ const STYLE_PANEL: string = `
   color: var(--dsh-sb-warn-text);
   font-size: 12px;
   line-height: 18px;
-}
-[data-dsh-status-bar] .panel-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2, #0000001a);
-}
-[data-dsh-status-bar] .ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2, #0000001a);
-  border-radius: var(--dsw-radius-md, 12px);
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #0f1115);
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-[data-dsh-status-bar] .ghost-btn:hover {
-  background: var(--dsw-alias-interactive-bg-hover, #2631480f);
-}
-[data-dsh-status-bar] .ghost-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--dsh-sb-focus-ring);
 }
 `

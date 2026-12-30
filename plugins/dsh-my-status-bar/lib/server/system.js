@@ -1,11 +1,15 @@
 /**
- * dsh-my-status-bar — system sampler (CPU ticks delta / memory / load).
+ * dsh-my-status-bar — system sampler (CPU ticks delta / memory / load / history).
  *
  * Request-driven only: no background timers. CPU delta baseline is taken at
- * apply; results are cached for 1s. Windows loadavg() returns 0 -> null.
+ * apply; results are cached for 1s. CPU history is recorded only inside
+ * snapshot() (last 60s, at most 12 integer percent points, bounded).
  */
 import os from 'node:os';
 const CPU_CACHE_MS = 1000;
+const CPU_HISTORY_WINDOW_MS = 60_000;
+const CPU_HISTORY_MAX = 12;
+const CPU_MODEL_MAX = 64;
 function readCpuTicks() {
     let idle = 0;
     let total = 0;
@@ -30,17 +34,22 @@ export class SystemSampler {
     last;
     cachedAt = 0;
     cachedPct = null;
+    history = [];
     readCpu;
     readLoad;
     readPlatform;
     readMemory;
     readCpuCount;
+    readCpuModel;
+    readUptime;
     constructor(options = {}) {
         this.readCpu = options.readCpu ?? readCpuTicks;
         this.readLoad = options.readLoad ?? (() => os.loadavg());
         this.readPlatform = options.readPlatform ?? (() => os.platform());
         this.readMemory = options.readMemory ?? (() => ({ total: os.totalmem(), free: os.freemem() }));
         this.readCpuCount = options.readCpuCount ?? (() => os.cpus().length);
+        this.readCpuModel = options.readCpuModel ?? (() => os.cpus()[0]?.model ?? '');
+        this.readUptime = options.readUptime ?? (() => os.uptime());
         this.last = this.readCpu();
     }
     cpuPct(now = Date.now()) {
@@ -63,17 +72,45 @@ export class SystemSampler {
     snapshot(now = Date.now()) {
         const memory = this.readMemory();
         const total = memory.total;
-        const used = Math.max(0, total - memory.free);
+        const free = Math.max(0, memory.free);
+        const used = Math.max(0, total - free);
         const platform = this.readPlatform();
-        const load1 = normalizeLoad1(this.readLoad()[0], platform);
+        const loads = this.readLoad();
+        const cpuPct = this.cpuPct(now);
+        this.recordCpuHistory(now, cpuPct);
+        const rawModel = this.readCpuModel();
         return {
-            cpuPct: this.cpuPct(now),
+            cpuPct,
             cpuCount: this.readCpuCount(),
-            load1,
+            load1: normalizeLoad1(loads[0], platform),
+            load5: normalizeLoad1(loads[1], platform),
+            load15: normalizeLoad1(loads[2], platform),
             memUsedPct: total > 0 ? Math.max(0, Math.min(100, Math.round((used / total) * 100))) : 0,
             memUsedBytes: used,
+            memFreeBytes: free,
             memTotalBytes: total,
             platform,
+            cpuModel: typeof rawModel === 'string' ? rawModel.slice(0, CPU_MODEL_MAX) : '',
+            uptimeSec: Math.round(this.readUptime()),
+            cpuHistory: this.historyValues(),
         };
+    }
+    recordCpuHistory(now, pct) {
+        if (pct === null)
+            return;
+        const cutoff = now - CPU_HISTORY_WINDOW_MS;
+        while (this.history.length > 0 && this.history[0].at < cutoff)
+            this.history.shift();
+        const last = this.history[this.history.length - 1];
+        if (last !== undefined && now - last.at < CPU_CACHE_MS) {
+            last.pct = pct;
+            return;
+        }
+        this.history.push({ at: now, pct });
+        while (this.history.length > CPU_HISTORY_MAX)
+            this.history.shift();
+    }
+    historyValues() {
+        return this.history.map((point) => point.pct);
     }
 }

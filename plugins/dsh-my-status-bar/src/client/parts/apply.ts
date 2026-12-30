@@ -15,17 +15,12 @@ function readConnection(ctx: ClientContext): ConnectionHandle | null {
   return raw !== null && typeof raw === 'object' ? (raw as ConnectionHandle) : null
 }
 
-function readSettingsNavigation(ctx: ClientContext): { open?: (target: { section: string }) => void } | undefined {
-  const raw = ctx.get('settingsNavigation', false)
-  return raw !== null && typeof raw === 'object' ? (raw as { open?: (target: { section: string }) => void }) : undefined
-}
-
 function attachSlots(ctx: ClientContext, runtime: DockRuntime): void {
   const mount = (scope: ClientContext): void => {
     const slots = scope.get('slots', false) as SlotsService | undefined
     if (slots === undefined) return
-    const DockView = (props: { sessionId?: string }): unknown =>
-      createElement(StatusBarDock, { sessionId: props.sessionId, runtime })
+    const DockView = (props: { sessionId?: string; useProjection?: (name: string) => unknown }): unknown =>
+      createElement(StatusBarDock, { sessionId: props.sessionId, runtime, useProjection: props.useProjection })
     scope.effect(
       () =>
         slots.inject('conversation.composer.dock', () =>
@@ -74,20 +69,8 @@ exports.apply = function apply(ctx: ClientContext): void {
       resetListeners.length = 0
     }
   }, 'dsh-my-status-bar: connection reset')
-  const openSettings = (): boolean => {
-    const nav = readSettingsNavigation(ctx)
-    if (nav === undefined || typeof nav.open !== 'function') return false
-    nav.open({ section: 'my-status-bar' })
-    return true
-  }
-  const canOpenSettings = (): boolean => {
-    const nav = readSettingsNavigation(ctx)
-    return nav !== undefined && typeof nav.open === 'function'
-  }
   attachSlots(ctx, {
     connection: readConnection(ctx),
     subscribeReset,
-    openSettings,
-    canOpenSettings,
   })
 }

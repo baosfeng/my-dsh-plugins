@@ -21,8 +21,6 @@ window.__ModuleLoader__.load({
     "use strict";
 const TEXT = {
     title: '状态栏',
-    panelAria: '状态栏详情',
-    customize: '自定义显示…',
     settingsSub: '在会话输入框下方的 composer dock 显示环境与系统读数。改动即时生效并自动保存。',
     badge: '插件',
     itemsHead: '显示项目',
@@ -52,27 +50,52 @@ const TEXT = {
     clockSub: '本机当前时间',
     connectionName: '连接状态',
     connectionSub: '与宿主的连接：在线 / 离线',
-    groupGit: 'Git',
-    groupSystem: '系统',
-    groupSession: '会话',
-    groupTime: '时间',
-    groupConnection: '连接与刷新',
+    gitTitle: 'Git',
+    cpuTitle: '系统',
+    sessionTitle: '会话',
+    memoryTitle: '内存',
+    clockTitle: '时间',
+    connectionTitle: '连接',
     repo: '仓库',
     branch: '分支',
     changeStats: '变更统计',
-    changesAria: '变更文件',
+    changesAria: '变更文件（前 5 条）',
     cpu: 'CPU',
-    memory: '内存',
+    cores: '核心数',
     platform: '平台',
+    load: '负载',
+    used: '已用',
+    free: '可用',
+    total: '总计',
+    cpuModel: 'CPU 型号',
+    trend: 'CPU 趋势',
+    peak: '峰值',
+    upstream: '上游',
+    lastCommit: '最近提交',
+    moreFilesPrefix: '还有 ',
+    moreFilesSuffix: ' 个文件',
+    turnsSteps: '轮次与步骤',
+    llmTime: '模型用时',
+    toolTime: '工具调用用时',
+    ttft: '首 token 平均 TTFT',
+    outputSpeed: '输出速度',
+    uptime: '已开机时长',
+    latency: '请求延迟',
+    lastError: '上次错误',
+    dataSource: '数据来源',
+    dataSourceLocal: '本地插件采集',
     duration: '会话时长',
     startedAt: '开始时间',
     sessionId: '会话 ID',
     workspace: '工作区',
+    date: '日期',
+    timeZone: '时区',
     currentTime: '当前时间',
     state: '状态',
     lastUpdated: '最后更新',
     interval: '刷新间隔',
     online: '在线',
+    offlineShort: '离线',
     offlineReconnecting: '离线 · 重连中',
     offlineNoRetain: '离线 · 未保留数据',
     offlineNoteRetainPrefix: '离线中，显示的是 ',
@@ -84,6 +107,8 @@ const TEXT = {
     gitUnavailable: 'Git 不可用',
     detached: 'detached',
     pausedSuffix: '（暂停中）',
+    memory: '内存',
+    detailSuffix: ' 详情',
 };
 
     "use strict";
@@ -116,9 +141,6 @@ function clockIcon() {
 }
 function connectionIcon() {
     return iconFrame(createElement('path', { d: 'M3 6.5a7 7 0 0 1 10 0M5.2 9.1a4.4 4.4 0 0 1 5.6 0' }), createElement('circle', { cx: 8, cy: 11.8, r: 1 }));
-}
-function statusBarIcon() {
-    return iconFrame(createElement('rect', { x: 2, y: 3, width: 12, height: 10, rx: 2 }), createElement('path', { d: 'M5 7h6M5 10h4' }));
 }
 function statusIcon(id) {
     if (id === 'git')
@@ -153,7 +175,10 @@ const STYLE_PILL = `
 [data-dsh-status-bar="settings"] {
   min-width: 0;
 }
-[data-dsh-status-bar] .anchor {
+[data-dsh-status-bar="pills"] {
+  display: contents;
+}
+[data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
   min-width: 0;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
@@ -194,15 +219,6 @@ const STYLE_PILL = `
   outline: none;
   box-shadow: var(--dsh-sb-focus-ring);
 }
-[data-dsh-status-bar] .pill .label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[data-dsh-status-bar] .separator {
-  color: var(--dsw-alias-label-secondary, #61666b);
-  opacity: 0.55;
-}
 [data-dsh-status-bar] .seg {
   display: inline-flex;
   align-items: center;
@@ -211,22 +227,17 @@ const STYLE_PILL = `
 [data-dsh-status-bar] .seg-compact {
   display: none;
 }
-[data-dsh-status-bar] .seg-offline {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+[data-dsh-status-bar] .stat-pill.is-offline {
   color: var(--dsh-sb-warn-text);
-  font-weight: 500;
 }
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] .seg-full,
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] .separator {
+[data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-full {
   display: none;
 }
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] .seg-compact {
+[data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-compact {
   display: inline;
 }
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] {
-  gap: 8px;
+[data-dsh-status-bar] .stat-pill[data-mode="compact"] {
+  gap: 6px;
 }
 [data-dsh-status-bar] .dot {
   display: inline-block;
@@ -366,19 +377,6 @@ const STYLE_PANEL = `
   margin-bottom: 10px;
   border-top: 0.5px solid var(--dsw-alias-border-l2, #0000001a);
 }
-[data-dsh-status-bar] .group {
-  margin-top: 12px;
-}
-[data-dsh-status-bar] .group:first-child {
-  margin-top: 0;
-}
-[data-dsh-status-bar] .group-title {
-  margin: 0 0 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--dsw-alias-label-secondary, #61666b);
-}
 [data-dsh-status-bar] .details {
   display: grid;
   grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
@@ -442,6 +440,22 @@ const STYLE_PANEL = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
+[data-dsh-status-bar] .change-more {
+  grid-column: 1 / -1;
+  color: var(--dsw-alias-label-secondary, #61666b);
+  font-size: 11px;
+  line-height: 1.4;
+}
+[data-dsh-status-bar] .sparkline {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-brand-primary, #4176e6);
+}
+[data-dsh-status-bar] .sparkline svg {
+  display: block;
+  width: 96px;
+  height: 24px;
+}
 [data-dsh-status-bar] .offline-note {
   margin: 8px 0 0;
   padding: 6px 10px;
@@ -450,34 +464,6 @@ const STYLE_PANEL = `
   color: var(--dsh-sb-warn-text);
   font-size: 12px;
   line-height: 18px;
-}
-[data-dsh-status-bar] .panel-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2, #0000001a);
-}
-[data-dsh-status-bar] .ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2, #0000001a);
-  border-radius: var(--dsw-radius-md, 12px);
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #0f1115);
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-[data-dsh-status-bar] .ghost-btn:hover {
-  background: var(--dsw-alias-interactive-bg-hover, #2631480f);
-}
-[data-dsh-status-bar] .ghost-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--dsh-sb-focus-ring);
 }
 `;
 
@@ -836,6 +822,7 @@ const STYLE_SETTINGS = `
 const STYLES = [STYLE_PILL, STYLE_PANEL, STYLE_SETTINGS].join('\n');
 
     "use strict";
+const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 function pad2(value) {
     return value < 10 ? '0' + value : String(value);
 }
@@ -872,6 +859,32 @@ function formatStartTime(timestamp, now) {
         return time;
     return pad2(date.getMonth() + 1) + '-' + pad2(date.getDate()) + ' ' + time;
 }
+function formatDate(now) {
+    if (!Number.isFinite(now) || now <= 0)
+        return '—';
+    const date = new Date(now);
+    const day = date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+    return day + ' ' + WEEKDAY_NAMES[date.getDay()];
+}
+function formatTimeZone(now) {
+    try {
+        if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function')
+            return '—';
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (typeof zone !== 'string' || zone === '')
+            return '—';
+        if (!Number.isFinite(now) || now <= 0)
+            return zone;
+        const offset = -new Date(now).getTimezoneOffset();
+        const sign = offset >= 0 ? '+' : '-';
+        const abs = Math.abs(offset);
+        const minutes = abs % 60;
+        return zone + ' (UTC' + sign + Math.floor(abs / 60) + (minutes > 0 ? ':' + pad2(minutes) : '') + ')';
+    }
+    catch {
+        return '—';
+    }
+}
 function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0)
         return '0 GB';
@@ -882,6 +895,74 @@ function formatBytes(bytes) {
 }
 function formatLoad(value) {
     return Number.isFinite(value) ? String(Math.round(value * 10) / 10) : '—';
+}
+function formatLoads(system) {
+    const entries = [
+        ['1m', system.load1],
+        ['5m', system.load5],
+        ['15m', system.load15],
+    ];
+    if (entries.every((entry) => entry[1] === null))
+        return '—';
+    return entries.map((entry) => entry[0] + ' ' + (entry[1] === null ? '—' : formatLoad(entry[1]))).join(' · ');
+}
+function formatUptime(seconds) {
+    if (seconds === null || !Number.isFinite(seconds) || seconds < 0)
+        return '—';
+    const total = Math.floor(seconds);
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (days > 0)
+        return days + 'd ' + hours + 'h';
+    if (hours > 0)
+        return hours + 'h ' + minutes + 'm';
+    if (minutes > 0)
+        return minutes + 'm';
+    return total + 's';
+}
+function formatStatDuration(ms) {
+    if (!Number.isFinite(ms) || ms <= 0)
+        return '—';
+    const seconds = ms / 1000;
+    if (seconds < 60)
+        return String(Math.round(seconds * 10) / 10) + 's';
+    const whole = Math.round(seconds);
+    return Math.floor(whole / 60) + 'm' + (whole % 60) + 's';
+}
+function formatSpeed(tokens, ms) {
+    if (!Number.isFinite(tokens) || !Number.isFinite(ms) || tokens <= 0 || ms <= 0)
+        return '—';
+    const tps = tokens / (ms / 1000);
+    if (!Number.isFinite(tps))
+        return '—';
+    if (tps >= 1000)
+        return (tps / 1000).toFixed(1) + 'k tok/s';
+    return Math.round(tps) + ' tok/s';
+}
+function formatLastCommit(commit, now) {
+    if (commit === null)
+        return '—';
+    const subject = commit.subject === '' ? '—' : commit.subject;
+    return commit.hash + ' · ' + formatStartTime(commit.time, now) + ' · ' + subject;
+}
+function statNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+function normalizeSessionStats(raw) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+        return null;
+    const src = raw;
+    return {
+        turns: statNumber(src.turns),
+        steps: statNumber(src.steps),
+        llmMs: statNumber(src.llmMs),
+        toolMs: statNumber(src.toolMs),
+        ttftMs: statNumber(src.ttftMs),
+        ttftSteps: statNumber(src.ttftSteps),
+        decodeMs: statNumber(src.decodeMs),
+        decodeTokens: statNumber(src.decodeTokens),
+    };
 }
 function platformLabel(platform) {
     if (platform === 'darwin')
@@ -920,6 +1001,50 @@ function gitSummaryLabel(snapshot) {
 function cpuValueText(snapshot) {
     const pct = snapshot.system.cpuPct;
     return pct === null ? '—' : pct + '%';
+}
+function connectionStatusText(offline, keepLast) {
+    if (!offline)
+        return TEXT.online;
+    return keepLast ? TEXT.offlineReconnecting : TEXT.offlineNoRetain;
+}
+function hasRetainedData(snapshot, offline, config) {
+    return snapshot !== null && (!offline || config.keepLastWhileOffline);
+}
+function connectionReadout(offline, keepLast) {
+    return { full: connectionStatusText(offline, keepLast), compact: offline ? TEXT.offlineShort : TEXT.online };
+}
+function dataReadout(id, snapshot, now) {
+    if (id === 'git') {
+        const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—';
+        return { full: gitSummaryLabel(snapshot), compact };
+    }
+    if (id === 'cpu') {
+        const value = cpuValueText(snapshot);
+        return { full: TEXT.cpu + ' ' + value, compact: value };
+    }
+    if (id === 'session') {
+        const value = formatDuration(Math.max(0, now - snapshot.session.createdAt));
+        return { full: value, compact: value };
+    }
+    if (id === 'memory') {
+        const value = snapshot.system.memUsedPct + '%';
+        return { full: TEXT.memory + ' ' + value, compact: value };
+    }
+    const value = formatClockTime(now, false);
+    return { full: value, compact: value };
+}
+function pillReadout(id, snapshot, offline, config, now) {
+    if (id === 'connection')
+        return connectionReadout(offline, config.keepLastWhileOffline);
+    if (id === 'clock') {
+        const value = formatClockTime(now, false);
+        return { full: value, compact: value };
+    }
+    if (offline && !config.keepLastWhileOffline)
+        return { full: '—', compact: '—' };
+    if (snapshot === null)
+        return { full: '—', compact: '—' };
+    return dataReadout(id, snapshot, now);
 }
 function errorText(error) {
     if (error instanceof Error && error.message !== '')
@@ -1235,6 +1360,19 @@ function normalizeGitFiles(raw) {
     }
     return files;
 }
+function normalizeLastCommit(raw) {
+    if (!isObjectRecord(raw))
+        return null;
+    if (typeof raw.hash !== 'string' || raw.hash === '')
+        return null;
+    if (typeof raw.time !== 'number' || !Number.isFinite(raw.time))
+        return null;
+    return {
+        hash: raw.hash,
+        time: raw.time,
+        subject: asString(raw.subject, ''),
+    };
+}
 function normalizeGit(raw) {
     if (!isObjectRecord(raw))
         return null;
@@ -1242,12 +1380,25 @@ function normalizeGit(raw) {
         root: asString(raw.root, ''),
         repo: asString(raw.repo, ''),
         branch: typeof raw.branch === 'string' ? raw.branch : null,
+        upstream: typeof raw.upstream === 'string' && raw.upstream !== '' ? raw.upstream : null,
         detached: raw.detached === true,
         ahead: asNumber(raw.ahead, 0),
         behind: asNumber(raw.behind, 0),
         counts: normalizeCounts(raw.counts),
         files: normalizeGitFiles(raw.files),
+        lastCommit: normalizeLastCommit(raw.lastCommit),
     };
+}
+function normalizeCpuHistory(raw) {
+    if (!Array.isArray(raw))
+        return [];
+    const out = [];
+    for (const entry of raw) {
+        if (typeof entry !== 'number' || !Number.isFinite(entry))
+            continue;
+        out.push(Math.max(0, Math.min(100, Math.round(entry))));
+    }
+    return out.slice(-12);
 }
 function normalizeSystem(raw) {
     const src = isObjectRecord(raw) ? raw : {};
@@ -1255,10 +1406,16 @@ function normalizeSystem(raw) {
         cpuPct: asNullableNumber(src.cpuPct),
         cpuCount: asNumber(src.cpuCount, 0),
         load1: asNullableNumber(src.load1),
+        load5: asNullableNumber(src.load5),
+        load15: asNullableNumber(src.load15),
         memUsedPct: asNumber(src.memUsedPct, 0),
         memUsedBytes: asNumber(src.memUsedBytes, 0),
+        memFreeBytes: asNullableNumber(src.memFreeBytes),
         memTotalBytes: asNumber(src.memTotalBytes, 0),
         platform: asString(src.platform, ''),
+        cpuModel: typeof src.cpuModel === 'string' ? src.cpuModel : null,
+        uptimeSec: asNullableNumber(src.uptimeSec),
+        cpuHistory: normalizeCpuHistory(src.cpuHistory),
     };
 }
 function normalizeSession(raw) {
@@ -1481,19 +1638,21 @@ class SnapshotPoller {
         if (this.disposed)
             return;
         const { ac, mySeq } = this.beginRequest();
+        const startedAt = Date.now();
         try {
             const snapshot = await apiFetchSnapshot(this.sessionId, ac.signal);
             if (this.isStale(mySeq))
                 return;
             this.lastSuccessAt = Date.now();
+            const latencyMs = Math.max(0, this.lastSuccessAt - startedAt);
             this.offlineFlag = false;
-            this.handlers.onSnapshot(snapshot, this.lastSuccessAt);
+            this.handlers.onSnapshot(snapshot, this.lastSuccessAt, latencyMs);
         }
         catch (error) {
             if (this.isStale(mySeq))
                 return;
             this.offlineFlag = true;
-            this.handlers.onFailure(errorText(error));
+            this.handlers.onFailure(errorText(error), Math.max(0, Date.now() - startedAt));
         }
         finally {
             if (this.controller === ac)
@@ -1513,13 +1672,14 @@ function useSnapshot(sessionId, pollMs, runtime) {
         receivedAt: 0,
         loading: true,
         error: '',
+        latencyMs: null,
     }));
     useEffect(() => {
         if (sessionId === '')
             return;
         const poller = new SnapshotPoller(sessionId, pollMs, runtime, {
-            onSnapshot: (snapshot, receivedAt) => setState({ snapshot, offline: false, receivedAt, loading: false, error: '' }),
-            onFailure: (message) => setState((prev) => ({ ...prev, offline: true, loading: false, error: message })),
+            onSnapshot: (snapshot, receivedAt, latencyMs) => setState({ snapshot, offline: false, receivedAt, loading: false, error: '', latencyMs }),
+            onFailure: (message, latencyMs) => setState((prev) => ({ ...prev, offline: true, loading: false, error: message, latencyMs })),
             onOffline: () => setState((prev) => (prev.offline ? prev : { ...prev, offline: true, loading: false })),
         });
         poller.start();
@@ -1532,9 +1692,6 @@ function useSnapshot(sessionId, pollMs, runtime) {
 }
 
     "use strict";
-function renderGroup(title, nodes) {
-    return createElement('div', { className: 'group' }, createElement('div', { className: 'group-title' }, title), ...nodes);
-}
 function renderDetails(rows) {
     const children = [];
     for (const [label, value] of rows) {
@@ -1552,164 +1709,269 @@ function badgeClass(status) {
         return 'badge badge-d';
     return 'badge';
 }
-function renderChangeList(files) {
-    const rows = files
-        .slice(0, 5)
-        .map((file, index) => createElement('li', { key: file.path + '-' + index }, createElement('span', { className: badgeClass(file.status) }, file.status), createElement('code', { title: file.path }, file.path)));
+function renderChangeList(git) {
+    const shown = git.files.slice(0, 5);
+    const rows = shown.map((file, index) => createElement('li', { key: file.path + '-' + index }, createElement('span', { className: badgeClass(file.status) }, file.status), createElement('code', { title: file.path }, file.path)));
+    const more = Math.max(0, git.counts.total - shown.length);
+    if (more > 0) {
+        rows.push(createElement('li', { key: 'more', className: 'change-more' }, TEXT.moreFilesPrefix + more + TEXT.moreFilesSuffix));
+    }
     return createElement('ul', { className: 'change-list', 'aria-label': TEXT.changesAria }, ...rows);
 }
-function renderGitGroup(snapshot) {
-    const git = snapshot.git;
-    if (snapshot.gitState !== 'ok' || git === null) {
-        return renderGroup(TEXT.groupGit, [renderDetails([[TEXT.state, gitStateText(snapshot.gitState)]])]);
-    }
+function lastUpdatedText(snapshot, offline, config) {
+    if (!hasRetainedData(snapshot, offline, config) || snapshot === null)
+        return '—';
+    return formatClockTime(snapshot.sampledAt, true);
+}
+function changeStatsText(counts) {
+    return ('修改 ' +
+        counts.modified +
+        ' · 新增 ' +
+        counts.added +
+        ' · 删除 ' +
+        counts.deleted +
+        ' · 未跟踪 ' +
+        counts.untracked +
+        ' · 暂存 ' +
+        counts.staged +
+        ' · 未暂存 ' +
+        counts.unstaged);
+}
+function gitStateContent(snapshot, lastUpdated) {
+    const stateText = snapshot.gitState === 'ok' ? TEXT.gitUnavailable : gitStateText(snapshot.gitState);
+    return [
+        renderDetails([
+            [TEXT.state, stateText],
+            [TEXT.lastUpdated, lastUpdated],
+        ]),
+    ];
+}
+function gitHeaderRows(git) {
     const branch = git.branch !== null ? git.branch : git.detached ? TEXT.detached : 'git';
     const repo = git.repo !== '' ? git.repo : basenameOf(git.root);
-    const counts = git.counts;
     const rows = [
         [TEXT.repo, repo === '' ? '—' : repo],
         [TEXT.branch, branch + ' · 领先 ' + git.ahead + ' / 落后 ' + git.behind],
-        [
-            TEXT.changeStats,
-            '修改 ' +
-                counts.modified +
-                ' · 新增 ' +
-                counts.added +
-                ' · 删除 ' +
-                counts.deleted +
-                ' · 未跟踪 ' +
-                counts.untracked,
-        ],
     ];
+    if (git.upstream !== null && git.upstream !== '')
+        rows.push([TEXT.upstream, git.upstream]);
+    return rows;
+}
+function gitContent(snapshot, lastUpdated, now) {
+    const git = snapshot.git;
+    if (snapshot.gitState !== 'ok' || git === null)
+        return gitStateContent(snapshot, lastUpdated);
+    const rows = gitHeaderRows(git);
+    rows.push([TEXT.changeStats, changeStatsText(git.counts)]);
+    rows.push([TEXT.lastCommit, formatLastCommit(git.lastCommit, now)]);
+    rows.push([TEXT.lastUpdated, lastUpdated]);
     const nodes = [renderDetails(rows)];
-    if (git.files.length > 0)
-        nodes.push(renderChangeList(git.files));
-    return renderGroup(TEXT.groupGit, nodes);
+    if (git.files.length > 0 || git.counts.total > 0)
+        nodes.push(renderChangeList(git));
+    return nodes;
 }
-function renderSystemGroup(snapshot, config) {
+function sparklinePoints(history) {
+    const count = history.length;
+    if (count === 0)
+        return '';
+    return history
+        .map((value, index) => {
+        const x = count === 1 ? 48 : (index / (count - 1)) * 96;
+        const y = 22 - (Math.max(0, Math.min(100, value)) / 100) * 20;
+        return x.toFixed(1) + ',' + y.toFixed(1);
+    })
+        .join(' ');
+}
+function renderSparkline(history) {
+    if (history.length === 0)
+        return '—';
+    return createElement('span', { className: 'sparkline' }, createElement('svg', {
+        viewBox: '0 0 96 24',
+        width: '96',
+        height: '24',
+        preserveAspectRatio: 'none',
+        'aria-hidden': 'true',
+    }, createElement('polyline', {
+        points: sparklinePoints(history),
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: '1.5',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+    })));
+}
+function cpuPeakText(history) {
+    if (history.length === 0)
+        return '—';
+    return Math.max(...history) + '%';
+}
+function cpuRows(snapshot, lastUpdated) {
     const system = snapshot.system;
-    const rows = [];
-    if (isEnabled(config, 'cpu'))
-        rows.push([TEXT.cpu, cpuValueText(snapshot)]);
-    if (isEnabled(config, 'memory')) {
-        rows.push([TEXT.memory, formatBytes(system.memUsedBytes) + ' · ' + system.memUsedPct + '%']);
+    const cores = system.cpuCount > 0 ? system.cpuCount + ' 核' : '—';
+    const model = system.cpuModel !== null && system.cpuModel !== '' ? system.cpuModel : '—';
+    return [
+        [TEXT.cpu, cpuValueText(snapshot)],
+        [TEXT.cores, cores],
+        [TEXT.cpuModel, model],
+        [TEXT.platform, platformLabel(system.platform)],
+        [TEXT.load, formatLoads(system)],
+        [TEXT.trend, renderSparkline(system.cpuHistory)],
+        [TEXT.peak, cpuPeakText(system.cpuHistory)],
+        [TEXT.lastUpdated, lastUpdated],
+    ];
+}
+function sessionStatRows(stats) {
+    if (stats === null)
+        return [];
+    const rows = [[TEXT.turnsSteps, stats.turns + ' 轮 ' + stats.steps + ' 步']];
+    if (stats.llmMs > 0)
+        rows.push([TEXT.llmTime, formatStatDuration(stats.llmMs)]);
+    if (stats.toolMs > 0)
+        rows.push([TEXT.toolTime, formatStatDuration(stats.toolMs)]);
+    if (stats.ttftSteps > 0)
+        rows.push([TEXT.ttft, formatStatDuration(stats.ttftMs / stats.ttftSteps)]);
+    if (stats.decodeMs > 0 && stats.decodeTokens > 0) {
+        rows.push([TEXT.outputSpeed, formatSpeed(stats.decodeTokens, stats.decodeMs)]);
     }
-    const load = system.load1 === null ? '' : ' · 负载 ' + formatLoad(system.load1);
-    rows.push([TEXT.platform, platformLabel(system.platform) + load]);
-    return renderGroup(TEXT.groupSystem, [renderDetails(rows)]);
+    return rows;
 }
-function renderSessionGroup(snapshot, config, now) {
-    const rows = [];
-    const showSession = isEnabled(config, 'session');
-    if (showSession) {
-        const session = snapshot.session;
-        rows.push([TEXT.duration, formatDuration(Math.max(0, now - session.createdAt))]);
-        rows.push([TEXT.startedAt, formatStartTime(session.createdAt, now)]);
-        rows.push([TEXT.sessionId, session.id]);
-        const workspace = basenameOf(session.cwd);
-        rows.push([TEXT.workspace, workspace === '' ? '—' : workspace]);
-    }
-    if (isEnabled(config, 'clock'))
-        rows.push([TEXT.currentTime, formatClockTime(now, true)]);
-    return renderGroup(showSession ? TEXT.groupSession : TEXT.groupTime, [renderDetails(rows)]);
+function sessionRows(snapshot, now, lastUpdated, sessionStats) {
+    const session = snapshot.session;
+    const workspace = basenameOf(session.cwd);
+    return [
+        [TEXT.duration, formatDuration(Math.max(0, now - session.createdAt))],
+        [TEXT.startedAt, formatStartTime(session.createdAt, now)],
+        [TEXT.sessionId, session.id],
+        [TEXT.workspace, workspace === '' ? '—' : workspace],
+        ...sessionStatRows(sessionStats),
+        [TEXT.lastUpdated, lastUpdated],
+    ];
 }
-function connectionStatusText(offline, keepLast) {
-    if (!offline)
-        return TEXT.online;
-    return keepLast ? TEXT.offlineReconnecting : TEXT.offlineNoRetain;
+function memoryRows(snapshot, lastUpdated) {
+    const system = snapshot.system;
+    const used = formatBytes(system.memUsedBytes) + ' · ' + system.memUsedPct + '%';
+    const free = system.memFreeBytes === null ? '—' : formatBytes(system.memFreeBytes);
+    return [
+        [TEXT.used, used],
+        [TEXT.free, free],
+        [TEXT.total, formatBytes(system.memTotalBytes)],
+        [TEXT.platform, platformLabel(system.platform)],
+        [TEXT.lastUpdated, lastUpdated],
+    ];
 }
-function hasRetainedData(snapshot, offline, config) {
-    return snapshot !== null && (!offline || config.keepLastWhileOffline);
+function clockRows(now, lastUpdated, snapshot) {
+    const uptime = formatUptime(snapshot === null ? null : snapshot.system.uptimeSec);
+    return [
+        [TEXT.date, formatDate(now)],
+        [TEXT.timeZone, formatTimeZone(now)],
+        [TEXT.currentTime, formatClockTime(now, true)],
+        [TEXT.uptime, uptime],
+        [TEXT.lastUpdated, lastUpdated],
+    ];
 }
-function renderConnectionGroup(snapshot, offline, config, note) {
-    const statusText = connectionStatusText(offline, config.keepLastWhileOffline);
-    const hasData = hasRetainedData(snapshot, offline, config);
-    const lastUpdated = hasData && snapshot !== null ? formatClockTime(snapshot.sampledAt, true) : '—';
-    const interval = Math.round(config.pollMs / 1000) + 's' + (offline ? TEXT.pausedSuffix : '');
-    const statusNode = createElement('span', { className: 'status-inline' }, createElement('span', { className: offline ? 'dot warn' : 'dot ok' }), statusText);
-    const nodes = [
+function connectionContent(data, lastUpdated) {
+    const config = data.config;
+    const statusText = connectionStatusText(data.offline, config.keepLastWhileOffline);
+    const interval = Math.round(config.pollMs / 1000) + 's' + (data.offline ? TEXT.pausedSuffix : '');
+    const statusNode = createElement('span', { className: 'status-inline' }, createElement('span', { className: data.offline ? 'dot warn' : 'dot ok' }), statusText);
+    const latency = data.latencyMs === null ? '—' : data.latencyMs + ' ms';
+    const lastError = data.lastError === '' ? '—' : data.lastError;
+    return [
         renderDetails([
             [TEXT.state, statusNode],
             [TEXT.lastUpdated, lastUpdated],
             [TEXT.interval, interval],
+            [TEXT.latency, latency],
+            [TEXT.lastError, lastError],
+            [TEXT.dataSource, TEXT.dataSourceLocal],
         ]),
     ];
-    if (note !== null && note !== undefined)
-        nodes.push(note);
-    return renderGroup(TEXT.groupConnection, nodes);
-}
-
-    "use strict";
-function mainReadout(snapshot, config, now) {
-    if (snapshot === null)
-        return TEXT.title;
-    if (isEnabled(config, 'git'))
-        return gitSummaryLabel(snapshot);
-    if (isEnabled(config, 'cpu'))
-        return TEXT.cpu + ' ' + cpuValueText(snapshot);
-    if (isEnabled(config, 'memory'))
-        return TEXT.memory + ' ' + snapshot.system.memUsedPct + '%';
-    if (isEnabled(config, 'session')) {
-        return formatDuration(Math.max(0, now - snapshot.session.createdAt));
-    }
-    if (isEnabled(config, 'clock'))
-        return formatClockTime(now, false);
-    return TEXT.title;
 }
 function renderOfflineNote(snapshot, offline, keepLast) {
     if (!offline)
         return null;
     if (snapshot !== null && keepLast) {
         const when = formatClockTime(snapshot.sampledAt, false);
-        return createElement('p', { className: 'offline-note' }, TEXT.offlineNoteRetainPrefix + when + TEXT.offlineNoteRetainSuffix);
+        return createElement('p', { className: 'offline-note', 'data-role': 'offline-note' }, TEXT.offlineNoteRetainPrefix + when + TEXT.offlineNoteRetainSuffix);
     }
-    if (!keepLast)
-        return createElement('p', { className: 'offline-note' }, TEXT.offlineNoteNoRetain);
-    return createElement('p', { className: 'offline-note' }, TEXT.offlineNoteNoData);
+    if (!keepLast) {
+        return createElement('p', { className: 'offline-note', 'data-role': 'offline-note' }, TEXT.offlineNoteNoRetain);
+    }
+    return createElement('p', { className: 'offline-note', 'data-role': 'offline-note' }, TEXT.offlineNoteNoData);
 }
-function panelTitleNode(snapshot, offline, config, now) {
-    if (!offline)
-        return createElement('span', { className: 'title-value' }, mainReadout(snapshot, config, now));
-    const label = config.keepLastWhileOffline ? TEXT.offlineReconnecting : TEXT.offlineNoRetain;
-    return createElement('span', { className: 'title-value is-warn' }, createElement('span', { className: 'dot warn' }), label);
+function dataContent(itemId, data, lastUpdated) {
+    if (itemId === 'clock')
+        return [renderDetails(clockRows(data.now, lastUpdated, data.snapshot))];
+    if (data.snapshot === null)
+        return [renderDetails([[TEXT.state, '—']])];
+    if (itemId === 'git')
+        return gitContent(data.snapshot, lastUpdated, data.now);
+    if (itemId === 'cpu')
+        return [renderDetails(cpuRows(data.snapshot, lastUpdated))];
+    if (itemId === 'session') {
+        return [renderDetails(sessionRows(data.snapshot, data.now, lastUpdated, data.sessionStats))];
+    }
+    return [renderDetails(memoryRows(data.snapshot, lastUpdated))];
 }
-function systemGroupEnabled(config) {
-    return isEnabled(config, 'cpu') || isEnabled(config, 'memory');
+function renderPanelContent(itemId, data) {
+    const keepLast = data.config.keepLastWhileOffline;
+    if (itemId !== 'connection' && data.offline && !keepLast) {
+        return [createElement('p', { className: 'offline-note', 'data-role': 'offline-note' }, TEXT.offlineNoteNoRetain)];
+    }
+    const lastUpdated = lastUpdatedText(data.snapshot, data.offline, data.config);
+    const nodes = itemId === 'connection' ? connectionContent(data, lastUpdated) : dataContent(itemId, data, lastUpdated);
+    const note = renderOfflineNote(data.snapshot, data.offline, keepLast);
+    if (note !== null)
+        nodes.push(note);
+    return nodes;
 }
-function sessionGroupEnabled(config) {
-    return isEnabled(config, 'session') || isEnabled(config, 'clock');
+
+    "use strict";
+const ITEM_TITLES = {
+    git: TEXT.gitTitle,
+    cpu: TEXT.cpuTitle,
+    session: TEXT.sessionTitle,
+    memory: TEXT.memoryTitle,
+    clock: TEXT.clockTitle,
+    connection: TEXT.connectionTitle,
+};
+function itemTitle(id) {
+    return ITEM_TITLES[id];
 }
-function panelGroups(snapshot, offline, config, now) {
-    const groups = [];
-    if (!hasRetainedData(snapshot, offline, config) || snapshot === null)
-        return groups;
-    if (isEnabled(config, 'git'))
-        groups.push(renderGitGroup(snapshot));
-    if (systemGroupEnabled(config))
-        groups.push(renderSystemGroup(snapshot, config));
-    if (sessionGroupEnabled(config))
-        groups.push(renderSessionGroup(snapshot, config, now));
-    return groups;
+function panelMainText(itemId, data) {
+    if (itemId === 'connection')
+        return connectionStatusText(data.offline, data.config.keepLastWhileOffline);
+    if (itemId === 'clock')
+        return formatClockTime(data.now, false);
+    if (data.snapshot === null)
+        return '—';
+    if (itemId === 'git')
+        return gitSummaryLabel(data.snapshot);
+    if (itemId === 'cpu')
+        return cpuValueText(data.snapshot);
+    if (itemId === 'session')
+        return formatDuration(Math.max(0, data.now - data.snapshot.session.createdAt));
+    return data.snapshot.system.memUsedPct + '%';
 }
-function panelFoot(onCustomize) {
-    if (onCustomize === null)
-        return null;
-    return createElement('div', { className: 'panel-foot' }, createElement('button', { className: 'ghost-btn', type: 'button', onClick: onCustomize }, TEXT.customize));
+function panelTitleNode(itemId, data) {
+    if (itemId === 'connection' && data.offline) {
+        return createElement('span', { className: 'title-value is-warn' }, createElement('span', { className: 'dot warn' }), connectionStatusText(data.offline, data.config.keepLastWhileOffline));
+    }
+    return createElement('span', { className: 'title-value' }, panelMainText(itemId, data));
 }
-function StatusBarPanel(props) {
-    const { snapshot, offline, config, now, panelRef, panelId, anchorName, onCustomize } = props;
-    const keepLast = config.keepLastWhileOffline;
-    const groups = panelGroups(snapshot, offline, config, now);
-    const note = renderOfflineNote(snapshot, offline, keepLast);
-    groups.push(renderConnectionGroup(snapshot, offline, config, note));
+function StatPanel(props) {
+    const itemId = props.itemId;
+    const dialog = props.dialog;
+    const title = itemTitle(itemId);
     const panel = createElement('div', {
-        ref: panelRef,
-        id: panelId,
+        ref: dialog.panelRef,
+        id: dialog.panelId,
         role: 'dialog',
-        'aria-label': TEXT.panelAria,
-        className: 'panel',
-        style: { positionAnchor: anchorName },
-    }, createElement('div', { className: 'panel-title' }, createElement('span', { className: 'title-label' }, statusBarIcon(), createElement('span', null, TEXT.title)), panelTitleNode(snapshot, offline, config, now)), createElement('div', { className: 'title-rule' }), ...groups, panelFoot(onCustomize));
+        'aria-label': title + TEXT.detailSuffix,
+        className: 'panel panel-card',
+        'data-stat-key': itemId,
+        style: { positionAnchor: dialog.anchorName },
+    }, createElement('div', { className: 'panel-title' }, createElement('span', { className: 'title-label' }, statusIcon(itemId), createElement('span', null, title)), panelTitleNode(itemId, props)), createElement('div', { className: 'title-rule' }), ...renderPanelContent(itemId, props));
     return createPortal(createElement('div', { 'data-dsh-status-bar': 'panel' }, panel), document.body);
 }
 
@@ -1726,24 +1988,8 @@ function itemMetaOf(id) {
     const found = ITEM_META.find((entry) => entry.id === id);
     return found !== undefined ? found : { id, name: id, sub: '' };
 }
-function previewOf(id, runtime, now) {
-    const snapshot = runtime.snapshot;
-    if (id === 'clock')
-        return formatClockTime(now, false);
-    if (id === 'connection') {
-        if (runtime.offline)
-            return TEXT.offlineReconnecting;
-        return snapshot !== null ? TEXT.online : '—';
-    }
-    if (snapshot === null)
-        return '—';
-    if (id === 'git')
-        return gitSummaryLabel(snapshot);
-    if (id === 'cpu')
-        return TEXT.cpu + ' ' + cpuValueText(snapshot);
-    if (id === 'session')
-        return formatDuration(Math.max(0, now - snapshot.session.createdAt));
-    return TEXT.memory + ' ' + snapshot.system.memUsedPct + '%';
+function previewOf(id, runtime, now, config) {
+    return pillReadout(id, runtime.snapshot, runtime.offline, config, now).full;
 }
 function moveConfigItem(items, id, delta) {
     const index = items.findIndex((item) => item.id === id);
@@ -1789,7 +2035,7 @@ function renderItemRow(item, index, total, preview, handlers) {
     }));
 }
 function renderItemsCard(config, runtime, now, handlers) {
-    const rows = config.items.map((item, index) => renderItemRow(item, index, config.items.length, previewOf(item.id, runtime, now), handlers));
+    const rows = config.items.map((item, index) => renderItemRow(item, index, config.items.length, previewOf(item.id, runtime, now, config), handlers));
     return createElement('div', { className: 'settings-card' }, createElement('div', { className: 'card-head' }, createElement('h4', null, TEXT.itemsHead), createElement('span', { className: 'card-hint' }, TEXT.itemsHint)), createElement('ul', { className: 'item-list' }, ...rows));
 }
 
@@ -1946,71 +2192,64 @@ function useContainerWidth(ref, active) {
     }, [ref, active]);
     return width;
 }
-function segmentTexts(id, snapshot, offline, now) {
-    if (id === 'git') {
-        const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—';
-        return { full: gitSummaryLabel(snapshot), compact };
-    }
-    if (id === 'cpu') {
-        const value = cpuValueText(snapshot);
-        return { full: TEXT.cpu + ' ' + value, compact: value };
-    }
-    if (id === 'session') {
-        const value = formatDuration(Math.max(0, now - snapshot.session.createdAt));
-        return { full: value, compact: value };
-    }
-    if (id === 'memory') {
-        const value = snapshot.system.memUsedPct + '%';
-        return { full: TEXT.memory + ' ' + value, compact: value };
-    }
-    if (id === 'clock') {
-        const value = formatClockTime(now, false);
-        return { full: value, compact: value };
-    }
-    const value = offline ? TEXT.offlineReconnecting : TEXT.online;
-    return { full: value, compact: value };
-}
-function appendDataSegments(nodes, config, snapshot, offline, now) {
-    for (const item of config.items) {
-        if (!item.enabled)
-            continue;
-        if (item.id === 'connection' && offline)
-            continue;
-        const texts = segmentTexts(item.id, snapshot, offline, now);
-        if (nodes.length > 0) {
-            nodes.push(createElement('span', { key: 'sep-' + item.id, className: 'separator', 'aria-hidden': 'true' }, '·'));
-        }
-        nodes.push(createElement('span', { key: 'seg-' + item.id, className: 'seg' }, statusIcon(item.id), createElement('span', { className: 'seg-full' }, texts.full), createElement('span', { className: 'seg-compact' }, texts.compact)));
-    }
-}
-function appendOfflineSegment(nodes, config) {
-    if (nodes.length > 0) {
-        nodes.push(createElement('span', { key: 'sep-offline', className: 'separator', 'aria-hidden': 'true' }, '·'));
-    }
-    const label = config.keepLastWhileOffline ? TEXT.offlineReconnecting : TEXT.offlineNoRetain;
-    nodes.push(createElement('span', { key: 'offline', className: 'seg-offline' }, createElement('span', { className: 'dot warn' }), label));
-}
-function renderPillSegments(config, snapshot, offline, now) {
-    const nodes = [];
-    if (snapshot !== null && hasRetainedData(snapshot, offline, config)) {
-        appendDataSegments(nodes, config, snapshot, offline, now);
-    }
-    if (offline)
-        appendOfflineSegment(nodes, config);
-    return nodes;
-}
 function effectiveMode(config, narrow, containerWidth) {
     if (config.mode === 'compact' || narrow)
         return 'compact';
     return containerWidth > 0 && containerWidth < 420 ? 'compact' : 'full';
 }
-function buildCustomize(dialogs, runtime) {
-    if (!runtime.canOpenSettings())
+function buildDockEntries(config, snapshot, offline) {
+    const entries = [];
+    const hideData = offline && !config.keepLastWhileOffline;
+    for (const item of config.items) {
+        if (!item.enabled)
+            continue;
+        if (item.id === 'connection') {
+            entries.push({ id: 'connection', temporary: false });
+            continue;
+        }
+        if (hideData)
+            continue;
+        if (item.id === 'clock' || snapshot !== null)
+            entries.push({ id: item.id, temporary: false });
+    }
+    if (offline && !isEnabled(config, 'connection'))
+        entries.push({ id: 'connection', temporary: true });
+    return entries;
+}
+function readSessionStats(useProjection) {
+    if (typeof useProjection !== 'function')
         return null;
-    return () => {
-        dialogs.setOpen(false);
-        runtime.openSettings();
+    try {
+        return normalizeSessionStats(useProjection('sessionStats'));
+    }
+    catch {
+        return null;
+    }
+}
+function StatPill(props) {
+    const dialog = useDialog();
+    const texts = pillReadout(props.itemId, props.snapshot, props.offline, props.config, props.now);
+    const offlineConnection = props.itemId === 'connection' && props.offline;
+    const className = offlineConnection ? 'pill stat-pill is-offline' : 'pill stat-pill';
+    const attrs = {
+        type: 'button',
+        className,
+        'data-dsh-status-bar': 'pill',
+        'data-item': props.itemId,
+        'data-mode': props.mode,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': dialog.open,
+        'aria-controls': dialog.panelId,
+        onClick: () => dialog.setOpen(!dialog.open),
     };
+    if (props.temporary)
+        attrs['data-role'] = 'offline-temp-pill';
+    return createElement('span', {
+        ref: dialog.rootRef,
+        'data-dsh-status-bar': 'pill-anchor',
+        className: 'anchor',
+        style: { anchorName: dialog.anchorName },
+    }, createElement('button', attrs, statusIcon(props.itemId), createElement('span', { className: 'seg' }, createElement('span', { className: 'seg-full' }, texts.full), createElement('span', { className: 'seg-compact' }, texts.compact))), dialog.open ? createElement(StatPanel, { ...props, dialog }) : null);
 }
 function StatusBarDock(props) {
     const sessionId = props.sessionId ?? '';
@@ -2019,41 +2258,31 @@ function StatusBarDock(props) {
     const config = configState.config;
     const snapshotState = useSnapshot(sessionId, config.pollMs, runtime);
     const now = useNow(isEnabled(config, 'clock'), snapshotState.receivedAt);
-    const dialogs = useDialog();
     const narrow = useNarrowViewport();
-    const hasContent = snapshotState.snapshot !== null || snapshotState.offline;
-    const containerWidth = useContainerWidth(dialogs.rootRef, hasContent);
-    const segments = renderPillSegments(config, snapshotState.snapshot, snapshotState.offline, now);
-    if (sessionId === '' || segments.length === 0)
+    const sessionStats = readSessionStats(props.useProjection);
+    const entries = buildDockEntries(config, snapshotState.snapshot, snapshotState.offline);
+    const dockRef = useRef(null);
+    const containerWidth = useContainerWidth(dockRef, entries.length > 0);
+    if (sessionId === '' || entries.length === 0)
         return null;
     const mode = effectiveMode(config, narrow, containerWidth);
-    const onCustomize = buildCustomize(dialogs, runtime);
-    return createElement('span', {
-        ref: dialogs.rootRef,
-        'data-dsh-status-bar': 'pill',
-        className: 'anchor',
-        style: { anchorName: dialogs.anchorName },
-    }, createElement('button', {
-        type: 'button',
-        className: 'pill plugin-pill',
-        'data-mode': mode,
-        'aria-haspopup': 'dialog',
-        'aria-expanded': dialogs.open,
-        'aria-controls': dialogs.panelId,
-        onClick: () => dialogs.setOpen(!dialogs.open),
-    }, ...segments), dialogs.open
-        ? createElement(StatusBarPanel, {
-            snapshot: snapshotState.snapshot,
-            offline: snapshotState.offline,
-            config,
-            receivedAt: snapshotState.receivedAt,
-            now,
-            panelRef: dialogs.panelRef,
-            panelId: dialogs.panelId,
-            anchorName: dialogs.anchorName,
-            onCustomize,
-        })
-        : null);
+    const data = {
+        snapshot: snapshotState.snapshot,
+        offline: snapshotState.offline,
+        config,
+        now,
+        sessionStats,
+        latencyMs: snapshotState.latencyMs,
+        lastError: snapshotState.error,
+    };
+    const pills = entries.map((entry) => createElement(StatPill, {
+        ...data,
+        key: (entry.temporary ? 'temp-' : '') + entry.id,
+        itemId: entry.id,
+        temporary: entry.temporary,
+        mode,
+    }));
+    return createElement('span', { ref: dockRef, 'data-dsh-status-bar': 'pills', className: 'stat-pills' }, ...pills);
 }
 
     "use strict";
@@ -2073,16 +2302,12 @@ function readConnection(ctx) {
     const raw = ctx.get('connection', false);
     return raw !== null && typeof raw === 'object' ? raw : null;
 }
-function readSettingsNavigation(ctx) {
-    const raw = ctx.get('settingsNavigation', false);
-    return raw !== null && typeof raw === 'object' ? raw : undefined;
-}
 function attachSlots(ctx, runtime) {
     const mount = (scope) => {
         const slots = scope.get('slots', false);
         if (slots === undefined)
             return;
-        const DockView = (props) => createElement(StatusBarDock, { sessionId: props.sessionId, runtime });
+        const DockView = (props) => createElement(StatusBarDock, { sessionId: props.sessionId, runtime, useProjection: props.useProjection });
         scope.effect(() => slots.inject('conversation.composer.dock', () => slots.register({ name: 'conversation.composer.dock', id: 'my-status-bar', order: 2 }, DockView)), 'dsh-my-status-bar: dock registration');
         scope.effect(() => slots.inject('settings.section', () => slots.register({ name: 'settings.section', id: 'my-status-bar', order: 93, label: () => TEXT.title }, StatusBarSettings)), 'dsh-my-status-bar: settings section');
     };
@@ -2120,22 +2345,9 @@ exports.apply = function apply(ctx) {
             resetListeners.length = 0;
         };
     }, 'dsh-my-status-bar: connection reset');
-    const openSettings = () => {
-        const nav = readSettingsNavigation(ctx);
-        if (nav === undefined || typeof nav.open !== 'function')
-            return false;
-        nav.open({ section: 'my-status-bar' });
-        return true;
-    };
-    const canOpenSettings = () => {
-        const nav = readSettingsNavigation(ctx);
-        return nav !== undefined && typeof nav.open === 'function';
-    };
     attachSlots(ctx, {
         connection: readConnection(ctx),
         subscribeReset,
-        openSettings,
-        canOpenSettings,
     });
 };
 

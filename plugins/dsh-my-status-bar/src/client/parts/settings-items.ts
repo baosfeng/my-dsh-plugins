@@ -19,18 +19,9 @@ function itemMetaOf(id: ItemId): ItemMeta {
   return found !== undefined ? found : { id, name: id, sub: '' }
 }
 
-function previewOf(id: ItemId, runtime: RuntimeState, now: number): string {
-  const snapshot = runtime.snapshot
-  if (id === 'clock') return formatClockTime(now, false)
-  if (id === 'connection') {
-    if (runtime.offline) return TEXT.offlineReconnecting
-    return snapshot !== null ? TEXT.online : '—'
-  }
-  if (snapshot === null) return '—'
-  if (id === 'git') return gitSummaryLabel(snapshot)
-  if (id === 'cpu') return TEXT.cpu + ' ' + cpuValueText(snapshot)
-  if (id === 'session') return formatDuration(Math.max(0, now - snapshot.session.createdAt))
-  return TEXT.memory + ' ' + snapshot.system.memUsedPct + '%'
+/** 预览值 = 该独立胶囊当前读数（与 dock 胶囊共用 pillReadout）。 */
+function previewOf(id: ItemId, runtime: RuntimeState, now: number, config: StatusBarConfig): string {
+  return pillReadout(id, runtime.snapshot, runtime.offline, config, now).full
 }
 
 function moveConfigItem(items: ConfigItem[], id: ItemId, delta: number): ConfigItem[] | null {
@@ -111,7 +102,7 @@ function renderItemRow(
 
 function renderItemsCard(config: StatusBarConfig, runtime: RuntimeState, now: number, handlers: ItemHandlers): unknown {
   const rows = config.items.map((item, index) =>
-    renderItemRow(item, index, config.items.length, previewOf(item.id, runtime, now), handlers),
+    renderItemRow(item, index, config.items.length, previewOf(item.id, runtime, now, config), handlers),
   )
   return createElement(
     'div',

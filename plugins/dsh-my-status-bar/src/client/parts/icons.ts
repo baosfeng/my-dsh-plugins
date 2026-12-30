@@ -57,13 +57,6 @@ function connectionIcon(): unknown {
   )
 }
 
-function statusBarIcon(): unknown {
-  return iconFrame(
-    createElement('rect', { x: 2, y: 3, width: 12, height: 10, rx: 2 }),
-    createElement('path', { d: 'M5 7h6M5 10h4' }),
-  )
-}
-
 function statusIcon(id: ItemId): unknown {
   if (id === 'git') return gitIcon()
   if (id === 'cpu') return cpuIcon()

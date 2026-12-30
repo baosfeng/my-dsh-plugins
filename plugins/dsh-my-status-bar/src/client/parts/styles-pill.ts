@@ -1,4 +1,4 @@
-// ── styles-pill：胶囊 / 分段读数（复用原型 .pill / .seg / .separator / .dot 规则）──
+// ── styles-pill：独立胶囊（复用 v2 原型 .pill / .stat-pill / .seg / .dot 规则）──
 const STYLE_PILL: string = `
 [data-dsh-status-bar],
 [data-dsh-status-bar] *,
@@ -17,7 +17,10 @@ const STYLE_PILL: string = `
 [data-dsh-status-bar="settings"] {
   min-width: 0;
 }
-[data-dsh-status-bar] .anchor {
+[data-dsh-status-bar="pills"] {
+  display: contents;
+}
+[data-dsh-status-bar="pills"] .anchor {
   display: inline-flex;
   min-width: 0;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
@@ -58,15 +61,6 @@ const STYLE_PILL: string = `
   outline: none;
   box-shadow: var(--dsh-sb-focus-ring);
 }
-[data-dsh-status-bar] .pill .label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[data-dsh-status-bar] .separator {
-  color: var(--dsw-alias-label-secondary, #61666b);
-  opacity: 0.55;
-}
 [data-dsh-status-bar] .seg {
   display: inline-flex;
   align-items: center;
@@ -75,22 +69,17 @@ const STYLE_PILL: string = `
 [data-dsh-status-bar] .seg-compact {
   display: none;
 }
-[data-dsh-status-bar] .seg-offline {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+[data-dsh-status-bar] .stat-pill.is-offline {
   color: var(--dsh-sb-warn-text);
-  font-weight: 500;
 }
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] .seg-full,
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] .separator {
+[data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-full {
   display: none;
 }
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] .seg-compact {
+[data-dsh-status-bar] .stat-pill[data-mode="compact"] .seg-compact {
   display: inline;
 }
-[data-dsh-status-bar] .plugin-pill[data-mode="compact"] {
-  gap: 8px;
+[data-dsh-status-bar] .stat-pill[data-mode="compact"] {
+  gap: 6px;
 }
 [data-dsh-status-bar] .dot {
   display: inline-block;

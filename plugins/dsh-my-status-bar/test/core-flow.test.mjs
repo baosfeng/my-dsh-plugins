@@ -133,6 +133,14 @@ describe('dsh-my-status-bar core flow', () => {
     expect(snapshot.value.git.counts.untracked).toBe(1)
     expect(snapshot.value.git.counts.modified).toBe(1)
     expect(snapshot.value.system.cpuCount).toBeGreaterThan(0)
+    expect(snapshot.value.system.cpuModel).toEqual(expect.any(String))
+    expect(Array.isArray(snapshot.value.system.cpuHistory)).toBe(true)
+    expect(snapshot.value.git.upstream).toBeNull()
+    expect(snapshot.value.git.lastCommit).toEqual({
+      hash: expect.any(String),
+      time: expect.any(Number),
+      subject: 'init',
+    })
     expect(Buffer.byteLength(snapshotRes.payload, 'utf8')).toBeLessThan(2048)
 
     const invalidRes = makeResponse()
@@ -216,6 +224,11 @@ describe('dsh-my-status-bar core flow', () => {
     expect(settings.options.label()).toBe('状态栏')
     expect(appended).toHaveLength(1)
     expect(appended[0].textContent).toContain('[data-dsh-status-bar] .pill')
+    expect(appended[0].textContent).toContain('.stat-pill[data-mode="compact"]')
+    const clientSource = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+    expect(clientSource).toContain('stat-pills')
+    expect(clientSource).not.toContain('自定义显示')
+    expect(clientSource).not.toContain('settingsNavigation')
     delete globalThis.document
   })
 })

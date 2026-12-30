@@ -1,102 +1,62 @@
-// ── panel：统一详情弹层（标题行 / 分组 / 离线提示 / 底栏）──────────────
-function mainReadout(snapshot: StatusSnapshot | null, config: StatusBarConfig, now: number): string {
-  if (snapshot === null) return TEXT.title
-  if (isEnabled(config, 'git')) return gitSummaryLabel(snapshot)
-  if (isEnabled(config, 'cpu')) return TEXT.cpu + ' ' + cpuValueText(snapshot)
-  if (isEnabled(config, 'memory')) return TEXT.memory + ' ' + snapshot.system.memUsedPct + '%'
-  if (isEnabled(config, 'session')) {
-    return formatDuration(Math.max(0, now - snapshot.session.createdAt))
-  }
-  if (isEnabled(config, 'clock')) return formatClockTime(now, false)
-  return TEXT.title
+// ── panel：每项独立详情弹层（标题行 + 规则线 + 该项 details）──────────
+const ITEM_TITLES: Record<ItemId, string> = {
+  git: TEXT.gitTitle,
+  cpu: TEXT.cpuTitle,
+  session: TEXT.sessionTitle,
+  memory: TEXT.memoryTitle,
+  clock: TEXT.clockTitle,
+  connection: TEXT.connectionTitle,
 }
 
-function renderOfflineNote(snapshot: StatusSnapshot | null, offline: boolean, keepLast: boolean): unknown {
-  if (!offline) return null
-  if (snapshot !== null && keepLast) {
-    const when = formatClockTime(snapshot.sampledAt, false)
+function itemTitle(id: ItemId): string {
+  return ITEM_TITLES[id]
+}
+
+function panelMainText(itemId: ItemId, data: PanelData): string {
+  if (itemId === 'connection') return connectionStatusText(data.offline, data.config.keepLastWhileOffline)
+  if (itemId === 'clock') return formatClockTime(data.now, false)
+  if (data.snapshot === null) return '—'
+  if (itemId === 'git') return gitSummaryLabel(data.snapshot)
+  if (itemId === 'cpu') return cpuValueText(data.snapshot)
+  if (itemId === 'session') return formatDuration(Math.max(0, data.now - data.snapshot.session.createdAt))
+  return data.snapshot.system.memUsedPct + '%'
+}
+
+function panelTitleNode(itemId: ItemId, data: PanelData): unknown {
+  if (itemId === 'connection' && data.offline) {
     return createElement(
-      'p',
-      { className: 'offline-note' },
-      TEXT.offlineNoteRetainPrefix + when + TEXT.offlineNoteRetainSuffix,
+      'span',
+      { className: 'title-value is-warn' },
+      createElement('span', { className: 'dot warn' }),
+      connectionStatusText(data.offline, data.config.keepLastWhileOffline),
     )
   }
-  if (!keepLast) return createElement('p', { className: 'offline-note' }, TEXT.offlineNoteNoRetain)
-  return createElement('p', { className: 'offline-note' }, TEXT.offlineNoteNoData)
+  return createElement('span', { className: 'title-value' }, panelMainText(itemId, data))
 }
 
-function panelTitleNode(
-  snapshot: StatusSnapshot | null,
-  offline: boolean,
-  config: StatusBarConfig,
-  now: number,
-): unknown {
-  if (!offline) return createElement('span', { className: 'title-value' }, mainReadout(snapshot, config, now))
-  const label = config.keepLastWhileOffline ? TEXT.offlineReconnecting : TEXT.offlineNoRetain
-  return createElement(
-    'span',
-    { className: 'title-value is-warn' },
-    createElement('span', { className: 'dot warn' }),
-    label,
-  )
-}
-
-function systemGroupEnabled(config: StatusBarConfig): boolean {
-  return isEnabled(config, 'cpu') || isEnabled(config, 'memory')
-}
-
-function sessionGroupEnabled(config: StatusBarConfig): boolean {
-  return isEnabled(config, 'session') || isEnabled(config, 'clock')
-}
-
-function panelGroups(
-  snapshot: StatusSnapshot | null,
-  offline: boolean,
-  config: StatusBarConfig,
-  now: number,
-): unknown[] {
-  const groups: unknown[] = []
-  if (!hasRetainedData(snapshot, offline, config) || snapshot === null) return groups
-  if (isEnabled(config, 'git')) groups.push(renderGitGroup(snapshot))
-  if (systemGroupEnabled(config)) groups.push(renderSystemGroup(snapshot, config))
-  if (sessionGroupEnabled(config)) groups.push(renderSessionGroup(snapshot, config, now))
-  return groups
-}
-
-function panelFoot(onCustomize: (() => void) | null): unknown {
-  if (onCustomize === null) return null
-  return createElement(
-    'div',
-    { className: 'panel-foot' },
-    createElement('button', { className: 'ghost-btn', type: 'button', onClick: onCustomize }, TEXT.customize),
-  )
-}
-
-function StatusBarPanel(props: PanelProps): unknown {
-  const { snapshot, offline, config, now, panelRef, panelId, anchorName, onCustomize } = props
-  const keepLast = config.keepLastWhileOffline
-  const groups = panelGroups(snapshot, offline, config, now)
-  const note = renderOfflineNote(snapshot, offline, keepLast)
-  groups.push(renderConnectionGroup(snapshot, offline, config, note))
+function StatPanel(props: StatPanelProps): unknown {
+  const itemId = props.itemId
+  const dialog = props.dialog
+  const title = itemTitle(itemId)
   const panel = createElement(
     'div',
     {
-      ref: panelRef,
-      id: panelId,
+      ref: dialog.panelRef,
+      id: dialog.panelId,
       role: 'dialog',
-      'aria-label': TEXT.panelAria,
-      className: 'panel',
-      style: { positionAnchor: anchorName },
+      'aria-label': title + TEXT.detailSuffix,
+      className: 'panel panel-card',
+      'data-stat-key': itemId,
+      style: { positionAnchor: dialog.anchorName },
     },
     createElement(
       'div',
       { className: 'panel-title' },
-      createElement('span', { className: 'title-label' }, statusBarIcon(), createElement('span', null, TEXT.title)),
-      panelTitleNode(snapshot, offline, config, now),
+      createElement('span', { className: 'title-label' }, statusIcon(itemId), createElement('span', null, title)),
+      panelTitleNode(itemId, props),
     ),
     createElement('div', { className: 'title-rule' }),
-    ...groups,
-    panelFoot(onCustomize),
+    ...renderPanelContent(itemId, props),
   )
   return createPortal(createElement('div', { 'data-dsh-status-bar': 'panel' }, panel), document.body)
 }

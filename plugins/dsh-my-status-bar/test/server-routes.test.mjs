@@ -24,10 +24,16 @@ const systemStub = {
     cpuPct: 12,
     cpuCount: 8,
     load1: 1.8,
+    load5: 1.5,
+    load15: 1.2,
     memUsedPct: 41,
     memUsedBytes: 4200000000,
+    memFreeBytes: 5800000000,
     memTotalBytes: 10000000000,
     platform: 'darwin',
+    cpuModel: 'C'.repeat(64),
+    uptimeSec: 3661,
+    cpuHistory: [12, 15, 18, 20, 22, 25, 30, 28, 24, 20, 18, 12],
   }),
 }
 
@@ -81,11 +87,17 @@ describe('my-status-bar API routes', () => {
     const longRoot = '/x/' + 'a'.repeat(180)
     const longBranch = 'b'.repeat(80)
     const longPath = 'p'.repeat(180)
-    const statusOut = ['# branch.head ' + longBranch, ...Array.from({ length: 8 }, (_, i) => '? ' + longPath + i)].join(
-      '\n',
-    )
+    const statusOut = [
+      '# branch.head ' + longBranch,
+      '# branch.upstream origin/' + 'u'.repeat(80),
+      ...Array.from({ length: 8 }, (_, i) => '? ' + longPath + i),
+    ].join('\n')
     const git = new GitCollector({
-      exec: async (args) => (args.includes('rev-parse') ? longRoot + '\n' : statusOut),
+      exec: async (args) => {
+        if (args.includes('rev-parse')) return longRoot + '\n'
+        if (args.includes('log')) return 'abcdef1234567890\x001700000000\x00' + 's'.repeat(100) + '\n'
+        return statusOut
+      },
     })
     const handler = handlerFor({
       headers: { s1: { id: 's1', createdAt: 1700000000000, cwd: '/work/' + 'c'.repeat(70) } },

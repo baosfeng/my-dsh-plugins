@@ -1,23 +1,30 @@
 # dsh-my-status-bar
 
-> **DSH 状态栏插件**：在会话输入框下方的 composer dock 以单个胶囊显示 Git 分支与变更、CPU、会话时长，可选内存、时钟与连接状态；点击胶囊在触发上方展开详情弹层，在「设置 → 插件 → 状态栏」自定义显示项、顺序、刷新间隔、紧凑模式与离线保留策略。
+> **DSH 状态栏插件**：在会话输入框下方的 composer dock 显示多枚独立状态胶囊（Git 分支与变更、CPU、会话时长，可选内存、时钟、连接状态）。每枚胶囊各自点击展开只含该项的详情面板；设置统一走宿主「设置 → 状态栏」分区，面板内不放置自定义按钮。
 
 [![npm](https://img.shields.io/npm/v/dsh-my-status-bar)](https://www.npmjs.com/package/dsh-my-status-bar)
 
-| dock 胶囊与详情弹层 | 设置页 · 状态栏 | 离线态 |
+| 独立胶囊与面板 | 设置页 · 状态栏 | 离线态 |
 | --- | --- | --- |
-| ![状态栏：dock 胶囊与详情弹层](./assets/status-bar.png) | ![设置页：状态栏](./assets/settings.png) | ![离线态：保留最后数据与重连标注](./assets/offline.png) |
+| ![状态栏：独立胶囊与各自面板](./assets/status-bar.png) | ![设置页：状态栏](./assets/settings.png) | ![离线态：保留最后数据与重连标注](./assets/offline.png) |
 
-> 以上为真实宿主环境截图（隔离实例）：dock 胶囊与详情弹层、设置分区、断网时的离线保留与「离线 · 重连中」标注。
+> 以上为真实宿主环境截图（隔离实例）：独立状态胶囊、设置分区、断网时的离线保留与「离线 · 重连中」标注；v2 多胶囊/各自面板形态的实际截图由 leader 后续更新。
 
 ## 功能
 
-- **dock 胶囊**：挂在宿主官方 `conversation.composer.dock` 列表席位（order 2，位于官方 activity / usage 之后），与官方统计胶囊同尺寸、同 token 皮肤；单胶囊分段读数（`·` 分隔），图标 14px。
-- **默认显示项**：Git 分支与变更（如 `main · 3 变更`）、CPU、会话时长；可选内存、时钟、连接状态（默认关闭）。
-- **完整 / 紧凑模式**：紧凑模式只保留图标与关键数字；视口 ≤390px 或 dock 容器宽度不足 420px 时自动切紧凑。
-- **详情弹层**：点击胶囊展开统一详情弹层（CSS anchor 定位在触发上方 8px，Portal 到 body；Escape / 外部点击关闭）。分组展示 Git（仓库 / 分支 / 变更统计 / 变更文件）、系统（CPU / 内存 / 平台）、会话（时长 / 开始时间 / 会话 ID / 工作区）、连接与刷新（状态 / 最后更新 / 刷新间隔），底部「自定义显示…」直接打开本插件设置分区。
-- **设置分区**：`settings.section` 注册「状态栏」（order 93）；显示项开关与 ↑↓ 排序、刷新间隔 2s / 5s / 10s / 30s、完整 / 紧凑、离线时保留最后数据、恢复默认；改动即时生效并自动保存，保存成功 / 失败有状态反馈。
-- **断连与恢复**：请求失败保留最后数据（可配置是否保留）并标注「离线 · 重连中」或「离线 · 未保留数据」；监听 `online/offline`、`focus`、`pageshow`、`visibilitychange`（隐藏暂停轮询、可见立即刷新）与宿主 `connection.state / generation / connection/reset`；重连后立即刷新。
+- **多枚独立胶囊**：在宿主官方 `conversation.composer.dock` 列表席位（order 2，位于官方 activity / usage 之后）渲染内部 `.stat-pills` 行（gap 12px），每个启用项一枚独立胶囊按钮（14px 图标 + 读数，与官方统计胶囊同尺寸同皮肤：padding 1px 8px、gap 6px、12/20px、radius `--dsw-radius-sm`）。
+- **默认显示项**：Git（`main · 3 变更`）、CPU（`CPU 12%`）、会话（`12m`）；可选内存（`内存 41%`）、时钟（`22:51`）、连接（`在线`），默认关闭，在设置页开启。
+- **各自面板**：每枚胶囊独立 `useDialog`，点击只在触发上方 8px 展开**仅含该项**的面板（CSS anchor + Portal 到 body；Escape / 外部 pointerdown/click 关闭；一次只开一个）；面板底部没有按钮。各面板内容：
+  - **Git**：仓库、分支（领先/落后）、上游（如有）、变更统计（修改/新增/删除/未跟踪 + 暂存/未暂存）、最近提交（短 hash · 时间 · 主题）、前 5 条变更文件列表 +「还有 N 个文件」。
+  - **系统（CPU）**：CPU 使用率、最近 1m/5m/15m 负载、最近 1 分钟 CPU 趋势迷你 sparkline 与峰值、核心数、CPU 型号、平台。
+  - **会话**：会话时长、开始时间、会话 ID、工作区，以及宿主 `sessionStats` 投影（轮次与步骤、模型用时、工具调用用时、首 token 平均 TTFT、输出速度；投影不可用时省略这些行）。
+  - **内存**：已用（字节 + %）、可用、总计、平台。
+  - **时间（时钟）**：当前时间（含秒）、日期 + 星期、时区（含 UTC 偏移，`Intl.DateTimeFormat().resolvedOptions().timeZone` 不可用时显示 —）、已开机时长（如 `3d 4h`）。
+  - **连接**：状态、最后更新、刷新间隔、请求延迟（client 记录的最近一次 fetch 往返 ms）、上次错误（无则 —）、数据来源（本地插件采集），离线时附提示条。
+- **紧凑 / 窄屏**：每枚胶囊仍独立，只显示图标 + 关键数字（按原型紧凑读数）；视口 ≤390px 或 dock 容器宽度不足 420px 时自动切紧凑。
+- **离线态**：数据胶囊保留最后数据（关闭「离线时保留最后数据」时隐藏数据胶囊）；连接项启用时离线胶囊显示「离线 · 重连中」/「离线 · 未保留数据」；连接项关闭且离线时自动在末尾临时补一枚「离线 · 重连中」胶囊（在线隐藏，点击同样展开连接面板）。
+- **设置分区**：`settings.section` 注册「状态栏」（order 93，入口：设置 → 状态栏）；显示项开关与 ↑↓ 排序、刷新间隔 2s / 5s / 10s / 30s、完整 / 紧凑、离线时保留最后数据、恢复默认；预览值即各独立胶囊读数；改动即时生效并自动保存，保存成功 / 失败有状态反馈。
+- **断连与恢复**：请求失败保留最后数据并标注离线；监听 `online/offline`、`focus`、`pageshow`、`visibilitychange`（隐藏暂停轮询、可见立即刷新）与宿主 `connection.state / generation / connection/reset`；重连后立即刷新。
 - **会话数据可信来源**：`sessionId` 传给插件 server，由 server 查宿主 `session.header`（live `ctx.sessions` / 冷 `sessionQuery` / `sessionPersistence`）取 `createdAt` 与会话 `cwd`；client 不传 cwd、不猜创建时间。
 
 ## 安装
@@ -54,8 +61,8 @@ dsh plugin --profile web add link:<仓库路径>/plugins/dsh-my-status-bar
 }
 ```
 
-- `items` 顺序即显示顺序；未知 id 丢弃、缺省项补齐；`mode` / `pollMs` 越界回默认。
-- 资源策略：无后台常驻定时器，快照全部请求驱动；git 结果按 cwd 缓存 3s、同 cwd in-flight 合并、最多 32 个 cwd；单次快照响应 <2KB（变更文件最多 8 条，展示前 5 条）。
+- `items` 顺序即胶囊显示顺序；未知 id 丢弃、缺省项补齐；`mode` / `pollMs` 越界回默认。
+- 资源策略：无后台常驻定时器，快照全部请求驱动；git 结果按 cwd 缓存 3s、同 cwd in-flight 合并、最多 32 个 cwd；CPU 历史仅在 snapshot 请求时记录（最近 60s、最多 12 个整数点、内存有界）；单次快照响应 <2KB（变更文件最多 8 条，面板展示前 5 条）。
 
 ## 接口
 
@@ -63,16 +70,25 @@ dsh plugin --profile web add link:<仓库路径>/plugins/dsh-my-status-bar
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/snapshot?sessionId=<id>` | 会话快照：`sampledAt` / `session{id,createdAt,cwd}` / `system{cpuPct,cpuCount,load1,memUsedPct,memUsedBytes,memTotalBytes,platform}` / `git` / `gitState`；非法 400、会话不存在 404 |
+| GET | `/snapshot?sessionId=<id>` | 会话快照，见下方字段；非法 400、会话不存在 404 |
 | GET | `/config` | 读取显示配置 |
 | POST | `/config` `{ config: Partial<Config> }` | 校验合并并原子保存；非法 400 |
+
+Snapshot 形状（保持 <2KB，新字段缺失时 client 优雅降级为 `—`）：
+
+- `session`: `{ id, createdAt, cwd }`（来自宿主 `SessionHeader`）
+- `system`: `{ cpuPct, cpuCount, load1, load5, load15, memUsedPct, memUsedBytes, memFreeBytes, memTotalBytes, platform, cpuModel, uptimeSec, cpuHistory }`；`cpuModel` ≤64 字符，`cpuHistory` 为最近 60s 的整数百分比（最多 12 点），Windows 的 0 负载归一为 null
+- `git`: `null | { root, repo, branch, upstream, detached, ahead, behind, counts, files, lastCommit }`；`lastCommit` 为 `{ hash, time(epoch ms), subject(≤80 字符) } | null`，`git log` 失败不影响其它字段
+- `gitState`: `'ok' | 'no-cwd' | 'not-repo' | 'error'`
 
 ## 边界
 
 - 会话开始时间只用宿主 `SessionHeader.createdAt`，工作目录只用 `SessionHeader.cwd`；查不到返回 404 `session-not-found`。
-- Git 采集用 `execFile('git', [...], { shell: false, timeout: 1000/1500, maxBuffer }) `，非 git 仓库返回 `gitState: 'not-repo'`，超时 / 异常返回 `'error'`；`git` 为空且 `gitState` 说明原因。
-- 「自定义显示…」通过宿主 `ctx.get('settingsNavigation', false)` 的 `open({ section: 'my-status-bar' })` 打开设置分区；该服务不可用时按钮不渲染（不留假按钮）。
-- 当前快照不含变更文件的行增删（porcelain v2 无行数），面板只显示徽标与路径。
+- Git 采集用 `execFile('git', [...], { shell: false, timeout: 1000/1500, maxBuffer }) `，`git log` 使用 1000ms / 64KB 上限；非 git 仓库返回 `gitState: 'not-repo'`，超时 / 异常返回 `'error'`；`git` 为空且 `gitState` 说明原因。
+- 设置入口统一为宿主「设置 → 状态栏」分区；面板内不提供「自定义显示…」按钮，也不渲染其它项分组。
+- 当前快照不含变更文件的行增删（porcelain v2 无行数），Git 面板只显示徽标与路径，并显示「还有 N 个文件」计数。
+- 会话面板的宿主统计来自 dock slot standard props 的 `useProjection('sessionStats')`；projection 不可用时省略这些行且不报错。
+- 快照新增字段缺失时 client 归一化为空值 / `—` / 空数组，面板不抛错。
 
 ## 相关文档
 

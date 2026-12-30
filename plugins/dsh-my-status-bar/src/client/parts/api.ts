@@ -106,18 +106,41 @@ function normalizeGitFiles(raw: unknown): GitFileEntry[] {
   return files
 }
 
+function normalizeLastCommit(raw: unknown): GitCommit | null {
+  if (!isObjectRecord(raw)) return null
+  if (typeof raw.hash !== 'string' || raw.hash === '') return null
+  if (typeof raw.time !== 'number' || !Number.isFinite(raw.time)) return null
+  return {
+    hash: raw.hash,
+    time: raw.time,
+    subject: asString(raw.subject, ''),
+  }
+}
+
 function normalizeGit(raw: unknown): GitInfo | null {
   if (!isObjectRecord(raw)) return null
   return {
     root: asString(raw.root, ''),
     repo: asString(raw.repo, ''),
     branch: typeof raw.branch === 'string' ? raw.branch : null,
+    upstream: typeof raw.upstream === 'string' && raw.upstream !== '' ? raw.upstream : null,
     detached: raw.detached === true,
     ahead: asNumber(raw.ahead, 0),
     behind: asNumber(raw.behind, 0),
     counts: normalizeCounts(raw.counts),
     files: normalizeGitFiles(raw.files),
+    lastCommit: normalizeLastCommit(raw.lastCommit),
   }
+}
+
+function normalizeCpuHistory(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return []
+  const out: number[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'number' || !Number.isFinite(entry)) continue
+    out.push(Math.max(0, Math.min(100, Math.round(entry))))
+  }
+  return out.slice(-12)
 }
 
 function normalizeSystem(raw: unknown): SnapshotSystem {
@@ -126,10 +149,16 @@ function normalizeSystem(raw: unknown): SnapshotSystem {
     cpuPct: asNullableNumber(src.cpuPct),
     cpuCount: asNumber(src.cpuCount, 0),
     load1: asNullableNumber(src.load1),
+    load5: asNullableNumber(src.load5),
+    load15: asNullableNumber(src.load15),
     memUsedPct: asNumber(src.memUsedPct, 0),
     memUsedBytes: asNumber(src.memUsedBytes, 0),
+    memFreeBytes: asNullableNumber(src.memFreeBytes),
     memTotalBytes: asNumber(src.memTotalBytes, 0),
     platform: asString(src.platform, ''),
+    cpuModel: typeof src.cpuModel === 'string' ? src.cpuModel : null,
+    uptimeSec: asNullableNumber(src.uptimeSec),
+    cpuHistory: normalizeCpuHistory(src.cpuHistory),
   }
 }
 

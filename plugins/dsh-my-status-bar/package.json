@@ -1,6 +1,6 @@
 {
   "name": "dsh-my-status-bar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DSH 状态栏：在会话输入框下方 composer dock 以胶囊显示 Git 分支与变更、CPU、会话时长、内存、时钟与连接状态，点击展开详情弹层，设置页可自定义显示项、顺序、刷新间隔与紧凑模式。DSH web plugin: composer-dock status bar with git/CPU/session/memory/clock/connection readouts, detail dialog and settings section.",
   "icon": "icon.svg",
   "type": "module",

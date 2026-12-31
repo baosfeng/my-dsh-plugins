@@ -1,12 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-31
 
 ### 新增
 
 - 新增三项可选监控：磁盘使用（工作区所在卷已用占比，面板含已用 / 可用 / 总计 / 挂载点）、电池（电量 / 充电状态 / 剩余时间 / 电源）、网络速率（上下行实时速率 / 累计收发 / 接口）；默认关闭，可在「设置 → 状态栏」开启。
 - 快照接口新增 `disk` / `battery` / `network` 字段；不可用平台或探针失败为 `null`，client 显示 `—`。
 - Server 新增 `ResourceSampler`：macOS（`statfs` / `df` / `pmset` / `netstat`）与 Linux（`/sys/class/power_supply`、`/proc/net/dev`）采集，请求驱动、短缓存、探针 800ms 超时。
+
+### 变更
+
+- feat(dsh-my-status-bar): 新增磁盘、电池与网络监控项
 
 ## [0.1.0] - 2026-12-30
 

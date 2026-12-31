@@ -9,6 +9,7 @@
 import { registerResidentRoute, rootContext } from 'dsh-shared'
 import { GitCollector } from './server/git.js'
 import { API_PREFIX, createApiHandler } from './server/http.js'
+import { ResourceSampler } from './server/resources.js'
 import { SystemSampler } from './server/system.js'
 import type { DshContext } from './server/types.js'
 
@@ -20,7 +21,12 @@ export function apply(ctx: DshContext): void {
   const root = rootContext(ctx)
   const webServer = ctx.webServer ?? root.webServer
   if (webServer === undefined) return
-  const handler = createApiHandler({ ctx, system: new SystemSampler(), git: new GitCollector() })
+  const handler = createApiHandler({
+    ctx,
+    system: new SystemSampler(),
+    git: new GitCollector(),
+    resources: new ResourceSampler(),
+  })
   registerResidentRoute(
     root,
     {

@@ -179,6 +179,43 @@ function normalizeGitState(raw: unknown): GitState {
   return 'error'
 }
 
+function normalizeDisk(raw: unknown): SnapshotDisk | null {
+  if (!isObjectRecord(raw)) return null
+  return {
+    usedPct: Math.max(0, Math.min(100, Math.round(asNumber(raw.usedPct, 0)))),
+    usedBytes: asNumber(raw.usedBytes, 0),
+    freeBytes: asNumber(raw.freeBytes, 0),
+    totalBytes: asNumber(raw.totalBytes, 0),
+    mount: asString(raw.mount, ''),
+  }
+}
+
+function batteryStateOf(raw: unknown): BatteryState {
+  if (raw === 'charging' || raw === 'discharging' || raw === 'full' || raw === 'ac' || raw === 'unknown') return raw
+  return 'unknown'
+}
+
+function normalizeBattery(raw: unknown): SnapshotBattery | null {
+  if (!isObjectRecord(raw)) return null
+  return {
+    pct: Math.max(0, Math.min(100, Math.round(asNumber(raw.pct, 0)))),
+    state: batteryStateOf(raw.state),
+    remainingMin: asNullableNumber(raw.remainingMin),
+    source: asString(raw.source, ''),
+  }
+}
+
+function normalizeNetwork(raw: unknown): SnapshotNetwork | null {
+  if (!isObjectRecord(raw)) return null
+  return {
+    iface: asString(raw.iface, ''),
+    rxBytes: asNumber(raw.rxBytes, 0),
+    txBytes: asNumber(raw.txBytes, 0),
+    rxRateBps: asNullableNumber(raw.rxRateBps),
+    txRateBps: asNullableNumber(raw.txRateBps),
+  }
+}
+
 function normalizeSnapshot(raw: unknown): StatusSnapshot {
   if (!isObjectRecord(raw)) throw new Error('状态栏数据格式异常')
   return {
@@ -187,6 +224,9 @@ function normalizeSnapshot(raw: unknown): StatusSnapshot {
     system: normalizeSystem(raw.system),
     git: normalizeGit(raw.git),
     gitState: normalizeGitState(raw.gitState),
+    disk: normalizeDisk(raw.disk),
+    battery: normalizeBattery(raw.battery),
+    network: normalizeNetwork(raw.network),
   }
 }
 

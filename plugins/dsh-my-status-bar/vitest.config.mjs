@@ -12,12 +12,12 @@ export default defineConfig({
     include: ['test/*.mjs'],
     coverage: {
       ...root.test.coverage,
-      include: ['lib/index.js', 'lib/server/{config,git,http,session,system}.js'],
+      include: ['lib/index.js', 'lib/server/{config,git,http,resources,session,system}.js'],
       thresholds: {
         lines: 70,
         branches: 60,
         functions: 65,
-        'lib/server/{config,git,http,session,system}.js': {
+        'lib/server/{config,git,http,resources,session,system}.js': {
           lines: 88,
           branches: 78,
           functions: 85,

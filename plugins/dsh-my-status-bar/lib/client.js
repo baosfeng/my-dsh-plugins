@@ -50,12 +50,21 @@ const TEXT = {
     clockSub: '本机当前时间',
     connectionName: '连接状态',
     connectionSub: '本地快照刷新状态：在线 / 刷新失败',
+    diskName: '磁盘使用',
+    diskSub: '工作区所在磁盘的已用占比',
+    batteryName: '电池',
+    batterySub: '电量与充电状态（无电池设备显示 —）',
+    networkName: '网络速率',
+    networkSub: '实时上行 / 下行流量',
     gitTitle: 'Git',
     cpuTitle: '系统',
     sessionTitle: '会话',
     memoryTitle: '内存',
     clockTitle: '时间',
     connectionTitle: '连接',
+    diskTitle: '磁盘',
+    batteryTitle: '电池',
+    networkTitle: '网络',
     repo: '仓库',
     branch: '分支',
     changeStats: '变更统计',
@@ -108,6 +117,23 @@ const TEXT = {
     detached: 'detached',
     pausedSuffix: '（暂停中）',
     memory: '内存',
+    diskUsed: '已用',
+    diskFree: '可用',
+    diskTotal: '总计',
+    diskMount: '挂载点',
+    batteryLevel: '电量',
+    batteryState: '状态',
+    batteryRemaining: '剩余时间',
+    batterySource: '电源',
+    batteryStateCharging: '充电中',
+    batteryStateDischarging: '放电中',
+    batteryStateFull: '已充满',
+    batteryStateAc: '已接电源 · 未充电',
+    netDown: '下行',
+    netUp: '上行',
+    netRx: '累计接收',
+    netTx: '累计发送',
+    netIface: '接口',
     detailSuffix: ' 详情',
 };
 
@@ -142,6 +168,15 @@ function clockIcon() {
 function connectionIcon() {
     return iconFrame(createElement('path', { d: 'M3 6.5a7 7 0 0 1 10 0M5.2 9.1a4.4 4.4 0 0 1 5.6 0' }), createElement('circle', { cx: 8, cy: 11.8, r: 1 }));
 }
+function diskIcon() {
+    return iconFrame(createElement('rect', { x: 2, y: 3, width: 12, height: 10, rx: 2 }), createElement('path', { d: 'M2 9h12M11 6.5h1' }));
+}
+function batteryIcon() {
+    return iconFrame(createElement('rect', { x: 2, y: 5, width: 11, height: 6, rx: 1.5 }), createElement('path', { d: 'M14 7v2M4 7v2M6 7v2M8 7v2' }));
+}
+function networkIcon() {
+    return iconFrame(createElement('path', { d: 'M8 3v10M8 3L5.5 5.5M8 3l2.5 2.5M8 13l-2.5-2.5M8 13l2.5 2.5' }));
+}
 function statusIcon(id) {
     if (id === 'git')
         return gitIcon();
@@ -153,7 +188,13 @@ function statusIcon(id) {
         return memoryIcon();
     if (id === 'clock')
         return clockIcon();
-    return connectionIcon();
+    if (id === 'connection')
+        return connectionIcon();
+    if (id === 'disk')
+        return diskIcon();
+    if (id === 'battery')
+        return batteryIcon();
+    return networkIcon();
 }
 
     "use strict";
@@ -926,12 +967,57 @@ function formatTimeZone(now) {
     }
 }
 function formatBytes(bytes) {
-    if (!Number.isFinite(bytes) || bytes <= 0)
-        return '0 GB';
+    if (!Number.isFinite(bytes) || bytes < 0)
+        return '—';
+    if (bytes === 0)
+        return '0 B';
     const gb = bytes / 1073741824;
     if (gb >= 1)
         return gb.toFixed(1) + ' GB';
     return Math.round(bytes / 1048576) + ' MB';
+}
+function formatRate(bytesPerSec) {
+    if (bytesPerSec === null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0)
+        return '—';
+    if (bytesPerSec < 1024)
+        return Math.round(bytesPerSec) + ' B/s';
+    if (bytesPerSec < 1048576)
+        return (bytesPerSec / 1024).toFixed(1) + ' KB/s';
+    if (bytesPerSec < 1073741824)
+        return (bytesPerSec / 1048576).toFixed(1) + ' MB/s';
+    return (bytesPerSec / 1073741824).toFixed(1) + ' GB/s';
+}
+function formatRateCompact(bytesPerSec) {
+    if (bytesPerSec === null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0)
+        return '—';
+    if (bytesPerSec < 1024)
+        return Math.round(bytesPerSec) + 'B';
+    if (bytesPerSec < 1048576)
+        return Math.round(bytesPerSec / 1024) + 'K';
+    if (bytesPerSec < 1073741824)
+        return (bytesPerSec / 1048576).toFixed(1) + 'M';
+    return (bytesPerSec / 1073741824).toFixed(1) + 'G';
+}
+function batteryStateText(state) {
+    if (state === 'charging')
+        return TEXT.batteryStateCharging;
+    if (state === 'discharging')
+        return TEXT.batteryStateDischarging;
+    if (state === 'full')
+        return TEXT.batteryStateFull;
+    if (state === 'ac')
+        return TEXT.batteryStateAc;
+    return '—';
+}
+function batteryRemainingText(minutes) {
+    if (minutes === null || !Number.isFinite(minutes) || minutes <= 0)
+        return '—';
+    const total = Math.round(minutes);
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    if (hours > 0)
+        return hours + 'h ' + mins + 'm';
+    return mins + 'm';
 }
 function formatLoad(value) {
     return Number.isFinite(value) ? String(Math.round(value * 10) / 10) : '—';
@@ -1053,25 +1139,63 @@ function hasRetainedData(snapshot, offline, config) {
 function connectionReadout(offline, keepLast) {
     return { full: connectionStatusText(offline, keepLast), compact: offline ? TEXT.offlineShort : TEXT.online };
 }
-function dataReadout(id, snapshot, now) {
-    if (id === 'git') {
-        const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—';
-        return { full: gitSummaryLabel(snapshot), compact };
-    }
-    if (id === 'cpu') {
-        const value = cpuValueText(snapshot);
-        return { full: TEXT.cpu + ' ' + value, compact: value };
-    }
-    if (id === 'session') {
-        const value = formatDuration(Math.max(0, now - snapshot.session.createdAt));
-        return { full: value, compact: value };
-    }
-    if (id === 'memory') {
-        const value = snapshot.system.memUsedPct + '%';
-        return { full: TEXT.memory + ' ' + value, compact: value };
-    }
-    const value = formatClockTime(now, false);
+function valueReadout(value) {
     return { full: value, compact: value };
+}
+function gitReadout(snapshot) {
+    const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—';
+    return { full: gitSummaryLabel(snapshot), compact };
+}
+function cpuReadout(snapshot) {
+    const value = cpuValueText(snapshot);
+    return { full: TEXT.cpu + ' ' + value, compact: value };
+}
+function sessionReadout(snapshot, now) {
+    return valueReadout(formatDuration(Math.max(0, now - snapshot.session.createdAt)));
+}
+function memoryReadout(snapshot) {
+    const value = snapshot.system.memUsedPct + '%';
+    return { full: TEXT.memory + ' ' + value, compact: value };
+}
+function diskReadout(snapshot) {
+    if (snapshot.disk === null)
+        return { full: TEXT.diskTitle + ' —', compact: '—' };
+    const value = snapshot.disk.usedPct + '%';
+    return { full: TEXT.diskTitle + ' ' + value, compact: value };
+}
+function batteryReadout(snapshot) {
+    if (snapshot.battery === null)
+        return { full: TEXT.batteryTitle + ' —', compact: '—' };
+    const value = snapshot.battery.pct + '%';
+    const prefix = snapshot.battery.state === 'charging' ? TEXT.batteryStateCharging : TEXT.batteryTitle;
+    return { full: prefix + ' ' + value, compact: value };
+}
+function networkReadout(snapshot) {
+    const net = snapshot.network;
+    if (net === null || net.rxRateBps === null || net.txRateBps === null) {
+        return { full: TEXT.networkTitle + ' —', compact: '—' };
+    }
+    return {
+        full: '↑ ' + formatRate(net.txRateBps) + ' · ↓ ' + formatRate(net.rxRateBps),
+        compact: formatRateCompact(net.txRateBps) + '/' + formatRateCompact(net.rxRateBps),
+    };
+}
+function dataReadout(id, snapshot, now) {
+    if (id === 'git')
+        return gitReadout(snapshot);
+    if (id === 'cpu')
+        return cpuReadout(snapshot);
+    if (id === 'session')
+        return sessionReadout(snapshot, now);
+    if (id === 'memory')
+        return memoryReadout(snapshot);
+    if (id === 'disk')
+        return diskReadout(snapshot);
+    if (id === 'battery')
+        return batteryReadout(snapshot);
+    if (id === 'network')
+        return networkReadout(snapshot);
+    return valueReadout(formatClockTime(now, false));
 }
 function pillReadout(id, snapshot, offline, config, now) {
     if (id === 'connection')
@@ -1095,7 +1219,7 @@ function errorText(error) {
 }
 
     "use strict";
-const ITEM_IDS = ['git', 'cpu', 'session', 'memory', 'clock', 'connection'];
+const ITEM_IDS = ['git', 'cpu', 'session', 'memory', 'clock', 'connection', 'disk', 'battery', 'network'];
 const POLL_OPTIONS = [2000, 5000, 10000, 30000];
 const POLL_LABELS = { 2000: '2s', 5000: '5s', 10000: '10s', 30000: '30s' };
 const DEFAULT_ENABLED = {
@@ -1105,6 +1229,9 @@ const DEFAULT_ENABLED = {
     memory: false,
     clock: false,
     connection: false,
+    disk: false,
+    battery: false,
+    network: false,
 };
 function createDefaultConfig() {
     return {
@@ -1475,6 +1602,43 @@ function normalizeGitState(raw) {
         return raw;
     return 'error';
 }
+function normalizeDisk(raw) {
+    if (!isObjectRecord(raw))
+        return null;
+    return {
+        usedPct: Math.max(0, Math.min(100, Math.round(asNumber(raw.usedPct, 0)))),
+        usedBytes: asNumber(raw.usedBytes, 0),
+        freeBytes: asNumber(raw.freeBytes, 0),
+        totalBytes: asNumber(raw.totalBytes, 0),
+        mount: asString(raw.mount, ''),
+    };
+}
+function batteryStateOf(raw) {
+    if (raw === 'charging' || raw === 'discharging' || raw === 'full' || raw === 'ac' || raw === 'unknown')
+        return raw;
+    return 'unknown';
+}
+function normalizeBattery(raw) {
+    if (!isObjectRecord(raw))
+        return null;
+    return {
+        pct: Math.max(0, Math.min(100, Math.round(asNumber(raw.pct, 0)))),
+        state: batteryStateOf(raw.state),
+        remainingMin: asNullableNumber(raw.remainingMin),
+        source: asString(raw.source, ''),
+    };
+}
+function normalizeNetwork(raw) {
+    if (!isObjectRecord(raw))
+        return null;
+    return {
+        iface: asString(raw.iface, ''),
+        rxBytes: asNumber(raw.rxBytes, 0),
+        txBytes: asNumber(raw.txBytes, 0),
+        rxRateBps: asNullableNumber(raw.rxRateBps),
+        txRateBps: asNullableNumber(raw.txRateBps),
+    };
+}
 function normalizeSnapshot(raw) {
     if (!isObjectRecord(raw))
         throw new Error('状态栏数据格式异常');
@@ -1484,6 +1648,9 @@ function normalizeSnapshot(raw) {
         system: normalizeSystem(raw.system),
         git: normalizeGit(raw.git),
         gitState: normalizeGitState(raw.gitState),
+        disk: normalizeDisk(raw.disk),
+        battery: normalizeBattery(raw.battery),
+        network: normalizeNetwork(raw.network),
     };
 }
 function apiFetchSnapshot(sessionId, signal) {
@@ -1898,6 +2065,55 @@ function clockRows(now, lastUpdated, snapshot) {
         [TEXT.lastUpdated, lastUpdated],
     ];
 }
+function diskRows(snapshot, lastUpdated) {
+    const disk = snapshot.disk;
+    if (disk === null) {
+        return [
+            [TEXT.state, '—'],
+            [TEXT.lastUpdated, lastUpdated],
+        ];
+    }
+    return [
+        [TEXT.diskUsed, formatBytes(disk.usedBytes) + ' · ' + disk.usedPct + '%'],
+        [TEXT.diskFree, formatBytes(disk.freeBytes)],
+        [TEXT.diskTotal, formatBytes(disk.totalBytes)],
+        [TEXT.diskMount, disk.mount === '' ? '—' : disk.mount],
+        [TEXT.lastUpdated, lastUpdated],
+    ];
+}
+function batteryRows(snapshot, lastUpdated) {
+    const battery = snapshot.battery;
+    if (battery === null) {
+        return [
+            [TEXT.state, '—'],
+            [TEXT.lastUpdated, lastUpdated],
+        ];
+    }
+    return [
+        [TEXT.batteryLevel, battery.pct + '%'],
+        [TEXT.batteryState, batteryStateText(battery.state)],
+        [TEXT.batteryRemaining, batteryRemainingText(battery.remainingMin)],
+        [TEXT.batterySource, battery.source === '' ? '—' : battery.source],
+        [TEXT.lastUpdated, lastUpdated],
+    ];
+}
+function networkRows(snapshot, lastUpdated) {
+    const network = snapshot.network;
+    if (network === null) {
+        return [
+            [TEXT.state, '—'],
+            [TEXT.lastUpdated, lastUpdated],
+        ];
+    }
+    return [
+        [TEXT.netDown, formatRate(network.rxRateBps)],
+        [TEXT.netUp, formatRate(network.txRateBps)],
+        [TEXT.netRx, formatBytes(network.rxBytes)],
+        [TEXT.netTx, formatBytes(network.txBytes)],
+        [TEXT.netIface, network.iface === '' ? '—' : network.iface],
+        [TEXT.lastUpdated, lastUpdated],
+    ];
+}
 function connectionContent(data, lastUpdated) {
     const config = data.config;
     const statusText = connectionStatusText(data.offline, config.keepLastWhileOffline);
@@ -1940,7 +2156,15 @@ function dataContent(itemId, data, lastUpdated) {
     if (itemId === 'session') {
         return [renderDetails(sessionRows(data.snapshot, data.now, lastUpdated, data.sessionStats))];
     }
-    return [renderDetails(memoryRows(data.snapshot, lastUpdated))];
+    if (itemId === 'memory')
+        return [renderDetails(memoryRows(data.snapshot, lastUpdated))];
+    if (itemId === 'disk')
+        return [renderDetails(diskRows(data.snapshot, lastUpdated))];
+    if (itemId === 'battery')
+        return [renderDetails(batteryRows(data.snapshot, lastUpdated))];
+    if (itemId === 'network')
+        return [renderDetails(networkRows(data.snapshot, lastUpdated))];
+    return [renderDetails([[TEXT.state, '—']])];
 }
 function renderPanelContent(itemId, data) {
     const keepLast = data.config.keepLastWhileOffline;
@@ -1963,9 +2187,40 @@ const ITEM_TITLES = {
     memory: TEXT.memoryTitle,
     clock: TEXT.clockTitle,
     connection: TEXT.connectionTitle,
+    disk: TEXT.diskTitle,
+    battery: TEXT.batteryTitle,
+    network: TEXT.networkTitle,
 };
 function itemTitle(id) {
     return ITEM_TITLES[id];
+}
+function diskMainText(disk) {
+    return disk === null ? '—' : disk.usedPct + '%';
+}
+function batteryMainText(battery) {
+    return battery === null ? '—' : battery.pct + '%';
+}
+function networkMainText(net) {
+    if (net === null || net.rxRateBps === null || net.txRateBps === null)
+        return '—';
+    return '↑ ' + formatRate(net.txRateBps) + ' · ↓ ' + formatRate(net.rxRateBps);
+}
+function snapshotMainText(itemId, snapshot, now) {
+    if (itemId === 'git')
+        return gitSummaryLabel(snapshot);
+    if (itemId === 'cpu')
+        return cpuValueText(snapshot);
+    if (itemId === 'session')
+        return formatDuration(Math.max(0, now - snapshot.session.createdAt));
+    if (itemId === 'memory')
+        return snapshot.system.memUsedPct + '%';
+    if (itemId === 'disk')
+        return diskMainText(snapshot.disk);
+    if (itemId === 'battery')
+        return batteryMainText(snapshot.battery);
+    if (itemId === 'network')
+        return networkMainText(snapshot.network);
+    return '—';
 }
 function panelMainText(itemId, data) {
     if (itemId === 'connection')
@@ -1974,13 +2229,7 @@ function panelMainText(itemId, data) {
         return formatClockTime(data.now, false);
     if (data.snapshot === null)
         return '—';
-    if (itemId === 'git')
-        return gitSummaryLabel(data.snapshot);
-    if (itemId === 'cpu')
-        return cpuValueText(data.snapshot);
-    if (itemId === 'session')
-        return formatDuration(Math.max(0, data.now - data.snapshot.session.createdAt));
-    return data.snapshot.system.memUsedPct + '%';
+    return snapshotMainText(itemId, data.snapshot, data.now);
 }
 function panelTitleNode(itemId, data) {
     if (itemId === 'connection' && data.offline) {
@@ -2012,6 +2261,9 @@ const ITEM_META = [
     { id: 'memory', name: TEXT.memoryName, sub: TEXT.memorySub },
     { id: 'clock', name: TEXT.clockName, sub: TEXT.clockSub },
     { id: 'connection', name: TEXT.connectionName, sub: TEXT.connectionSub },
+    { id: 'disk', name: TEXT.diskName, sub: TEXT.diskSub },
+    { id: 'battery', name: TEXT.batteryName, sub: TEXT.batterySub },
+    { id: 'network', name: TEXT.networkName, sub: TEXT.networkSub },
 ];
 function itemMetaOf(id) {
     const found = ITEM_META.find((entry) => entry.id === id);

@@ -52,15 +52,17 @@ const gitSnapshot = {
 }
 
 const gitStub = { collect: async () => ({ git: gitSnapshot, gitState: 'ok' }) }
+const resourceStub = { sample: async () => ({ disk: null, battery: null, network: null }) }
 
 function handlerFor({
   headers = { s1: { id: 's1', createdAt: 123, cwd: '/work/repo' } },
   get,
   system = systemStub,
   git = gitStub,
+  resources = resourceStub,
 } = {}) {
   const { ctx } = makeServerContext({ headers, get })
-  return createApiHandler({ ctx, system, git })
+  return createApiHandler({ ctx, system, git, resources })
 }
 
 async function call(handler, method, url, body) {
@@ -80,6 +82,9 @@ describe('my-status-bar API routes', () => {
     expect(body.value.system).toEqual(systemStub.snapshot())
     expect(body.value.git).toEqual(gitSnapshot)
     expect(body.value.gitState).toBe('ok')
+    expect(body.value.disk).toBeNull()
+    expect(body.value.battery).toBeNull()
+    expect(body.value.network).toBeNull()
     expect(typeof body.value.sampledAt).toBe('number')
   })
 

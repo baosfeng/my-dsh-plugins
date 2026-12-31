@@ -10,7 +10,7 @@ import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promi
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-const ITEM_IDS = ['git', 'cpu', 'session', 'memory', 'clock', 'connection'] as const
+const ITEM_IDS = ['git', 'cpu', 'session', 'memory', 'clock', 'connection', 'disk', 'battery', 'network'] as const
 type ItemId = (typeof ITEM_IDS)[number]
 type PollMs = 2000 | 5000 | 10000 | 30000
 type DisplayMode = 'full' | 'compact'
@@ -46,6 +46,9 @@ const DEFAULT_ENABLED: Record<ItemId, boolean> = {
   memory: false,
   clock: false,
   connection: false,
+  disk: false,
+  battery: false,
+  network: false,
 }
 
 export class ConfigValidationError extends Error {

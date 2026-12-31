@@ -60,10 +60,44 @@ function formatTimeZone(now: number): string {
 }
 
 function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 GB'
+  if (!Number.isFinite(bytes) || bytes < 0) return '—'
+  if (bytes === 0) return '0 B'
   const gb = bytes / 1073741824
   if (gb >= 1) return gb.toFixed(1) + ' GB'
   return Math.round(bytes / 1048576) + ' MB'
+}
+
+function formatRate(bytesPerSec: number | null): string {
+  if (bytesPerSec === null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0) return '—'
+  if (bytesPerSec < 1024) return Math.round(bytesPerSec) + ' B/s'
+  if (bytesPerSec < 1048576) return (bytesPerSec / 1024).toFixed(1) + ' KB/s'
+  if (bytesPerSec < 1073741824) return (bytesPerSec / 1048576).toFixed(1) + ' MB/s'
+  return (bytesPerSec / 1073741824).toFixed(1) + ' GB/s'
+}
+
+function formatRateCompact(bytesPerSec: number | null): string {
+  if (bytesPerSec === null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0) return '—'
+  if (bytesPerSec < 1024) return Math.round(bytesPerSec) + 'B'
+  if (bytesPerSec < 1048576) return Math.round(bytesPerSec / 1024) + 'K'
+  if (bytesPerSec < 1073741824) return (bytesPerSec / 1048576).toFixed(1) + 'M'
+  return (bytesPerSec / 1073741824).toFixed(1) + 'G'
+}
+
+function batteryStateText(state: BatteryState): string {
+  if (state === 'charging') return TEXT.batteryStateCharging
+  if (state === 'discharging') return TEXT.batteryStateDischarging
+  if (state === 'full') return TEXT.batteryStateFull
+  if (state === 'ac') return TEXT.batteryStateAc
+  return '—'
+}
+
+function batteryRemainingText(minutes: number | null): string {
+  if (minutes === null || !Number.isFinite(minutes) || minutes <= 0) return '—'
+  const total = Math.round(minutes)
+  const hours = Math.floor(total / 60)
+  const mins = total % 60
+  if (hours > 0) return hours + 'h ' + mins + 'm'
+  return mins + 'm'
 }
 
 function formatLoad(value: number): string {
@@ -182,25 +216,64 @@ function connectionReadout(offline: boolean, keepLast: boolean): { full: string;
   return { full: connectionStatusText(offline, keepLast), compact: offline ? TEXT.offlineShort : TEXT.online }
 }
 
-function dataReadout(id: ItemId, snapshot: StatusSnapshot, now: number): { full: string; compact: string } {
-  if (id === 'git') {
-    const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—'
-    return { full: gitSummaryLabel(snapshot), compact }
-  }
-  if (id === 'cpu') {
-    const value = cpuValueText(snapshot)
-    return { full: TEXT.cpu + ' ' + value, compact: value }
-  }
-  if (id === 'session') {
-    const value = formatDuration(Math.max(0, now - snapshot.session.createdAt))
-    return { full: value, compact: value }
-  }
-  if (id === 'memory') {
-    const value = snapshot.system.memUsedPct + '%'
-    return { full: TEXT.memory + ' ' + value, compact: value }
-  }
-  const value = formatClockTime(now, false)
+type PillReadoutValue = { full: string; compact: string }
+
+function valueReadout(value: string): PillReadoutValue {
   return { full: value, compact: value }
+}
+
+function gitReadout(snapshot: StatusSnapshot): PillReadoutValue {
+  const compact = snapshot.gitState === 'ok' && snapshot.git !== null ? String(snapshot.git.counts.total) : '—'
+  return { full: gitSummaryLabel(snapshot), compact }
+}
+
+function cpuReadout(snapshot: StatusSnapshot): PillReadoutValue {
+  const value = cpuValueText(snapshot)
+  return { full: TEXT.cpu + ' ' + value, compact: value }
+}
+
+function sessionReadout(snapshot: StatusSnapshot, now: number): PillReadoutValue {
+  return valueReadout(formatDuration(Math.max(0, now - snapshot.session.createdAt)))
+}
+
+function memoryReadout(snapshot: StatusSnapshot): PillReadoutValue {
+  const value = snapshot.system.memUsedPct + '%'
+  return { full: TEXT.memory + ' ' + value, compact: value }
+}
+
+function diskReadout(snapshot: StatusSnapshot): PillReadoutValue {
+  if (snapshot.disk === null) return { full: TEXT.diskTitle + ' —', compact: '—' }
+  const value = snapshot.disk.usedPct + '%'
+  return { full: TEXT.diskTitle + ' ' + value, compact: value }
+}
+
+function batteryReadout(snapshot: StatusSnapshot): PillReadoutValue {
+  if (snapshot.battery === null) return { full: TEXT.batteryTitle + ' —', compact: '—' }
+  const value = snapshot.battery.pct + '%'
+  const prefix = snapshot.battery.state === 'charging' ? TEXT.batteryStateCharging : TEXT.batteryTitle
+  return { full: prefix + ' ' + value, compact: value }
+}
+
+function networkReadout(snapshot: StatusSnapshot): PillReadoutValue {
+  const net = snapshot.network
+  if (net === null || net.rxRateBps === null || net.txRateBps === null) {
+    return { full: TEXT.networkTitle + ' —', compact: '—' }
+  }
+  return {
+    full: '↑ ' + formatRate(net.txRateBps) + ' · ↓ ' + formatRate(net.rxRateBps),
+    compact: formatRateCompact(net.txRateBps) + '/' + formatRateCompact(net.rxRateBps),
+  }
+}
+
+function dataReadout(id: ItemId, snapshot: StatusSnapshot, now: number): PillReadoutValue {
+  if (id === 'git') return gitReadout(snapshot)
+  if (id === 'cpu') return cpuReadout(snapshot)
+  if (id === 'session') return sessionReadout(snapshot, now)
+  if (id === 'memory') return memoryReadout(snapshot)
+  if (id === 'disk') return diskReadout(snapshot)
+  if (id === 'battery') return batteryReadout(snapshot)
+  if (id === 'network') return networkReadout(snapshot)
+  return valueReadout(formatClockTime(now, false))
 }
 
 /** 独立胶囊读数（胶囊、设置页预览共用）。 */

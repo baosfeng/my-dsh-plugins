@@ -136,6 +136,9 @@ describe('dsh-my-status-bar core flow', () => {
     expect(snapshot.value.system.cpuModel).toEqual(expect.any(String))
     expect(Array.isArray(snapshot.value.system.cpuHistory)).toBe(true)
     expect(snapshot.value.git.upstream).toBeNull()
+    expect(snapshot.value).toHaveProperty('disk')
+    expect(snapshot.value).toHaveProperty('battery')
+    expect(snapshot.value).toHaveProperty('network')
     expect(snapshot.value.git.lastCommit).toEqual({
       hash: expect.any(String),
       time: expect.any(Number),
@@ -151,7 +154,7 @@ describe('dsh-my-status-bar core flow', () => {
     await route.handler(makeRequest('GET', '/my-status-bar/api/config'), configGet)
     expect(configGet.status).toBe(200)
     expect(configGet.json().value.mode).toBe('full')
-    expect(configGet.json().value.items).toHaveLength(6)
+    expect(configGet.json().value.items).toHaveLength(9)
 
     const configPost = makeResponse()
     const patch = {
@@ -171,7 +174,7 @@ describe('dsh-my-status-bar core flow', () => {
     expect(saved.pollMs).toBe(10000)
     expect(saved.items[0]).toEqual({ id: 'cpu', enabled: true })
     expect(saved.items[1]).toEqual({ id: 'git', enabled: false })
-    expect(saved.items).toHaveLength(6)
+    expect(saved.items).toHaveLength(9)
     const file = join(homeDir, 'my-status-bar', 'config.json')
     expect(existsSync(file)).toBe(true)
     expect(JSON.parse(readFileSync(file, 'utf8')).mode).toBe('compact')

@@ -206,6 +206,58 @@ function clockRows(now: number, lastUpdated: string, snapshot: StatusSnapshot | 
   ]
 }
 
+function diskRows(snapshot: StatusSnapshot, lastUpdated: string): Array<[string, unknown]> {
+  const disk = snapshot.disk
+  if (disk === null) {
+    return [
+      [TEXT.state, '—'],
+      [TEXT.lastUpdated, lastUpdated],
+    ]
+  }
+  return [
+    [TEXT.diskUsed, formatBytes(disk.usedBytes) + ' · ' + disk.usedPct + '%'],
+    [TEXT.diskFree, formatBytes(disk.freeBytes)],
+    [TEXT.diskTotal, formatBytes(disk.totalBytes)],
+    [TEXT.diskMount, disk.mount === '' ? '—' : disk.mount],
+    [TEXT.lastUpdated, lastUpdated],
+  ]
+}
+
+function batteryRows(snapshot: StatusSnapshot, lastUpdated: string): Array<[string, unknown]> {
+  const battery = snapshot.battery
+  if (battery === null) {
+    return [
+      [TEXT.state, '—'],
+      [TEXT.lastUpdated, lastUpdated],
+    ]
+  }
+  return [
+    [TEXT.batteryLevel, battery.pct + '%'],
+    [TEXT.batteryState, batteryStateText(battery.state)],
+    [TEXT.batteryRemaining, batteryRemainingText(battery.remainingMin)],
+    [TEXT.batterySource, battery.source === '' ? '—' : battery.source],
+    [TEXT.lastUpdated, lastUpdated],
+  ]
+}
+
+function networkRows(snapshot: StatusSnapshot, lastUpdated: string): Array<[string, unknown]> {
+  const network = snapshot.network
+  if (network === null) {
+    return [
+      [TEXT.state, '—'],
+      [TEXT.lastUpdated, lastUpdated],
+    ]
+  }
+  return [
+    [TEXT.netDown, formatRate(network.rxRateBps)],
+    [TEXT.netUp, formatRate(network.txRateBps)],
+    [TEXT.netRx, formatBytes(network.rxBytes)],
+    [TEXT.netTx, formatBytes(network.txBytes)],
+    [TEXT.netIface, network.iface === '' ? '—' : network.iface],
+    [TEXT.lastUpdated, lastUpdated],
+  ]
+}
+
 function connectionContent(data: PanelData, lastUpdated: string): unknown[] {
   const config = data.config
   const statusText = connectionStatusText(data.offline, config.keepLastWhileOffline)
@@ -254,7 +306,11 @@ function dataContent(itemId: ItemId, data: PanelData, lastUpdated: string): unkn
   if (itemId === 'session') {
     return [renderDetails(sessionRows(data.snapshot, data.now, lastUpdated, data.sessionStats))]
   }
-  return [renderDetails(memoryRows(data.snapshot, lastUpdated))]
+  if (itemId === 'memory') return [renderDetails(memoryRows(data.snapshot, lastUpdated))]
+  if (itemId === 'disk') return [renderDetails(diskRows(data.snapshot, lastUpdated))]
+  if (itemId === 'battery') return [renderDetails(batteryRows(data.snapshot, lastUpdated))]
+  if (itemId === 'network') return [renderDetails(networkRows(data.snapshot, lastUpdated))]
+  return [renderDetails([[TEXT.state, '—']])]
 }
 
 function renderPanelContent(itemId: ItemId, data: PanelData): unknown[] {

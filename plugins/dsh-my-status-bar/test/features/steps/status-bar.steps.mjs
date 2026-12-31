@@ -144,3 +144,27 @@ Then('状态栏配置文件已落盘且模式为 {string}', function (mode) {
   assert.ok(existsSync(file), 'config file exists')
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).mode, mode)
 })
+
+Then('快照包含磁盘、电池与网络字段', function () {
+  const value = this.json().value
+  assert.ok('disk' in value, 'disk field present')
+  assert.ok('battery' in value, 'battery field present')
+  assert.ok('network' in value, 'network field present')
+  if (value.disk !== null) {
+    assert.ok(value.disk.usedPct >= 0 && value.disk.usedPct <= 100, 'disk pct in range')
+    assert.ok(value.disk.totalBytes > 0, 'disk total > 0')
+  }
+})
+
+Then('配置包含 {int} 个显示项', function (count) {
+  assert.equal(this.json().value.items.length, count)
+})
+
+Then('新增监控项磁盘、电池、网络默认关闭', function () {
+  const items = this.json().value.items
+  for (const id of ['disk', 'battery', 'network']) {
+    const item = items.find((entry) => entry.id === id)
+    assert.ok(item !== undefined, id + ' item present')
+    assert.equal(item.enabled, false, id + ' disabled by default')
+  }
+})

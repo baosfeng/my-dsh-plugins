@@ -60,6 +60,7 @@ async function handleSnapshot(deps, _request, url, response) {
     }
     const sampledAt = Date.now();
     const system = deps.system.snapshot(sampledAt);
+    const resources = await deps.resources.sample(sampledAt, resolved.header.cwd ?? '');
     const gitResult = await deps.git.collect(resolved.header.cwd);
     writeJson(response, 200, {
         ok: true,
@@ -71,6 +72,9 @@ async function handleSnapshot(deps, _request, url, response) {
                 cwd: resolved.header.cwd,
             },
             system,
+            disk: resources.disk,
+            battery: resources.battery,
+            network: resources.network,
             git: gitResult.git,
             gitState: gitResult.gitState,
         },

@@ -25,6 +25,9 @@ const systemStub = {
 const gitStub = {
   collect: async () => ({ git: null, gitState: 'no-cwd' }),
 }
+const resourceStub = {
+  sample: async () => ({ disk: null, battery: null, network: null }),
+}
 
 async function call(handler, method, url, body) {
   const response = makeResponse()
@@ -38,7 +41,7 @@ describe('config write amplification / no background writes', () => {
     dirs.push(home)
     process.env.DSH_HOME = home
     const { ctx } = makeServerContext({ headers: { s1: { id: 's1', createdAt: 1, cwd: null } } })
-    const handler = createApiHandler({ ctx, system: systemStub, git: gitStub })
+    const handler = createApiHandler({ ctx, system: systemStub, git: gitStub, resources: resourceStub })
     const before = configWriteStats()
     const n = 8
     for (let i = 0; i < n; i += 1) {

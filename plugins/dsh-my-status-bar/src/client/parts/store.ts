@@ -1,5 +1,5 @@
 // ── store：配置（服务端同步）+ 最近快照（设置页预览用）───────────────
-const ITEM_IDS: ItemId[] = ['git', 'cpu', 'session', 'memory', 'clock', 'connection']
+const ITEM_IDS: ItemId[] = ['git', 'cpu', 'session', 'memory', 'clock', 'connection', 'disk', 'battery', 'network']
 const POLL_OPTIONS: number[] = [2000, 5000, 10000, 30000]
 const POLL_LABELS: Record<number, string> = { 2000: '2s', 5000: '5s', 10000: '10s', 30000: '30s' }
 const DEFAULT_ENABLED: Record<ItemId, boolean> = {
@@ -9,6 +9,9 @@ const DEFAULT_ENABLED: Record<ItemId, boolean> = {
   memory: false,
   clock: false,
   connection: false,
+  disk: false,
+  battery: false,
+  network: false,
 }
 
 function createDefaultConfig(): StatusBarConfig {

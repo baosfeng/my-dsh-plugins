@@ -11,7 +11,7 @@ declare function createPortal(children: unknown, container: Element | DocumentFr
 declare const exports: Record<string, unknown>
 declare const module: { exports: Record<string, unknown> }
 
-type ItemId = 'git' | 'cpu' | 'session' | 'memory' | 'clock' | 'connection'
+type ItemId = 'git' | 'cpu' | 'session' | 'memory' | 'clock' | 'connection' | 'disk' | 'battery' | 'network'
 type DisplayMode = 'full' | 'compact' | 'icon'
 
 interface ConfigItem {
@@ -91,6 +91,34 @@ interface StatusSnapshot {
   system: SnapshotSystem
   git: GitInfo | null
   gitState: GitState
+  disk: SnapshotDisk | null
+  battery: SnapshotBattery | null
+  network: SnapshotNetwork | null
+}
+
+interface SnapshotDisk {
+  usedPct: number
+  usedBytes: number
+  freeBytes: number
+  totalBytes: number
+  mount: string
+}
+
+type BatteryState = 'charging' | 'discharging' | 'full' | 'ac' | 'unknown'
+
+interface SnapshotBattery {
+  pct: number
+  state: BatteryState
+  remainingMin: number | null
+  source: string
+}
+
+interface SnapshotNetwork {
+  iface: string
+  rxBytes: number
+  txBytes: number
+  rxRateBps: number | null
+  txRateBps: number | null
 }
 
 interface ConfigStoreState {

@@ -9,7 +9,7 @@
 import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-const ITEM_IDS = ['git', 'cpu', 'session', 'memory', 'clock', 'connection'];
+const ITEM_IDS = ['git', 'cpu', 'session', 'memory', 'clock', 'connection', 'disk', 'battery', 'network'];
 const writeStats = { writes: 0, bytesWritten: 0 };
 function configWriteStats() {
     return { ...writeStats };
@@ -21,6 +21,9 @@ const DEFAULT_ENABLED = {
     memory: false,
     clock: false,
     connection: false,
+    disk: false,
+    battery: false,
+    network: false,
 };
 export class ConfigValidationError extends Error {
     constructor(message) {

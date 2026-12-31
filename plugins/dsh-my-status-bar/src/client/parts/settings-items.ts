@@ -12,6 +12,9 @@ const ITEM_META: ItemMeta[] = [
   { id: 'memory', name: TEXT.memoryName, sub: TEXT.memorySub },
   { id: 'clock', name: TEXT.clockName, sub: TEXT.clockSub },
   { id: 'connection', name: TEXT.connectionName, sub: TEXT.connectionSub },
+  { id: 'disk', name: TEXT.diskName, sub: TEXT.diskSub },
+  { id: 'battery', name: TEXT.batteryName, sub: TEXT.batterySub },
+  { id: 'network', name: TEXT.networkName, sub: TEXT.networkSub },
 ]
 
 function itemMetaOf(id: ItemId): ItemMeta {

@@ -57,11 +57,32 @@ function connectionIcon(): unknown {
   )
 }
 
+function diskIcon(): unknown {
+  return iconFrame(
+    createElement('rect', { x: 2, y: 3, width: 12, height: 10, rx: 2 }),
+    createElement('path', { d: 'M2 9h12M11 6.5h1' }),
+  )
+}
+
+function batteryIcon(): unknown {
+  return iconFrame(
+    createElement('rect', { x: 2, y: 5, width: 11, height: 6, rx: 1.5 }),
+    createElement('path', { d: 'M14 7v2M4 7v2M6 7v2M8 7v2' }),
+  )
+}
+
+function networkIcon(): unknown {
+  return iconFrame(createElement('path', { d: 'M8 3v10M8 3L5.5 5.5M8 3l2.5 2.5M8 13l-2.5-2.5M8 13l2.5 2.5' }))
+}
+
 function statusIcon(id: ItemId): unknown {
   if (id === 'git') return gitIcon()
   if (id === 'cpu') return cpuIcon()
   if (id === 'session') return sessionIcon()
   if (id === 'memory') return memoryIcon()
   if (id === 'clock') return clockIcon()
-  return connectionIcon()
+  if (id === 'connection') return connectionIcon()
+  if (id === 'disk') return diskIcon()
+  if (id === 'battery') return batteryIcon()
+  return networkIcon()
 }

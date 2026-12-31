@@ -12,6 +12,7 @@ import { readJsonBody, writeJson } from 'dsh-shared'
 import { ConfigValidationError, mergeConfigPatch, readConfig, saveConfig } from './config.js'
 import type { GitCollector } from './git.js'
 import { isValidSessionId, resolveSessionHeader } from './session.js'
+import type { ResourceSampler } from './resources.js'
 import type { SystemSampler } from './system.js'
 import type { DshContext, ServerRequest, ServerResponse } from './types.js'
 
@@ -21,6 +22,7 @@ export interface ApiDeps {
   ctx: DshContext
   system: SystemSampler
   git: GitCollector
+  resources: ResourceSampler
 }
 
 type RouteHandler = (deps: ApiDeps, request: ServerRequest, url: URL, response: ServerResponse) => void | Promise<void>
@@ -79,6 +81,7 @@ async function handleSnapshot(
   }
   const sampledAt = Date.now()
   const system = deps.system.snapshot(sampledAt)
+  const resources = await deps.resources.sample(sampledAt, resolved.header.cwd ?? '')
   const gitResult = await deps.git.collect(resolved.header.cwd)
   writeJson(response, 200, {
     ok: true,
@@ -90,6 +93,9 @@ async function handleSnapshot(
         cwd: resolved.header.cwd,
       },
       system,
+      disk: resources.disk,
+      battery: resources.battery,
+      network: resources.network,
       git: gitResult.git,
       gitState: gitResult.gitState,
     },

@@ -37,6 +37,9 @@ describe('config normalize / merge / persistence', () => {
         { id: 'memory', enabled: false },
         { id: 'clock', enabled: false },
         { id: 'connection', enabled: false },
+        { id: 'disk', enabled: false },
+        { id: 'battery', enabled: false },
+        { id: 'network', enabled: false },
       ],
     })
     const corrupt = join(dir, 'corrupt.json')
@@ -67,11 +70,31 @@ describe('config normalize / merge / persistence', () => {
     expect(config.mode).toBe('full')
     expect(config.pollMs).toBe(5000)
     expect(config.keepLastWhileOffline).toBe(true)
-    expect(config.items.map((item) => item.id)).toEqual(['clock', 'cpu', 'git', 'session', 'memory', 'connection'])
+    expect(config.items.map((item) => item.id)).toEqual([
+      'clock',
+      'cpu',
+      'git',
+      'session',
+      'memory',
+      'connection',
+      'disk',
+      'battery',
+      'network',
+    ])
     expect(config.items[0]).toEqual({ id: 'clock', enabled: true })
     expect(config.items[1]).toEqual({ id: 'cpu', enabled: true })
     const order = await readConfig(join(dir, 'missing.json'))
-    expect(order.items.map((item) => item.id)).toEqual(['git', 'cpu', 'session', 'memory', 'clock', 'connection'])
+    expect(order.items.map((item) => item.id)).toEqual([
+      'git',
+      'cpu',
+      'session',
+      'memory',
+      'clock',
+      'connection',
+      'disk',
+      'battery',
+      'network',
+    ])
   })
 
   test('valid custom config fields and item order are preserved', async () => {
@@ -84,6 +107,9 @@ describe('config normalize / merge / persistence', () => {
       { id: 'clock', enabled: true },
       { id: 'session', enabled: false },
       { id: 'cpu', enabled: true },
+      { id: 'disk', enabled: true },
+      { id: 'battery', enabled: false },
+      { id: 'network', enabled: true },
     ]
     writeFileSync(
       file,

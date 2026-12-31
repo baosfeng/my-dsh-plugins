@@ -28,7 +28,12 @@ export interface ResidentWebRoute {
 
 /** 注册承载：常驻 root 上下文的最小契约（`webServer` + `effect`）。 */
 export interface ResidentRouteContext {
-  webServer?: { register(route: ResidentWebRoute): () => void }
+  webServer?: {
+    register(route: ResidentWebRoute): () => void
+    /** 宿主 dsh-host-webserver 的路由表 class 字段（残留路由兜底用，可选）。 */
+    prefixes?: Map<string, unknown>
+    exact?: Map<string, unknown>
+  }
   effect?: (execute: () => (() => void) | void, label?: string) => unknown
 }
 
@@ -43,6 +48,28 @@ function routeTables(): RouteTables {
   const holder = globalThis as unknown as Record<symbol, RouteTables | undefined>
   holder[REGISTRY] ??= new WeakMap()
   return holder[REGISTRY]
+}
+
+/**
+ * 注册一条路由；撞上宿主 duplicate 时先摘掉路由表里的残留条目再重试一次。
+ *
+ * 残留来自「上一轮插件实例 / 已被移除的插件」：它们挂在常驻 root 上的 route 不会随
+ * 插件 fiber 回收，若那个实例的 disposer 不在本进程注册表里（旧版本 / 非本模块注册），
+ * 就会永远挡住同 path 的下一次注册。这里只在 duplicate 且路由表确有同 path 时接管。
+ */
+function registerWithRescue(
+  webServer: NonNullable<ResidentRouteContext['webServer']>,
+  route: ResidentWebRoute,
+): () => void {
+  try {
+    return webServer.register(route)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const table = route.kind === 'prefix' ? webServer.prefixes : webServer.exact
+    if (!message.includes('duplicate') || !(table instanceof Map) || !table.has(route.path)) throw error
+    table.delete(route.path)
+    return webServer.register(route)
+  }
 }
 
 /**
@@ -69,11 +96,11 @@ export function registerResidentRoute(
 
   let disposeRoute: (() => void) | undefined
   const disposeEffect = ctx.effect?.(() => {
-    disposeRoute = webServer.register(route)
+    disposeRoute = registerWithRescue(webServer, route)
     return disposeRoute
   }, label)
   // effect 未同步执行的宿主/桩：直接注册兜底，保证路由可达。
-  disposeRoute ??= webServer.register(route)
+  disposeRoute ??= registerWithRescue(webServer, route)
 
   const disposer = (): void => {
     // 已被后来者替换：旧 route 在替换时就撤过，这里不再重复。

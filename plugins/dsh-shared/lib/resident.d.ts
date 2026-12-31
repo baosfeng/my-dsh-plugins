@@ -28,6 +28,9 @@ export interface ResidentWebRoute {
 export interface ResidentRouteContext {
     webServer?: {
         register(route: ResidentWebRoute): () => void;
+        /** 宿主 dsh-host-webserver 的路由表 class 字段（残留路由兜底用，可选）。 */
+        prefixes?: Map<string, unknown>;
+        exact?: Map<string, unknown>;
     };
     effect?: (execute: () => (() => void) | void, label?: string) => unknown;
 }

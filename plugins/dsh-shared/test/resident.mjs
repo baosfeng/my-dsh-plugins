@@ -12,15 +12,19 @@ import { registerResidentRoute } from '../lib/resident.js'
 
 /** 模拟宿主 webServer：重复 (kind, path) 抛错，与真实 host 语义一致。 */
 function fakeServer() {
-  const routes = new Map()
+  const prefixes = new Map()
+  const exact = new Map()
   return {
-    routes,
+    prefixes,
+    exact,
+    routes: prefixes,
     register(route) {
-      if (routes.has(route.path)) {
+      const table = route.kind === 'prefix' ? prefixes : exact
+      if (table.has(route.path)) {
         throw new Error(`webserver: duplicate ${route.kind} route "${route.path}"`)
       }
-      routes.set(route.path, route)
-      return () => routes.delete(route.path)
+      table.set(route.path, route)
+      return () => table.delete(route.path)
     },
   }
 }
@@ -107,4 +111,17 @@ test('显式传入 webServer 时使用该实例（root 上读不到服务的宿�
   const ctx = fakeCtx(undefined)
   registerResidentRoute(ctx, { kind: 'prefix', path: '/x/api', handler: handlerOf('a') }, 'x: /x/api', server)
   assert.deepEqual([...server.routes.keys()], ['/x/api'])
+})
+
+test('宿主路由表残留同 path（旧实例 disposer 丢失）时接管并重新注册', () => {
+  const server = fakeServer()
+  const ctx = fakeCtx(server)
+  // 模拟上一轮插件实例留下的常驻 route：宿主表里有，但本进程注册表没有它的 disposer
+  server.prefixes.set('/x/api', { kind: 'prefix', path: '/x/api', handler: handlerOf('stale') })
+  assert.doesNotThrow(
+    () => registerResidentRoute(ctx, { kind: 'prefix', path: '/x/api', handler: handlerOf('fresh') }, 'x: /x/api'),
+    'stale resident route must be rescued',
+  )
+  assert.equal(server.prefixes.get('/x/api').handler(), 'fresh', 'handler from the newest instance')
+  assert.equal(ctx.effects.filter((e) => e.disposed).length, 0)
 })
